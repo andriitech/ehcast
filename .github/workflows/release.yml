@@ -1,6 +1,6 @@
 name: Release
 
-run-name: "Tinycast ${{ inputs.version }} · ${{ inputs.channel }} #${{ github.run_number }}"
+run-name: "Ehcast ${{ inputs.version }} · ${{ inputs.channel }} #${{ github.run_number }}"
 
 # Beta builds get an auto-incrementing suffix so re-running never collides.
 on:
@@ -16,10 +16,8 @@ on:
         type: string
         required: true
 
-permissions:
-  contents: write
-  # Dispatches the Website workflow, whose version and changelog are read at build time.
-  actions: write
+# Granted per job, so nothing inherits write access it does not use.
+permissions: {}
 
 env:
   SIGNING_IDENTITY: "Developer ID Application: Md Abue Ammar (J656U8XZ93)"
@@ -28,6 +26,11 @@ jobs:
   build:
     runs-on: xcode-27
     environment: release
+    permissions:
+      # Creates the release and its tag.
+      contents: write
+      # Dispatches the Website workflow, whose version and changelog are read at build time.
+      actions: write
     # Consumed by the `universal` job, so the channel identity is derived in exactly one place.
     outputs:
       full_version: ${{ steps.meta.outputs.full_version }}
@@ -40,6 +43,7 @@ jobs:
           # The migration check needs every commit and tag; blobs it never reads.
           fetch-depth: 0
           filter: blob:none
+          persist-credentials: false
 
       - name: Check migrations
         run: ./Scripts/check-migrations.sh
@@ -58,23 +62,30 @@ jobs:
 
       - name: Compute release metadata
         id: meta
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          BASE_VERSION: ${{ inputs.version }}
         run: |
-          CHANNEL="${{ github.event.inputs.channel }}"
-          BASE_VERSION="${{ github.event.inputs.version }}"
+          # Every later step, tag and cask edit trusts these outputs, so the inputs are checked here.
+          if ! [[ "$BASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::version must be MAJOR.MINOR.PATCH"
+            exit 1
+          fi
           # Each channel is a distinct side-by-side app with its own name, bundle id and cask.
           case "$CHANNEL" in
-            beta)   SUFFIX="-beta.${GITHUB_RUN_NUMBER}";  DISPLAY="Tinycast Beta";  BUNDLE="com.abueammar.tinycast.beta";  CASK="tinycast@beta";  PRERELEASE=true ;;
-            stable) SUFFIX="";                            DISPLAY="Tinycast";       BUNDLE="com.abueammar.tinycast";       CASK="tinycast";       PRERELEASE=false ;;
+            beta)   SUFFIX="-beta.${GITHUB_RUN_NUMBER}";  DISPLAY="Ehcast Beta";  BUNDLE="io.github.andriitech.ehcast.beta";  CASK="tinycast@beta";  PRERELEASE=true ;;
+            stable) SUFFIX="";                            DISPLAY="Ehcast";       BUNDLE="io.github.andriitech.ehcast";       CASK="tinycast";       PRERELEASE=false ;;
+            *)      echo "::error::channel must be beta or stable"; exit 1 ;;
           esac
-          PROFILE="$( [ "$CHANNEL" = beta ] && echo "Tinycast Beta Developer ID" || echo "Tinycast Developer ID")"
+          PROFILE="$( [ "$CHANNEL" = beta ] && echo "Ehcast Beta Developer ID" || echo "Ehcast Developer ID")"
           FULL="${BASE_VERSION}${SUFFIX}"
           {
             echo "full_version=${FULL}"
             echo "display_name=${DISPLAY}"
             echo "bundle_id=${BUNDLE}"
             echo "cask_name=${CASK}"
-            echo "dmg_file=Tinycast-${FULL}.dmg"
-            echo "zip_file=Tinycast-${FULL}.zip"
+            echo "dmg_file=Ehcast-${FULL}.dmg"
+            echo "zip_file=Ehcast-${FULL}.zip"
             echo "prerelease=${PRERELEASE}"
             echo "profile=${PROFILE}"
           } >> "$GITHUB_OUTPUT"
@@ -122,7 +133,7 @@ jobs:
           DISPLAY_NAME: ${{ steps.meta.outputs.display_name }}
         run: |
           APP="$RUNNER_TEMP/DerivedData/Build/Products/Release/${DISPLAY_NAME}.app"
-          for BIN in "$APP/Contents/MacOS/${DISPLAY_NAME}" "$APP/Contents/Helpers/ClipboardTextHelper" "$APP/Contents/Helpers/FileIndexHelper" "$APP/Contents/Helpers/Tinycast Dictation.app/Contents/MacOS/Tinycast Dictation"; do
+          for BIN in "$APP/Contents/MacOS/${DISPLAY_NAME}" "$APP/Contents/Helpers/ClipboardTextHelper" "$APP/Contents/Helpers/FileIndexHelper" "$APP/Contents/Helpers/Ehcast Dictation.app/Contents/MacOS/Ehcast Dictation"; do
             SLICES="$(lipo -archs "$BIN")"
             if [ "$SLICES" != "arm64" ]; then
               echo "::error::${BIN##*/}: expected arm64 alone, got '$SLICES'"
@@ -141,9 +152,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DISPLAY_NAME: ${{ steps.meta.outputs.display_name }}
+          CHANNEL: ${{ inputs.channel }}
         run: |
           ./Scripts/check-update-path.sh "$RUNNER_TEMP/DerivedData/Build/Products/Release/${DISPLAY_NAME}.app" \
-            "${{ github.event.inputs.channel }}"
+            "$CHANNEL"
 
       - name: Notarize DMG and ZIP
         env:
@@ -153,21 +165,34 @@ jobs:
           NOTARY_KEY_P8_BASE64: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
-          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: |
           ./Scripts/package-release.sh "$RUNNER_TEMP/DerivedData/Build/Products/Release/${DISPLAY_NAME}.app" \
             "dist/${DMG_FILE}" "dist/${ZIP_FILE}"
 
+      - name: Delete the signing keychain
+        if: always()
+        run: ./Scripts/delete-signing-identity.sh
+
+      # The release key reaches this step alone, never the packaging or notary tooling.
+      - name: Sign the updater zip
+        env:
+          DISPLAY_NAME: ${{ steps.meta.outputs.display_name }}
+          ZIP_FILE: ${{ steps.meta.outputs.zip_file }}
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          ./Scripts/sign-update.swift "$RUNNER_TEMP/DerivedData/Build/Products/Release/${DISPLAY_NAME}.app" \
+            "dist/${ZIP_FILE}"
+
       - uses: actions/upload-artifact@v7
         with:
-          name: Tinycast-${{ steps.meta.outputs.full_version }}
+          name: Ehcast-${{ steps.meta.outputs.full_version }}
           path: dist/
 
       - name: Compose release notes
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          CHANNEL: ${{ github.event.inputs.channel }}
+          CHANNEL: ${{ inputs.channel }}
           TAG: v${{ steps.meta.outputs.full_version }}
           SHA: ${{ github.sha }}
           VERSION: ${{ steps.meta.outputs.full_version }}
@@ -179,24 +204,28 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.meta.outputs.full_version }}
+          DISPLAY_NAME: ${{ steps.meta.outputs.display_name }}
+          DMG_FILE: ${{ steps.meta.outputs.dmg_file }}
+          ZIP_FILE: ${{ steps.meta.outputs.zip_file }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
         run: |
-          TAG="v${{ steps.meta.outputs.full_version }}"
-          PRERELEASE_FLAG=""
-          if [ "${{ steps.meta.outputs.prerelease }}" = "true" ]; then
-            PRERELEASE_FLAG="--prerelease"
+          PRERELEASE_FLAG=()
+          if [ "$PRERELEASE" = "true" ]; then
+            PRERELEASE_FLAG=(--prerelease)
           fi
           # --notes-file, never --generate-notes: gh would put the install text above the changelog.
-          gh release create "$TAG" \
-            "dist/${{ steps.meta.outputs.dmg_file }}" \
-            "dist/${{ steps.meta.outputs.zip_file }}" \
-            "dist/${{ steps.meta.outputs.zip_file }}.sig" \
-            --title "${{ steps.meta.outputs.display_name }} ${{ steps.meta.outputs.full_version }}" \
+          gh release create "v${VERSION}" \
+            "dist/${DMG_FILE}" \
+            "dist/${ZIP_FILE}" \
+            "dist/${ZIP_FILE}.sig" \
+            --title "${DISPLAY_NAME} ${VERSION}" \
             --notes-file "$RUNNER_TEMP/notes.md" \
-            $PRERELEASE_FLAG
+            "${PRERELEASE_FLAG[@]}"
 
       # A dispatch is the one event GITHUB_TOKEN may start another workflow with.
       - name: Rebuild the website
-        if: github.event.inputs.channel == 'stable'
+        if: inputs.channel == 'stable'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run website.yml --repo "$GITHUB_REPOSITORY" --ref main
@@ -205,7 +234,7 @@ jobs:
         if: success()
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          CHANNEL: ${{ github.event.inputs.channel }}
+          CHANNEL: ${{ inputs.channel }}
           DISPLAY_NAME: ${{ steps.meta.outputs.display_name }}
           VERSION: ${{ steps.meta.outputs.full_version }}
           CASK: ${{ steps.meta.outputs.cask_name }}
@@ -249,9 +278,12 @@ jobs:
   # macOS 26 is the last release to boot on Intel, so stable also ships a universal build.
   universal:
     needs: build
-    if: github.event.inputs.channel == 'stable'
+    if: inputs.channel == 'stable'
     runs-on: xcode-27
     environment: release
+    permissions:
+      # Attaches the universal assets to the release the build job created.
+      contents: write
     env:
       VERSION: ${{ needs.build.outputs.full_version }}
       DISPLAY_NAME: ${{ needs.build.outputs.display_name }}
@@ -260,6 +292,8 @@ jobs:
       CASK: tinycast-universal
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Select Xcode 27
         run: |
@@ -306,7 +340,7 @@ jobs:
             echo "::error::expected LSMinimumSystemVersion 26.0, got $PLIST_MIN"
             exit 1
           fi
-          for BIN in "$APP/Contents/MacOS/${DISPLAY_NAME}" "$APP/Contents/Helpers/ClipboardTextHelper" "$APP/Contents/Helpers/FileIndexHelper" "$APP/Contents/Helpers/Tinycast Dictation.app/Contents/MacOS/Tinycast Dictation"; do
+          for BIN in "$APP/Contents/MacOS/${DISPLAY_NAME}" "$APP/Contents/Helpers/ClipboardTextHelper" "$APP/Contents/Helpers/FileIndexHelper" "$APP/Contents/Helpers/Ehcast Dictation.app/Contents/MacOS/Ehcast Dictation"; do
             SLICES="$(lipo -archs "$BIN")"
             echo "${BIN##*/}: arch=$SLICES"
             for A in arm64 x86_64; do
@@ -330,14 +364,24 @@ jobs:
           NOTARY_KEY_P8_BASE64: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
-          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: |
           ./Scripts/package-release.sh "$RUNNER_TEMP/DerivedData/Build/Products/Release/${DISPLAY_NAME}.app" \
-            "dist/Tinycast-Universal-${VERSION}.dmg" "dist/Tinycast-Universal-${VERSION}.zip"
+            "dist/Ehcast-Universal-${VERSION}.dmg" "dist/Ehcast-Universal-${VERSION}.zip"
+
+      - name: Delete the signing keychain
+        if: always()
+        run: ./Scripts/delete-signing-identity.sh
+
+      - name: Sign the updater zip
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          ./Scripts/sign-update.swift "$RUNNER_TEMP/DerivedData/Build/Products/Release/${DISPLAY_NAME}.app" \
+            "dist/Ehcast-Universal-${VERSION}.zip"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: Tinycast-Universal-${{ needs.build.outputs.full_version }}
+          name: Ehcast-Universal-${{ needs.build.outputs.full_version }}
           path: dist/
 
       # Uploaded second, so clients predating arch-aware selection still take the thin zip first.
@@ -346,9 +390,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "v${VERSION}" \
-            "dist/Tinycast-Universal-${VERSION}.dmg" \
-            "dist/Tinycast-Universal-${VERSION}.zip" \
-            "dist/Tinycast-Universal-${VERSION}.zip.sig"
+            "dist/Ehcast-Universal-${VERSION}.dmg" \
+            "dist/Ehcast-Universal-${VERSION}.zip" \
+            "dist/Ehcast-Universal-${VERSION}.zip.sig"
 
       - name: Update Homebrew cask
         env:
@@ -358,8 +402,18 @@ jobs:
             echo "::warning::HOMEBREW_TAP_TOKEN secret not set — skipping cask bump."
             exit 0
           fi
-          SHA="$(shasum -a 256 "dist/Tinycast-Universal-${VERSION}.dmg" | awk '{print $1}')"
-          git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/abue-ammar/homebrew-tinycast.git" tap
+          # VERSION lands in a sed program and in Ruby source, so only a plain stable version passes.
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::unexpected version '$VERSION'"
+            exit 1
+          fi
+          SHA="$(shasum -a 256 "dist/Ehcast-Universal-${VERSION}.dmg" | awk '{print $1}')"
+          AUTH="$(printf 'x-access-token:%s' "$TAP_TOKEN" | base64 | tr -d '\n')"
+          echo "::add-mask::$AUTH"
+          # Passed as git config through the environment: never in a URL, argv or .git/config.
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="Authorization: Basic $AUTH"
+          git clone --depth 1 https://github.com/abue-ammar/homebrew-tinycast.git tap
           CASK_FILE="tap/Casks/${CASK}.rb"
           if [ ! -f "$CASK_FILE" ]; then
             echo "::error::$CASK_FILE not found in tap."

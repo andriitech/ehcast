@@ -10,7 +10,7 @@ struct CameraStage: View {
         case .live(let capture):
             CameraFeed(session: capture, mirrored: mirrored)
         case .denied:
-            unavailable(String(localized: "Tinycast has no access to the camera."))
+            unavailable(String(localized: "Ehcast has no access to the camera."))
         case .noCamera:
             unavailable(String(localized: "No camera on this Mac."))
         }

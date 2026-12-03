@@ -59,14 +59,17 @@ struct DeepLinkInput: Equatable, Sendable {
         return fields
     }
 
-    /// The input as a reader checks it before letting a link run with it; long input is cut.
-    var summary: String {
-        let full = [fallbackText, arguments.flatMap(Self.json), context.flatMap(Self.json)]
-            .compactMap { $0 }.joined(separator: " · ")
-        return full.count > Self.summaryLength ? String(full.prefix(Self.summaryLength)) + "…" : full
+    /// Arguments first: a target reads them before `fallbackText`, so they are never hidden by it.
+    var consentParts: [DeepLinkConsentRequest.Part] {
+        let parts: [(DeepLinkConsentRequest.Part.Label, String?)] = [
+            (.arguments, arguments.flatMap(Self.json)), (.text, fallbackText),
+            (.context, context.flatMap(Self.json))
+        ]
+        return parts.compactMap { label, value in value.map { .init(label: label, value: $0) } }
     }
 
-    private static let summaryLength = 160
+    /// The input as Settings lists a grant: every part labelled, a long one cut with a count.
+    var summary: String { consentParts.map(\.excerptLine).joined(separator: " · ") }
 
     /// The inverse of `init?(queryItems:)`, encoded strictly so the link reads back exactly.
     var percentEncodedQueryItems: [URLQueryItem] {

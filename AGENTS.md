@@ -1,4 +1,4 @@
-# Tinycast
+# Ehcast
 
 A native macOS menu-bar launcher: fuzzy app launcher, global and per-app hotkeys, a text/image
 clipboard history, an inline calculator, a floating note, snippets, quicklinks, window management
@@ -8,7 +8,7 @@ dependencies.
 
 ## Posture: modern-first, always
 
-**Tinycast supports macOS 26 and later, with macOS 27 strongly preferred.** Swift 6+ with complete
+**Ehcast supports macOS 26 and later, with macOS 27 strongly preferred.** Swift 6+ with complete
 strict concurrency is required. Prefer the latest Swift patterns and modern Apple APIs.
 
 Prefer current APIs and language features:
@@ -67,8 +67,8 @@ feature's doc, under its own `## Invariants`.
 - **`AppCore` is the sole owner.** New long-lived state goes on `AppCore`, wired in `load()` when
   Settings' own process needs it too and in `start()` otherwise, never a competing singleton. Views
   reach a feature's **coordinator** through `@Environment`, not `AppCore`.
-- **A role is Tinycast, and the main app is the hub.** A `ProcessRole` runs this executable with
-  Tinycast's privacy grants, Keychain items and preferences, so only Tinycast's own code runs in one,
+- **A role is Ehcast, and the main app is the hub.** A `ProcessRole` runs this executable with
+  Ehcast's privacy grants, Keychain items and preferences, so only Ehcast's own code runs in one,
   never anyone else's. Every other process links to the main app and to no other. A store a Settings
   pane writes outside `UserDefaults` is a `SharedDomain`, or the main app writes its stale copy back.
   See [architecture.md](docs/architecture.md#processes).
@@ -88,7 +88,7 @@ feature's doc, under its own `## Invariants`.
   the forced-dark build shipped, restated rather than re-derived. Retune a light branch freely; change
   a dark one only when the task is to change Dark. `AppAppearance` drives `NSApp.appearance`, and
   `.system` maps to `nil` so AppKit follows macOS on its own.
-- **Tinycast presents its own dialogs, never `NSAlert` or a system popover.** A question
+- **Ehcast presents its own dialogs, never `NSAlert` or a system popover.** A question
   goes through `DialogController`, a report through a HUD via `HUDPresenter`. The Settings window is
   the one exception: a stock titled window, its panes ask with SwiftUI's `confirmationDialog` or
   `alert`, which present as a sheet on it.
@@ -144,7 +144,7 @@ feature's doc, under its own `## Invariants`.
   constant or type instead. Cap 100 characters, delete rather than update, and never comment a change
   you just made. Nothing lints this; get it right the first time.
   Full rules: [standards.md#comments](docs/standards.md#comments).
-- **Debug builds are their own channel** (`Tinycast Dev.app` / `com.abueammar.tinycast.dev`), so a
+- **Debug builds are their own channel** (`Ehcast Dev.app` / `io.github.andriitech.ehcast.dev`), so a
   local run never shares prefs, caches, TCC grants or the login item with an installed copy. Anything
   newly persisted must stay keyed by `Bundle.main.bundleIdentifier`.
 - **Tests are Swift Testing suites** (`@Suite`, `@Test`, `#expect`) in the `TinycastTests` target, hosted

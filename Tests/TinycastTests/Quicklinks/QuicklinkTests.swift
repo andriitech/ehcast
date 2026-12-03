@@ -47,7 +47,7 @@ struct QuicklinkTests {
         ("/tmp", .path("/tmp")),
         ("~/Downloads", .path(home + "/Downloads")),
         ("~", .path(home)),
-        ("  ~/Projects/Tinycast  ", .path(home + "/Projects/Tinycast")),
+        ("  ~/Projects/Ehcast  ", .path(home + "/Projects/Ehcast")),
         ("file:///Users/x/notes.md", .path("/Users/x/notes.md"))
     ])
     func aLinkResolvesToItsDestination(_ link: String, _ expected: Destination) throws {

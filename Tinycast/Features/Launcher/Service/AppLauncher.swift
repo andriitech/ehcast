@@ -37,17 +37,9 @@ enum AppLauncher {
 
     /// No AppKit route for Get Info, so this drives Finder over Apple events — seconds when cold.
     static func showInfoInFinder(_ url: URL) async -> Bool {
-        let source = """
-            tell application "Finder"
-                activate
-                open information window of (POSIX file "\(url.path)" as alias)
-            end tell
-            """
+        let path = url.path
         return await Task.detached(priority: .userInitiated) {
-            guard let script = NSAppleScript(source: source) else { return false }
-            var errorInfo: NSDictionary?
-            script.executeAndReturnError(&errorInfo)
-            return errorInfo == nil
+            FinderInfoScript.call(FinderInfoScript.source, with: path) != nil
         }.value
     }
 

@@ -36,7 +36,7 @@ struct DictationWorkerTests {
         await worker.stop()
     }
 
-    /// The pipe breaks under the samples, which must fail the request rather than kill Tinycast.
+    /// The pipe breaks under the samples, which must fail the request rather than kill Ehcast.
     @Test func aWorkerThatCrashesFailsItsTranscription() async throws {
         let worker = try await stubWorker(mode: "crash")
         let samples = [Float](repeating: 0, count: 1_000_000)
@@ -206,6 +206,17 @@ struct DictationWorkerTests {
         #expect(try contents(of: downloads) == [".download-lock"])
     }
 
+    @Test func aFileThatMissesItsEmbeddedHashIsRejectedWhateverTheHubReports() async throws {
+        let error = await #expect(throws: URLError.self) {
+            try await DownloadFixture.download(.redux, into: downloads, mode: .forged)
+        }
+        #expect(error?.code == .badServerResponse)
+        #expect(try contents(of: downloads) == [".download-lock"])
+        let requests = DownloadFixture.forgedRequests.withLock { $0 }
+        #expect(!requests.isEmpty)
+        #expect(requests.allSatisfy { $0.contains("/resolve/") && !$0.contains("/api/") })
+    }
+
     // MARK: Helpers
 
     private var downloads: URL { scratch.url.appending(path: "downloads", directoryHint: .isDirectory) }
@@ -277,23 +288,35 @@ private final class HeldDownload {
 }
 
 private final class DownloadFixture: URLProtocol {
+    /// `forged` serves bytes of each file's pinned size, so only the embedded hash catches them.
     enum Mode: String {
-        case plain, hold, corrupt
+        case plain, hold, corrupt, forged
     }
 
     static let content = Data(repeating: 65, count: 4096)
 
     static func size(of model: DictationModel) -> Int64 {
-        Int64(model.requiredFiles.count * content.count)
+        Int64(model.pinnedFiles.count * content.count)
     }
 
     static func download(
         _ model: DictationModel, into root: URL, mode: Mode,
         onProgress: @escaping @Sendable (Int64, Int64) -> Void = { _, _ in }
     ) async throws {
+        let destination = root.appending(path: model.folderName)
+        let baseURL = URL(string: "https://\(mode.rawValue).dictation.test/")!
+        guard mode != .forged else {
+            return try await DictationModelDownloader.download(
+                model, destination: destination, baseURL: baseURL,
+                protocolClasses: [DownloadFixture.self], onProgress: onProgress)
+        }
+        let files = model.pinnedFiles.map {
+            DictationModel.PinnedFile(
+                repository: $0.repository, revision: $0.revision, path: $0.path,
+                size: Int64(content.count), sha256: checksum(of: content))
+        }
         try await DictationModelDownloader.download(
-            model, destination: root.appending(path: model.folderName),
-            baseURL: URL(string: "https://\(mode.rawValue).dictation.test/")!,
+            files, destination: destination, baseURL: baseURL,
             protocolClasses: [DownloadFixture.self], onProgress: onProgress)
     }
 
@@ -310,30 +333,33 @@ private final class DownloadFixture: URLProtocol {
         else { return }
         let mode = url.host()?.split(separator: ".").first.flatMap { Mode(rawValue: String($0)) } ?? .plain
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        if url.path().contains("/tree/") {
-            client?.urlProtocol(self, didLoad: Self.manifest)
-        } else {
-            if mode == .hold {
-                client?.urlProtocol(self, didLoad: Self.content.prefix(1024))
+        switch mode {
+        case .hold:
+            client?.urlProtocol(self, didLoad: Self.content.prefix(1024))
+            return
+        case .forged:
+            Self.forgedRequests.withLock { $0.append(url.path()) }
+            guard let file = Self.pinned.first(where: { url.path().hasSuffix("/resolve/\($0.revision)/\($0.path)") })
+            else {
+                client?.urlProtocol(self, didFailWithError: URLError(.fileDoesNotExist))
                 return
             }
-            let data = mode == .corrupt ? Data(repeating: 66, count: Self.content.count) : Self.content
-            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocol(self, didLoad: Data(repeating: 66, count: Int(file.size)))
+        case .corrupt:
+            client?.urlProtocol(self, didLoad: Data(repeating: 66, count: Self.content.count))
+        case .plain:
+            client?.urlProtocol(self, didLoad: Self.content)
         }
         client?.urlProtocolDidFinishLoading(self)
     }
 
     override func stopLoading() {}
 
-    private static let manifest: Data = {
-        let checksum = SHA256.hash(data: content).map { String(format: "%02x", $0) }.joined()
-        let names = DictationModel.redux.requiredFiles.union(DictationModel.qwenSmall.requiredFiles)
-        let files = names.sorted().map { name in
-            [
-                "path": name.hasSuffix(".mlmodelc") ? name + "/weights.bin" : name,
-                "type": "file", "size": content.count, "lfs": ["oid": checksum]
-            ] as [String: Any]
-        }
-        return (try? JSONSerialization.data(withJSONObject: files)) ?? Data()
-    }()
+    static let forgedRequests = Mutex<[String]>([])
+
+    private static let pinned = DictationModel.allCases.flatMap(\.pinnedFiles)
+
+    private static func checksum(of data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
 }

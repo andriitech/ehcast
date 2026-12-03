@@ -24,7 +24,7 @@ struct DictationTests {
     }
 
     @Test(arguments: [
-        ("Tinycast", "Use", "again", " Tinycast "), ("world", "Hello.", "", " world"),
+        ("Ehcast", "Use", "again", " Ehcast "), ("world", "Hello.", "", " world"),
         ("hello", "", "", "hello"), ("World.", "Hello ", ")", "World.")
     ])
     func withoutAdaptingCapitalizationOnlySpacingChanges(
@@ -79,6 +79,19 @@ struct DictationTests {
         #expect(!model.components.isEmpty)
         #expect(model.revision.count == 40)
         #expect(model.requiredFiles.isSuperset(of: model.components))
+    }
+
+    @Test(arguments: DictationModel.allCases)
+    func everyRequiredFileIsPinnedToAHash(_ model: DictationModel) {
+        let files = model.pinnedFiles
+        let roots = Set(files.map { String($0.path.split(separator: "/")[0]) })
+        #expect(roots == model.requiredFiles)
+        #expect(Set(files.map(\.path)).count == files.count)
+        #expect(files.allSatisfy { $0.revision.count == 40 && $0.size > 0 })
+        #expect(files.allSatisfy { $0.sha256.count == 64 && $0.sha256.allSatisfy(\.isHexDigit) })
+        #expect(files.allSatisfy { $0.sha256 == $0.sha256.lowercased() })
+        #expect(files.allSatisfy { !$0.path.split(separator: "/").contains { $0 == "." || $0 == ".." } })
+        #expect(files.filter { $0.repository == model.repository }.allSatisfy { $0.revision == model.revision })
     }
 
     @Test(arguments: DictationModel.allCases)

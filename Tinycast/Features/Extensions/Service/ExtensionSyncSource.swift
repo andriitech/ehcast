@@ -1,7 +1,19 @@
 import Foundation
-import OSLog
 
-/// Store extensions and plain preferences; installs wait for Extensions, the consent to run code.
+/// What syncing extensions needs of `ExtensionManager`, so a suite can hand it an installed set.
+@MainActor
+protocol ExtensionSyncHost: AnyObject {
+    var isEnabled: Bool { get }
+    var installed: [InstalledExtension] { get }
+    var storeInstalled: [InstalledExtension] { get }
+    var storage: ExtensionStorage { get }
+    func extensionNamed(_ name: String) -> InstalledExtension?
+    func uninstall(_ installedExtension: InstalledExtension) async
+}
+
+extension ExtensionManager: ExtensionSyncHost {}
+
+/// Store extensions and plain preferences; an arrival waits for approval here and never installs.
 @MainActor
 final class ExtensionSyncSource: SyncSource {
     private struct Payload: Codable {
@@ -13,18 +25,15 @@ final class ExtensionSyncSource: SyncSource {
         case string(String), bool(Bool), number(Double)
     }
 
-    private static let logger = Logger(subsystem: "com.tinycast", category: "CloudSync")
     private static let syncedKinds: Set<ExtensionPreferenceSchema.Kind> = [.textfield, .checkbox, .dropdown]
-    /// An install that failed is tried again at most this often, not on every pass.
-    private static let retryInterval: Duration = .seconds(3600)
 
     let id = SyncSourceID.extensions
-    private let manager: ExtensionManager
-    private var installing: Set<String> = []
-    private var lastAttempt: [String: ContinuousClock.Instant] = [:]
+    private let manager: any ExtensionSyncHost
+    private let queue: SyncedExtensionQueue
 
-    init(manager: ExtensionManager) {
+    init(manager: any ExtensionSyncHost, queue: SyncedExtensionQueue = SyncedExtensionQueue()) {
         self.manager = manager
+        self.queue = queue
     }
 
     func observe() {
@@ -32,22 +41,28 @@ final class ExtensionSyncSource: SyncSource {
         _ = manager.installed
     }
 
+    /// Nil while any item is unreadable: left out, it would sync as removed; read, as cleared.
     func snapshot() async -> [String: String]? {
         guard manager.isEnabled else { return nil }
+        let installed = manager.storeInstalled
+        guard installed.allSatisfy(canReadPreferences(of:)) else { return nil }
         return SyncPayload.snapshot(
-            Dictionary(
-                uniqueKeysWithValues: manager.storeInstalled.map { ($0.manifest.name, payload(of: $0)) }))
+            Dictionary(uniqueKeysWithValues: installed.map { ($0.manifest.name, payload(of: $0)) }))
     }
 
     func payload(for key: String) async -> Data? {
-        manager.storeInstalled.first { $0.manifest.name == key }.flatMap {
-            SyncPayload.encode(payload(of: $0))
-        }
+        guard let installed = manager.storeInstalled.first(where: { $0.manifest.name == key }),
+            canReadPreferences(of: installed)
+        else { return nil }
+        return SyncPayload.encode(payload(of: installed))
     }
 
+    /// An arrival not installed here stays deferred, so its preferences land once it is approved.
     func apply(_ changes: SyncChanges) async -> Set<String> {
         guard manager.isEnabled else { return Set(changes.upserts.keys).union(changes.deletions) }
+        var waiting = Dictionary(uniqueKeysWithValues: queue.queued().map { ($0.name, $0) })
         for key in changes.deletions {
+            waiting[key] = nil
             guard let installed = manager.storeInstalled.first(where: { $0.manifest.name == key }) else {
                 continue
             }
@@ -57,7 +72,12 @@ final class ExtensionSyncSource: SyncSource {
         for (key, data) in changes.upserts {
             guard let payload = SyncPayload.decode(Payload.self, from: data) else { continue }
             guard let installed = manager.extensionNamed(key) else {
-                install(key, handle: payload.handle)
+                waiting[key] = PendingSyncedExtension(name: key, handle: payload.handle)
+                deferred.insert(key)
+                continue
+            }
+            waiting[key] = nil
+            guard canReadPreferences(of: installed) else {
                 deferred.insert(key)
                 continue
             }
@@ -68,26 +88,13 @@ final class ExtensionSyncSource: SyncSource {
                 }
             }
         }
+        queue.record(Array(waiting.values))
         return deferred
     }
 
-    /// Runs beside sync rather than in it: a download can take a while, and the arrival waits.
-    private func install(_ name: String, handle: String) {
-        let now = ContinuousClock.now
-        guard !installing.contains(name), lastAttempt[name].map({ now - $0 > Self.retryInterval }) ?? true
-        else {
-            return
-        }
-        installing.insert(name)
-        lastAttempt[name] = now
-        Task { [weak self] in
-            do {
-                try await self?.manager.installFromStore(handle: handle, name: name)
-            } catch {
-                Self.logger.error("Installing synced extension \(name, privacy: .public) failed: \(error)")
-            }
-            self?.installing.remove(name)
-        }
+    private func canReadPreferences(of installed: InstalledExtension) -> Bool {
+        Self.syncedSchemas(of: installed).isEmpty
+            || manager.storage.canReadSecrets(extension: installed.manifest.name)
     }
 
     private func payload(of installed: InstalledExtension) -> Payload {

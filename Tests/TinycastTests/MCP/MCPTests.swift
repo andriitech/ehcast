@@ -103,6 +103,39 @@ struct MCPTests {
         #expect(MCPToolName.parse(long)?.slug == "github")
     }
 
+    /// A wire name's tail is sanitized and trimmed, so the call goes out under the listed name.
+    @Test(arguments: [
+        "files.read", "lire_le_café", "ファイル読む", "read_" + String(repeating: "x", count: 70)
+    ])
+    func aCallResolvesToTheNameTheServerListed(_ name: String) throws {
+        let tools = [Self.tool(name), Self.tool("write_file"), Self.tool(name, slug: "other")]
+        let wire = MCPToolName.compose(slug: "fs", tool: name)
+        #expect(MCPToolName.parse(wire)?.tool != name, "the parsed tail is not a name to call")
+        #expect(MCPToolName.resolve(wire, among: tools) == .tool(tools[0]))
+    }
+
+    @Test func aWireNameTwoListedToolsShareIsNeverGuessed() {
+        let tools = [Self.tool("files.read"), Self.tool("files_read"), Self.tool("files read")]
+        #expect(MCPToolName.resolve("fs__files_read", among: tools) == .ambiguous)
+    }
+
+    @Test func aWireNameNoListedToolHasIsMissing() {
+        let tools = [Self.tool("read_file")]
+        #expect(MCPToolName.resolve("fs__write_file", among: tools) == .missing)
+        #expect(MCPToolName.resolve("other__read_file", among: tools) == .missing)
+    }
+
+    @Test func aWireNameTwoListedToolsShareIsNeverOffered() {
+        let tools = [Self.tool("files.read"), Self.tool("files_read"), Self.tool("write_file")]
+        #expect(MCPToolName.offerable(tools).map(\.name) == ["write_file"])
+    }
+
+    private static func tool(_ name: String, slug: String = "fs") -> MCPTool {
+        MCPTool(
+            serverID: UUID(), serverSlug: slug, serverTitle: slug, name: name, description: "",
+            inputSchema: .object([:]), access: MCPToolAccess(annotations: nil))
+    }
+
     // MARK: Tool lists
 
     @Test func aListedToolWithoutANameIsDroppedAndTheRestAreRoutable() throws {
@@ -149,19 +182,6 @@ struct MCPTests {
 
     @Test func anEmptyAnswerStillSaysSomething() {
         #expect(!MCPToolOutput.flatten(JSONValue([:])).content.isEmpty)
-    }
-
-    // MARK: Trust
-
-    nonisolated private static let trustVerdicts: [(MCPTrust, Bool, MCPTrustPolicy.Verdict)] = [
-        (.never, true, .refuse), (.always, false, .allow), (.ask, false, .ask), (.ask, true, .allow)
-    ]
-
-    @Test(arguments: trustVerdicts)
-    func trustDecidesFromStandingAndChatGrants(
-        _ trust: MCPTrust, _ grantedForChat: Bool, _ verdict: MCPTrustPolicy.Verdict
-    ) {
-        #expect(MCPTrustPolicy.decide(trust: trust, isGrantedForChat: grantedForChat) == verdict)
     }
 
     // MARK: Addressing
@@ -310,7 +330,7 @@ struct MCPTests {
         (.http(url: "https://mcp.linear.app/mcp", headerName: "Authorization"), true, true)
     ]
 
-    /// Codex and Claude start their own copy of a local server; Tinycast's would be the second.
+    /// Codex and Claude start their own copy of a local server; Ehcast's would be the second.
     @Test(arguments: copies)
     func onlyOneCopyOfALocalServerRuns(_ transport: MCPTransportKind, _ cliRoute: Bool, _ runsHere: Bool) {
         let server = MCPServer(name: "Server", slug: "server", transport: transport)

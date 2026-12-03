@@ -1,8 +1,8 @@
-# Contributing to Tinycast
+# Contributing to Ehcast
 
-Check existing [discussions](https://github.com/abue-ammar/tinycast/discussions),
-[issues](https://github.com/abue-ammar/tinycast/issues) and
-[pull requests](https://github.com/abue-ammar/tinycast/pulls) first. Only maintainers open issues:
+Check existing [discussions](https://github.com/andriitech/ehcast/discussions),
+[issues](https://github.com/andriitech/ehcast/issues) and
+[pull requests](https://github.com/andriitech/ehcast/pulls) first. Only maintainers open issues:
 start a discussion, and a maintainer turns it into an issue once it is clear and confirmed.
 
 Read the [Code of Conduct](CODE_OF_CONDUCT.md) too. It covers notifications, spam and AI usage.
@@ -16,7 +16,7 @@ Read the [Code of Conduct](CODE_OF_CONDUCT.md) too. It covers notifications, spa
   after the palette closes.
 - **Design.** New UI must look like it shipped with the app: spacing, type, radii and motion from the
   existing tokens ([`docs/ui.md`](docs/ui.md)). If you genuinely need a new one, justify it in the PR.
-- **No bloat.** Tinycast stays minimal on purpose: quality over quantity. A clean patch still gets
+- **No bloat.** Ehcast stays minimal on purpose: quality over quantity. A clean patch still gets
   declined if the feature isn't worth its weight, so start a discussion and settle that before you build.
 - **Never break the Non-negotiables** in [`AGENTS.md`](AGENTS.md).
 
@@ -24,7 +24,7 @@ Read the [Code of Conduct](CODE_OF_CONDUCT.md) too. It covers notifications, spa
 
 - macOS 26+, Xcode 26. Do the one-time signing setup
   ([`docs/signing.md`](docs/signing.md) §1).
-- `open Tinycast.xcodeproj` → ⌘R. Debug builds are their own channel (`Tinycast Dev.app`).
+- `open Tinycast.xcodeproj` → ⌘R. Debug builds are their own channel (`Ehcast Dev.app`).
 - After editing `project.yml`: `xcodegen generate`, commit the result. No SwiftPM.
 - Details: [`docs/development.md`](docs/development.md). Architecture:
   [`docs/architecture.md`](docs/architecture.md). Start at [`docs/`](docs/README.md).
@@ -32,7 +32,7 @@ Read the [Code of Conduct](CODE_OF_CONDUCT.md) too. It covers notifications, spa
 ## Before submitting
 
 - **Ask before you start.** Open a
-  [Vouch Request](https://github.com/abue-ammar/tinycast/discussions/new?category=vouch-request)
+  [Vouch Request](https://github.com/andriitech/ehcast/discussions/new?category=vouch-request)
   discussion and wait for a maintainer to say yes.
 - **A linked issue marked `approved`.** Put `Closes #<number>` in the PR description. Anyone may
   open the PR, not only the issue's author. Docs-only changes (`*.md`, `docs/`, `website/`) need no
@@ -82,7 +82,7 @@ No pings, bumps or issue numbers in your fork's commits. The full list is in the
 
 ## Bugs
 
-macOS version, Tinycast version + channel, steps, expected vs actual. A recording beats a paragraph.
+macOS version, Ehcast version + channel, steps, expected vs actual. A recording beats a paragraph.
 
 ## Security
 

@@ -15,13 +15,20 @@ concurrency:
 
 jobs:
   push:
-    if: github.repository == 'abue-ammar/tinycast'
+    if: github.repository == 'andriitech/ehcast'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Push main to GitLab
         env:
           GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
-        run: git push "https://oauth2:${GITLAB_TOKEN}@gitlab.com/abue-ammar/tinycast.git" HEAD:refs/heads/main
+        run: |
+          AUTH="$(printf 'oauth2:%s' "$GITLAB_TOKEN" | base64 | tr -d '\n')"
+          echo "::add-mask::$AUTH"
+          # A token in the URL reaches argv and git's error output; config from env reaches neither.
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://gitlab.com/.extraheader
+          export GIT_CONFIG_VALUE_0="Authorization: Basic $AUTH"
+          git push https://gitlab.com/andriitech/ehcast.git HEAD:refs/heads/main

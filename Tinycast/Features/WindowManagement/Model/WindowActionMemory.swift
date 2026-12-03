@@ -1,10 +1,10 @@
 import CoreGraphics
 import Foundation
 
-/// What Tinycast remembers per moved window. docs/features/window-management.md#cycling-and-restore
+/// What Ehcast remembers per moved window. docs/features/window-management.md#cycling-and-restore
 struct WindowActionMemory<Key: Hashable> {
     struct Record: Equatable, Sendable {
-        /// Where the window was before Tinycast first touched it.
+        /// Where the window was before Ehcast first touched it.
         var restoreFrame: CGRect
         /// Restore re-enters native fullscreen instead of placing `restoreFrame`.
         var restoresFullScreen: Bool

@@ -4,7 +4,7 @@ import Testing
 @testable import Tinycast
 
 struct DeepLinkTests {
-    static let scheme = "tinycast"
+    static let scheme = "ehcast"
     static let snippetPath = "/Users/me/Snippets/Sign off ✍️.md"
 
     enum StoredRow: CaseIterable, Sendable {
@@ -99,22 +99,22 @@ struct DeepLinkTests {
     @Test func aCommandsLinkReadsAsItsEntryID() {
         #expect(
             DeepLink.url(forEntryID: "command:clipboard-history", scheme: Self.scheme)?.absoluteString
-                == "tinycast://command/clipboard-history")
+                == "ehcast://command/clipboard-history")
     }
 
     @Test func aLinkIsBuiltInTheSchemeItIsGiven() {
         #expect(
-            DeepLink.url(forEntryID: "window-command:left-half", scheme: "tinycast-dev")?.absoluteString
-                == "tinycast-dev://window-command/left-half")
+            DeepLink.url(forEntryID: "window-command:left-half", scheme: "ehcast-dev")?.absoluteString
+                == "ehcast-dev://window-command/left-half")
     }
 
     @Test func schemeAndKindAreCaseInsensitive() {
-        #expect(Self.resolve("TINYCAST://Window-Command/left-half") == .windowCommand(id: .leftHalf))
+        #expect(Self.resolve("EHCAST://Window-Command/left-half") == .windowCommand(id: .leftHalf))
     }
 
     @Test func anUppercaseUUIDStillResolves() {
         let id = UUID()
-        #expect(Self.resolve("tinycast://quicklink/\(id.uuidString.uppercased())") == .quicklink(id: id))
+        #expect(Self.resolve("ehcast://quicklink/\(id.uuidString.uppercased())") == .quicklink(id: id))
     }
 
     // MARK: - Refusals
@@ -125,25 +125,25 @@ struct DeepLinkTests {
     }
 
     @Test(arguments: [
-        ("raycast://command/clipboard-history", "tinycast"),
-        ("tinycast-dev://command/clipboard-history", "tinycast"),
-        ("tinycast://command/clipboard-history", "tinycast-dev"),
-        ("tinycast://extensions/demo/search", "tinycast"),
-        ("tinycast://extensions/owner/demo/search?arguments=%7B%7D", "tinycast")
+        ("raycast://command/clipboard-history", "ehcast"),
+        ("ehcast-dev://command/clipboard-history", "ehcast"),
+        ("ehcast://command/clipboard-history", "ehcast-dev"),
+        ("ehcast://extensions/demo/search", "ehcast"),
+        ("ehcast://extensions/owner/demo/search?arguments=%7B%7D", "ehcast")
     ])
     func aLinkThatIsNotThisBuildsBuiltInFallsThrough(_ link: String, _ scheme: String) {
         #expect(Self.parse(link, scheme: scheme) == nil)
     }
 
-    @Test(arguments: ["tinycast://command", "tinycast://command/", "tinycast://command/nope"])
+    @Test(arguments: ["ehcast://command", "ehcast://command/", "ehcast://command/nope"])
     func aMissingOrUnknownCommandDoesNotResolve(_ link: String) {
         #expect(Self.resolve(link) == nil)
     }
 
     @Test(arguments: [
-        "tinycast://search/more", "tinycast://settings", "tinycast://settings/ai/providers",
-        "tinycast://note/a/b.md", "tinycast://note/.", "tinycast://note/..", "tinycast://note/%2E%2E",
-        "tinycast://chat/nope", "tinycast://window-size"
+        "ehcast://search/more", "ehcast://settings", "ehcast://settings/ai/providers",
+        "ehcast://note/a/b.md", "ehcast://note/.", "ehcast://note/..", "ehcast://note/%2E%2E",
+        "ehcast://chat/nope", "ehcast://window-size"
     ])
     func aMalformedRouteIsRefused(_ link: String) {
         #expect(Self.parse(link) == nil)
@@ -152,12 +152,12 @@ struct DeepLinkTests {
     // MARK: - Routes
 
     @Test(arguments: [
-        ("tinycast://", DeepLink.launcher(fallbackText: nil)),
-        ("tinycast://search?fallbackText=2%2B2", .launcher(fallbackText: "2+2")),
-        ("tinycast://settings/Permissions", .settings(slug: "permissions")),
-        ("tinycast://command/clipboard-history", .entry(.command(.clipboardHistory), .none)),
+        ("ehcast://", DeepLink.launcher(fallbackText: nil)),
+        ("ehcast://search?fallbackText=2%2B2", .launcher(fallbackText: "2+2")),
+        ("ehcast://settings/Permissions", .settings(slug: "permissions")),
+        ("ehcast://command/clipboard-history", .entry(.command(.clipboardHistory), .none)),
         (
-            "tinycast://system-action/set-volume?fallbackText=40",
+            "ehcast://system-action/set-volume?fallbackText=40",
             .entry(.systemAction(id: .setVolume), DeepLinkInput(fallbackText: "40"))
         )
     ])
@@ -179,9 +179,59 @@ struct DeepLinkTests {
 
     @Test func onlyALinkFromOutsideMayOpenAQuicklink() {
         let quicklink = HotKeyAction.quicklink(id: UUID())
-        #expect(DeepLinkSource.outside.mayRun(quicklink))
-        #expect(!DeepLinkSource.tinycast.mayRun(quicklink))
-        #expect(DeepLinkSource.tinycast.mayRun(.command(.searchFiles)))
+        #expect(DeepLinkConsentPolicy.mayRun(quicklink, from: .outside))
+        #expect(!DeepLinkConsentPolicy.mayRun(quicklink, from: .quicklink))
+        #expect(DeepLinkConsentPolicy.mayRun(.command(.searchFiles), from: .quicklink))
+    }
+
+    @Test(arguments: [DeepLinkSource.outside, .quicklink])
+    func everySourceAsksUntilItsExactKeyIsAllowed(_ source: DeepLinkSource) {
+        let request = DeepLinkConsentRequest(name: "Shut Down", key: "system-action/shut-down", asks: true)
+        #expect(DeepLinkConsentPolicy.asks(request, source: source, allowed: []))
+        #expect(DeepLinkConsentPolicy.asks(request, source: source, allowed: ["system-action/sleep"]))
+        let granted = DeepLinkConsentPolicy.grantKey(request.key, from: source)
+        #expect(!DeepLinkConsentPolicy.asks(request, source: source, allowed: [granted]))
+        let harmless = DeepLinkConsentRequest(name: "Clipboard History", key: "command/x", asks: false)
+        #expect(!DeepLinkConsentPolicy.asks(harmless, source: source, allowed: []))
+    }
+
+    @Test func aQuicklinkGrantNeverSilencesALinkFromOutside() {
+        let request = DeepLinkConsentRequest(name: "Shut Down", key: "system-action:shut-down", asks: true)
+        let granted = DeepLinkConsentPolicy.grantKey(request.key, from: .quicklink)
+        #expect(!DeepLinkConsentPolicy.asks(request, source: .quicklink, allowed: [granted]))
+        #expect(DeepLinkConsentPolicy.asks(request, source: .outside, allowed: [granted]))
+    }
+
+    @Test func anOutsideGrantNeverSilencesAQuicklink() {
+        let request = DeepLinkConsentRequest(name: "Shut Down", key: "system-action:shut-down", asks: true)
+        let granted = DeepLinkConsentPolicy.grantKey(request.key, from: .outside)
+        #expect(granted == request.key)
+        #expect(!DeepLinkConsentPolicy.asks(request, source: .outside, allowed: [granted]))
+        #expect(DeepLinkConsentPolicy.asks(request, source: .quicklink, allowed: [granted]))
+    }
+
+    @Test(arguments: [DeepLinkSource.outside, .quicklink])
+    func aStoredGrantReadsBackAsItsSourceAndKey(_ source: DeepLinkSource) {
+        let key = DeepLinkConsentPolicy.key(entryID: "command:search-files", input: DeepLinkInput(fallbackText: "a"))
+        let grant = DeepLinkConsentPolicy.grant(DeepLinkConsentPolicy.grantKey(key, from: source))
+        #expect(grant.source == source)
+        #expect(grant.key == key)
+    }
+
+    @Test func noRowCanSpellAQuicklinkGrant() {
+        let forged = DeepLinkConsentPolicy.key(entryID: "quicklink|system-action:shut-down", input: .none)
+        #expect(DeepLinkConsentPolicy.grant(forged).source == .outside)
+    }
+
+    @Test func theQuestionSaysAQuicklinkAskedWhenOneDid() {
+        let plain = DeepLinkConsentRequest(name: "Shut Down", key: "system-action/shut-down", asks: true)
+        let typed = DeepLinkConsentRequest(
+            name: "Search Files", parts: [.init(label: .text, value: "~/Downloads")],
+            key: "command/search-files?fallbackText=~/Downloads", asks: true)
+        #expect(plain.message(from: .quicklink).hasPrefix("A quicklink asked Ehcast to run this.\n"))
+        #expect(typed.message(from: .quicklink).hasPrefix("A quicklink asked Ehcast to run this with:\n"))
+        #expect(plain.message(from: .outside).hasPrefix("An app or web page asked"))
+        #expect(!plain.message(from: .quicklink).contains("web page"))
     }
 
     // MARK: - Input
@@ -297,13 +347,20 @@ struct DeepLinkTests {
     }
 
     @Test func aSummaryShowsTheInputAsItWasSent() {
-        #expect(DeepLinkInput(arguments: .named(["q": "rust"])).summary == #"{"q":"rust"}"#)
+        #expect(DeepLinkInput(arguments: .named(["q": "rust"])).summary.hasSuffix(#"{"q":"rust"}"#))
     }
 
-    @Test func aLongSummaryIsCut() {
-        let summary = DeepLinkInput(fallbackText: String(repeating: "x", count: 500)).summary
-        #expect(summary.count == 161)
-        #expect(summary.hasSuffix("…"))
+    @Test func aLongSummarySaysHowMuchItCut() {
+        let text = String(repeating: "x", count: 500)
+        let summary = DeepLinkInput(fallbackText: text).summary
+        #expect(!summary.contains(text))
+        #expect(summary.contains(String(repeating: "x", count: DeepLinkConsentRequest.excerptLength)))
+        #expect(summary.contains("220"))
+    }
+
+    @Test func argumentsComeBeforeTheTextThatCouldHideThem() {
+        let input = DeepLinkInput(fallbackText: "t", arguments: .positional(["a"]), context: .fields([:]))
+        #expect(input.consentParts.map(\.label) == [.arguments, .text, .context])
     }
 
     // MARK: - Window size
@@ -311,7 +368,7 @@ struct DeepLinkTests {
     @Test func aWindowSizeLinkCarriesItsSize() throws {
         let json = #"{"width":"1200","height":"60%","anchor":"top-left","x":"10","y":"-20"}"#
         let encoded = try #require(json.addingPercentEncoding(withAllowedCharacters: .alphanumerics))
-        let size = try #require(Self.windowSize(in: "tinycast://window-size?arguments=" + encoded))
+        let size = try #require(Self.windowSize(in: "ehcast://window-size?arguments=" + encoded))
         #expect(size.width == .init(1200, .points))
         #expect(size.height == .init(60, .percent))
         #expect(size.anchor == .topLeft)
@@ -403,7 +460,7 @@ struct DeepLinkTests {
     }
 
     private static func input(_ query: String) -> DeepLinkInput? {
-        guard case .entry(_, let input)? = parse("tinycast://command/clipboard-history?" + query) else {
+        guard case .entry(_, let input)? = parse("ehcast://command/clipboard-history?" + query) else {
             return nil
         }
         return input

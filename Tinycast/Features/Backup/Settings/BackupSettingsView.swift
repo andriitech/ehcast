@@ -62,7 +62,7 @@ struct BackupSettingsView: View {
                     }
                 } label: {
                     SettingsRowTitle(.backupExport, "Export Backup")
-                    Text("The ticked items, as one .tinycast file.")
+                    Text("The ticked items, as one .ehcast file.")
                 }
                 BackupCategorySelection(selection: $exportSelection)
                 if let backupStatus { statusRow(backupStatus) }
@@ -205,7 +205,7 @@ struct BackupSettingsView: View {
 
     private var backupFileSubtitle: String {
         guard let name = backupFile?.lastPathComponent else {
-            return String(localized: "A .tinycast file exported from Tinycast.")
+            return String(localized: "A .ehcast file exported from Ehcast.")
         }
         if preparingBackup != nil { return name }
         return preview == nil ? String(localized: "\(name) — couldn't be read") : name
@@ -220,7 +220,7 @@ struct BackupSettingsView: View {
 
     private func runExport() {
         guard !exporting,
-            let destination = BackupActions.chooseSaveLocation(named: "Tinycast", type: .tinycastBackup)
+            let destination = BackupActions.chooseSaveLocation(named: "Ehcast", type: .tinycastBackup)
         else { return }
         exporting = true
         backupStatus = nil
@@ -256,7 +256,8 @@ struct BackupSettingsView: View {
     }
 
     private func runBackupImport() {
-        guard let preview, !importingBackup, !importSelection.isEmpty else { return }
+        guard let preview, backupFile != nil, !importingBackup, !importSelection.isEmpty
+        else { return }
         importingBackup = true
         let categories = importSelection
         Task {
@@ -265,13 +266,12 @@ struct BackupSettingsView: View {
                 backupFile = nil
                 importingBackup = false
             }
-            if categories.contains(.customCommands) {
-                guard
-                    await BackupActions.confirmExecutableImport(
-                        core: core, commands: preview.customCommands, shortcuts: preview.globalShortcuts)
-                else { return }
-            }
             do {
+                if categories.contains(.customCommands) {
+                    guard
+                        await BackupActions.confirmExecutableImport(core: core, listing: preview.commands)
+                    else { return }
+                }
                 let message = try await mainApp.runBackup(.apply(preview.id, categories))
                 backupStatus = .success(message)
             } catch is CancellationError {

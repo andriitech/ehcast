@@ -1,0 +1,15 @@
+// Over Release via Scripts/build-hardened.sh; a non-upstream bundle id never updates itself.
+TINYCAST_BUNDLE_IDENTIFIER = io.github.andriitech.ehcast.hardened
+PRODUCT_NAME = Ehcast Hardened
+TINYCAST_URL_SCHEME = ehcast-hardened
+TINYCAST_CLAIMS_RAYCAST_SCHEME = NO
+
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = Ehcast Self-Signed
+DEVELOPMENT_TEAM =
+OTHER_CODE_SIGN_FLAGS = --timestamp=none
+TINYCAST_ENTITLEMENTS = Tinycast/Tinycast.entitlements
+TINYCAST_PROVISIONING_PROFILE =
+
+ARCHS = $(NATIVE_ARCH_ACTUAL)
+ONLY_ACTIVE_ARCH = NO

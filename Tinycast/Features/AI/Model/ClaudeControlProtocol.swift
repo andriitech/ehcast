@@ -2,25 +2,29 @@ import Foundation
 
 /// Claude's consent channel: the Agent SDK's undocumented wire format, kept to this one type.
 enum ClaudeControlProtocol {
-    /// One call the CLI is holding open until Tinycast answers.
+    /// One call the CLI is holding open until Ehcast answers.
     struct Request: Equatable, Sendable {
         let id: String
+        /// Carries the `input` the dialog shows, so what is shown is what `input` hands back.
         let call: AIToolServerCall
+
         /// Passed straight back on allow: the CLI takes the arguments it sent, never rewritten.
-        let input: JSONValue
+        var input: JSONValue { call.arguments ?? .object([:]) }
     }
 
-    /// `nil` for every frame that is not a tool question on one of Tinycast's servers.
+    /// `nil` for every frame that is not a tool question on one of Ehcast's servers.
     static func request(_ object: [String: Any]) -> Request? {
         guard object["type"] as? String == "control_request",
             let id = object["request_id"] as? String,
             let request = object["request"] as? [String: Any],
             request["subtype"] as? String == "can_use_tool",
             let name = request["tool_name"] as? String,
-            let call = ClaudeMCPLaunch.route(name)
+            let route = ClaudeMCPLaunch.route(name)
         else { return nil }
+        let input = JSONValue(request["input"] ?? [String: Any]())
         return Request(
-            id: id, call: call, input: JSONValue(request["input"] ?? [String: Any]()))
+            id: id,
+            call: AIToolServerCall(handle: route.handle, tool: route.tool, arguments: input))
     }
 
     /// The answer; never `updatedPermissions`, which would have the CLI write its own settings.

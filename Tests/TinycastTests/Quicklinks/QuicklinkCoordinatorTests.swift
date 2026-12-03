@@ -39,7 +39,7 @@ struct QuicklinkCoordinatorTests {
 
         await scenario.coordinator.openQuicklink(id: scenario.quicklink.id)?.value
 
-        #expect(scenario.interactions.messages == ["Allow Tinycast to use Accessibility in System Settings"])
+        #expect(scenario.interactions.messages == ["Allow Ehcast to use Accessibility in System Settings"])
         #expect(scenario.interactions.launched.isEmpty)
     }
 
@@ -285,8 +285,8 @@ struct QuicklinkCoordinatorTests {
         #expect(scenario.interactions.copyWhileVisible.isEmpty)
     }
 
-    @Test(arguments: ["tinycast", "tinycast-dev"])
-    func ownSchemeLinkRoutesInternallyWithTrustedSource(_ scheme: String) async throws {
+    @Test(arguments: ["ehcast", "ehcast-dev"])
+    func ownSchemeLinkRoutesInternallyAsAQuicklinkLink(_ scheme: String) async throws {
         let scenario = try makeScenario(template: "\(scheme)://command/search-files?fallbackText={argument}")
         let destination = "\(scheme)://command/search-files?fallbackText=~%2FDownloads"
         scenario.interactions.handledDeepLink = URL(string: destination)
@@ -296,7 +296,76 @@ struct QuicklinkCoordinatorTests {
 
         #expect(scenario.interactions.launched.isEmpty)
         #expect(scenario.interactions.deepLinks.map(\.url.absoluteString) == [destination])
-        #expect(scenario.interactions.deepLinks.map(\.source) == [.tinycast])
+        #expect(scenario.interactions.deepLinks.map(\.source) == [.quicklink])
+    }
+
+    @Test func ownSchemeExtensionLinkRoutesInternallyAsAQuicklinkLink() async throws {
+        let destination = "ehcast://extensions/octo/github/search-issues?arguments=%7B%7D"
+        let scenario = try makeScenario(template: destination)
+        scenario.interactions.handledDeepLink = URL(string: destination)
+
+        await scenario.coordinator.openQuicklink(id: scenario.quicklink.id)?.value
+
+        #expect(scenario.interactions.launched.isEmpty)
+        #expect(scenario.interactions.deepLinks.map(\.url.absoluteString) == [destination])
+        #expect(scenario.interactions.deepLinks.map(\.source) == [.quicklink])
+    }
+
+    @Test(arguments: [
+        (HotKeyAction.systemAction(id: .shutDown), DeepLinkInput.none),
+        (.customCommand(id: UUID()), DeepLinkInput(arguments: .positional(["; rm -rf ~"])))
+    ])
+    func ownSchemeLinkThatActsReachesTheConsentQuestion(
+        _ action: HotKeyAction, _ input: DeepLinkInput
+    ) async throws {
+        let entryID = try #require(action.entryID)
+        let link = try #require(DeepLink.url(forEntryID: entryID, scheme: "ehcast", input: input))
+        let scenario = try makeScenario(template: link.absoluteString)
+        scenario.interactions.handledDeepLink = link
+
+        await scenario.coordinator.openQuicklink(id: scenario.quicklink.id)?.value
+
+        let opened = try #require(scenario.interactions.deepLinks.first)
+        #expect(scenario.interactions.deepLinks.count == 1)
+        #expect(opened.url == link)
+        #expect(opened.source == .quicklink)
+        #expect(DeepLinkConsentPolicy.mayRun(action, from: opened.source))
+        #expect(DeepLink(url: opened.url, scheme: "ehcast") == .entry(action, input))
+        #expect(DeepLinkConsentPolicy.requiresConsent(action, input: input))
+        #expect(scenario.interactions.launched.isEmpty)
+    }
+
+    @Test(arguments: ["ehcast", "EhCast-Dev"])
+    func ownSchemeLinkToAQuicklinkIsRefusedBeforeItCanLoop(_ scheme: String) async throws {
+        let target = Quicklink.entryIDPrefix + UUID().uuidString.lowercased()
+        let link = try #require(DeepLink.url(forEntryID: target, scheme: scheme.lowercased()))
+        let template = scheme + link.absoluteString.drop { $0 != ":" }
+        let scenario = try makeScenario(template: template)
+        scenario.interactions.handledDeepLink = URL(string: template)
+
+        await scenario.coordinator.openQuicklink(id: scenario.quicklink.id)?.value
+
+        let opened = try #require(scenario.interactions.deepLinks.first)
+        #expect(scenario.interactions.deepLinks.count == 1)
+        #expect(scenario.interactions.launched.isEmpty)
+        #expect(opened.source == .quicklink)
+        guard case .entry(let action, _)? = DeepLink(url: opened.url, scheme: scheme.lowercased())
+        else { Issue.record("Not an entry link: \(opened.url)"); return }
+        #expect(!DeepLinkConsentPolicy.mayRun(action, from: opened.source))
+    }
+
+    @Test func webLinkOpensWithoutAnyQuestion() async throws {
+        let scenario = try makeScenario(template: "https://example.com/")
+
+        await scenario.coordinator.openQuicklink(id: scenario.quicklink.id)?.value
+
+        #expect(
+            scenario.interactions.launched == [
+                Launch(destination: "https://example.com/", bundleID: Self.browser)
+            ])
+        #expect(scenario.interactions.deepLinks.isEmpty)
+        #expect(scenario.interactions.confirmations == 0)
+        #expect(scenario.interactions.messages.isEmpty)
     }
 
     @Test(arguments: [true, false])

@@ -48,14 +48,31 @@ enum RaycastScriptImport {
     private static func shebang(in source: String) -> String? {
         let first = source.prefix { !$0.isNewline }
         guard first.hasPrefix("#!") else { return nil }
-        let interpreter = first.dropFirst(2).trimmingCharacters(in: .whitespacesAndNewlines)
-        return interpreter.isEmpty ? nil : interpreter
+        // The kernel splits on spaces and tabs only; any other whitespace stays inside a word.
+        let words = first.dropFirst(2).split { $0 == " " || $0 == "\t" }
+        guard let interpreter = words.first, interpreter.hasPrefix("/"),
+            words.allSatisfy(isInertShellWord)
+        else { return nil }
+        return words.joined(separator: " ")
     }
+
+    /// The line lands unquoted in zsh, so one `;` or `$(` would run code the file never shows.
+    private static func isInertShellWord(_ word: Substring) -> Bool {
+        // zsh's EQUALS turns a leading `=` into a PATH lookup; mid-word it stays literal.
+        guard !word.hasPrefix("=") else { return false }
+        return word.unicodeScalars.allSatisfy { scalar in
+            scalar.isASCII
+                && (CharacterSet.alphanumerics.contains(scalar) || inertPunctuation.contains(scalar))
+        }
+    }
+
+    private static let inertPunctuation = CharacterSet(charactersIn: "/._-+,:@=")
 
     /// The block ends where the code starts; past that, `@raycast.` is the script's own text.
     private static func directives(in source: String) -> [String: String] {
         var values: [String: String] = [:]
-        for line in source.split(separator: "\n", omittingEmptySubsequences: false) {
+        // "\r\n" is one Character, so splitting on "\n" alone would read a CRLF file as one line.
+        for line in source.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.isEmpty { continue }
             guard let body = commentBody(trimmed) else { break }

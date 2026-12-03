@@ -198,7 +198,7 @@ final class HotKeyManager {
         }
     }
 
-    /// Covers a file deleted or renamed outside Tinycast, which no Settings row is left to clear.
+    /// Covers a file deleted or renamed outside Ehcast, which no Settings row is left to clear.
     func removeSnippetBindings(keeping liveIDs: Set<StoredSnippet.ID>) {
         for id in boundSnippetIDs where !liveIDs.contains(id) {
             let action = HotKeyAction.snippet(id: id)
@@ -563,7 +563,7 @@ final class HotKeyManager {
         defaults.set(Array(set), forKey: key)
     }
 
-    /// Drops bindings whose item is gone, deleted while Tinycast wasn't running.
+    /// Drops bindings whose item is gone, deleted while Ehcast wasn't running.
     private func prune(key: String, live: Set<UUID>, action: (UUID) -> HotKeyAction) {
         let stored = Set(boundIDs(key: key))
         for id in stored.subtracting(live) {

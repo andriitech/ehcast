@@ -116,5 +116,5 @@ custom_rules:
     included: 'Tests/TinycastTests/.*\.swift$'
     regex: '\bNSPasteboard(\.general\b|(\.init)?\(name:\s*\.general\b|\??\s*=\s*\.general\b)'
     excluded_match_kinds: [comment, doccomment, string]
-    message: 'A running Tinycast records the general board; use NSPasteboard.withUniqueName().'
+    message: 'A running Ehcast records the general board; use NSPasteboard.withUniqueName().'
     severity: error

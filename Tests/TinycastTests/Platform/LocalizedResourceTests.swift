@@ -24,7 +24,7 @@ struct LocalizedResourceTests {
         let name = "Notes"
         return [
             Resource(testDescription: "a translated key", value: "Cancel"),
-            Resource(testDescription: "a key the catalog lacks", value: "Tinycast missing key"),
+            Resource(testDescription: "a key the catalog lacks", value: "Ehcast missing key"),
             Resource(testDescription: "a contextual key", key: "apple-shortcuts-section", value: "Shortcuts"),
             Resource(
                 testDescription: "a contextual key the catalog lacks", key: "tinycast-missing-key",

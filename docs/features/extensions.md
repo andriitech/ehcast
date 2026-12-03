@@ -1,6 +1,6 @@
 # Raycast extensions
 
-Tinycast runs Raycast extensions: the same `package.json` + prebuilt CommonJS bundles Raycast itself
+Ehcast runs Raycast extensions: the same `package.json` + prebuilt CommonJS bundles Raycast itself
 produces, rendered natively into the palette. No Electron, no browser, no Node.js.
 
 - [How it works](#how-it-works) · [The JS runtime](#the-js-runtime) ·
@@ -44,7 +44,7 @@ produces, rendered natively into the palette. No Electron, no browser, no Node.j
 ## How it works
 
 A Raycast extension command is a **prebuilt CommonJS file** that keeps `react`,
-`react/jsx-runtime`, `@raycast/api` and the Node built-ins external. Tinycast supplies those and
+`react/jsx-runtime`, `@raycast/api` and the Node built-ins external. Ehcast supplies those and
 resolves any third-party packages shipped under `node_modules/`, then renders the React tree:
 
 ```
@@ -88,7 +88,7 @@ timers, `fetch`, `URL`, `URLSearchParams`, `Blob`/`File`/`FormData`, `DOMExcepti
 ## The JS runtime
 
 `Tinycast/Resources/RaycastRuntime.generated.js` (~200 KB minified) is **generated and committed**, the
-same arrangement as `EmojiData.generated.swift`: building Tinycast never needs Node. Sources live in
+same arrangement as `EmojiData.generated.swift`: building Ehcast never needs Node. Sources live in
 [`Scripts/raycast-runtime/`](../../Scripts/raycast-runtime):
 
 | File                                             | What it is                                                                                                             |
@@ -133,7 +133,8 @@ than shared-memory coordination. If native shared buffers are available, both gl
 | `Service/ExtensionFetcher.swift`              | HTTP over `URLSession` or a Unix socket, plus async `exec` collection and the shared PATH resolver         |
 | `Service/ExtensionWebSocketBridge.swift`      | `URLSessionWebSocketTask` connections, opened and read from JS                                             |
 | `Service/ExtensionNameResolver.swift`         | `getaddrinfo`, which is how a `.local` name resolves                                                       |
-| `Service/ExtensionStorage.swift`              | per-extension `LocalStorage`, `Cache` and preference values (one JSON file each)                           |
+| `Service/ExtensionStorage.swift`              | per-extension `LocalStorage` (sealed), `Cache` and dropdown state in one JSON file; secrets via the next row |
+| `Service/ExtensionSecretStore.swift`          | one Keychain item per extension: preferences, OAuth tokens, stored form fields and the `LocalStorage` key  |
 | `Service/ExtensionCommandMetadataStore.swift` | every command's subtitle override, refresh bookkeeping and menu-bar state, in one small file               |
 | `Service/ExtensionCatalog.swift`              | discovery on disk, install, uninstall, import-from-Raycast                                                 |
 | `Service/ExtensionCleanup.swift`              | the build workspace's name, the launch sweep, and reclaiming orphans                                       |
@@ -259,7 +260,7 @@ screens hold (see [palette.md](palette.md)).
   `ExtensionSearchAccessoryButton` at the header's trailing edge and drop `ExtensionPickerList` as one
   of the palette's `OpenMenu` cases, so the arrows, ↵, Escape and the click-away come from the one menu
   path and no second key handler exists to disagree with it. `PaletteFilterAction` routes ⌘P, so a
-  command's own dropdown answers before Tinycast's clipboard filter can. The list is
+  command's own dropdown answers before Ehcast's clipboard filter can. The list is
   `listWidth` (240) rather than a form picker's field width: it hangs off a chip, not a field.
   Its native search field sits above the choices and uses the palette menu's fuzzy matcher.
   **Swift owns the selection** (the runtime keeps `makeSearchDropdown` hook-free so an extension may
@@ -309,7 +310,8 @@ screens hold (see [palette.md](palette.md)).
 - **Form**: label-left/control-right rows. Field values live in the extension (React owns them); every
   edit dispatches `onTinycastChange` and the resulting re-render is what updates the control, so
   `defaultValue`, a controlled `value`, and `ref.reset()` all behave. `Action.SubmitForm` saves each
-  `storeValue` field to `ExtensionStorage.formValues`, keyed by command and field id, and the launch
+  `storeValue` field to the extension's Keychain item, keyed by command and field id (the runtime
+  can't tell a `Form.PasswordField` from the rest, so every field goes there), and the launch
   context hands them back so the field starts from the saved value on its first render; a controlled
   `value` always wins. **A form takes the whole
   keyboard**: its fields _are_ the palette's rows, so the search field is hidden and the header left
@@ -459,6 +461,12 @@ off no directory is scanned, no launcher row is published and no JavaScript cont
 on confirms first: it is consent to run third-party code, and a running command holds a JavaScript
 engine in memory until you leave it, which is the one standing cost this app has.
 
+That confirmation states the access plainly, because nothing narrows it: an extension runs in
+Ehcast's own process, so it can read and change files, run commands, read the clipboard and the
+selected text, send data over the network, and use every privacy grant Ehcast holds
+(Accessibility, Full Disk Access, camera, microphone). The GitHub install panel says the same beside
+its build-script warning; keep both in step with what the runtime exposes.
+
 `Show in launcher` is separate, and independent: it decides whether the commands reach launcher search
 at all, without unloading anything. Below it, each extension has a `Show in launcher` switch of its
 own, and each command a checkbox beside its shortcut: an extension ships many commands, and a user
@@ -480,7 +488,7 @@ mirrors in `MainAppStatus`. Every change is the main app's: installs, imports, u
 `ExtensionCall`s the pane awaits, with progress on the way, and appearance, background, menu-bar and
 preference edits are `SettingsAction`s. Settings' process never writes extension storage, so a
 running command's own writes cannot be overwritten; it asks the questions (consent, uninstall,
-cleanup) and clears build leftovers itself, since those are files only. A later extensions process
+cleanup) and clears leftovers itself, since no installed extension owns one. A later extensions process
 sits behind the same calls, with no change to the pane.
 
 ## Installing extensions
@@ -496,11 +504,15 @@ Settings → Extensions offers four routes, under **Install New**:
 1. **Search extensions**: searches the Raycast Store and installs the bundle it already built. Nothing
    is compiled, so no Node or package manager is involved. The search is
    `raycast.com/frontend_api/extensions/search`, the endpoint the store's own site uses; it is
-   unofficial, so Install from GitHub is the way in when it changes.
+   unofficial, so Install from GitHub is the way in when it changes. TLS to that API is all that
+   vouches for a listing, so its `download_url` must be `https` on the store's own release host
+   (`ExtensionStoreResponse.downloadHosts`), with no credentials or other port, and a redirect off it
+   is refused; anything else fails the install with `ExtensionStoreError.untrustedDownload`. The API
+   publishes no checksum of the zip (`commit_sha` is the source commit), so there is none to verify.
 2. **Install from GitHub**: builds one extension from its source on this Mac. See below.
 3. **Import from Raycast**: copies the already-built bundles out of a local Raycast. Nothing is
    compiled, so no Node, npm or network is involved. The pane also scans whenever it opens, and says
-   so when Raycast has something Tinycast doesn't; installing in Raycast otherwise leaves no trace
+   so when Raycast has something Ehcast doesn't; installing in Raycast otherwise leaves no trace
    here. **Both channels are searched**: `~/.config/raycast` and `~/.config/raycast-x`, the latter
    being Raycast Beta v2. Checking only the first reported "no Raycast install" to every Beta user,
    whose stable directory is present but empty. The same extension in both is offered once.
@@ -512,6 +524,21 @@ never the multi-megabyte `.js.map` Raycast writes beside each bundle. Store `dis
 third-party packages external and ship them, pre-built CommonJS, under `node_modules/`; the embedded
 runtime resolves those from the command's directory, never above the extension's own folder, so
 they must survive the install. A build that inlined everything simply has no such folder.
+
+**Names become paths, so a package cannot choose where it lands.** An extension's `name` (an
+`@scope/` prefix aside) and every command's `name` must be one segment of letters, digits, `.`, `-`
+and `_` that starts with a letter or digit. `ExtensionManifest.load` refuses anything else, so a
+crafted `..` is never installed, scanned, run or uninstalled, and install and uninstall still check
+that what they replace or remove is a direct entry of its own root. **No copied file may link out of
+the package**: an absolute link, or a relative one that climbs above it, refuses the install. A store
+archive is checked the same way as soon as `ditto` unpacks it, since `ditto` keeps links as they are.
+An extension's or a command's `icon` is a manifest path too, so one that resolves outside the
+extension's directory, through `..` or a link, shows no icon rather than an arbitrary local file.
+**One key, one extension.** Support folders, LocalStorage files and the Keychain item are keyed by
+`ExtensionCatalog.safeName`, which drops `@` and flattens `/`, and APFS folds case, so a manifest
+name that matches an installed one's key or folder after case folding (`@a/b` and `a-b`, `Foo` and
+`foo`) is refused as a name clash rather than sharing or replacing it.
+A relative link that stays inside, as in `node_modules/.bin`, is kept.
 
 ## Installing from GitHub
 
@@ -529,7 +556,10 @@ budget of 60 an hour per IP. Color Picker has 17 directories, so an install used
 three of them exhausted the hour. Walking `<path>` to its sha and asking for that tree with
 `recursive=1` costs one call per path segment plus one, whatever the folder holds, and the file bodies
 come from `raw.githubusercontent.com`, which the API budget does not count. A `truncated` listing is a
-prefix, so it throws rather than install part of an extension. A 404 from the API is reported as a
+prefix, so it throws rather than install part of an extension. **Every tree path must be plain
+relative segments that stay in the checkout**: one with `..`, `.`, an empty segment or a leading `/`
+refuses the whole download before any file is written. GitHub should never serve such a path, but the
+response is untrusted. A 404 from the API is reported as a
 missing repository or branch: anonymous requests cannot tell a private repository from no repository.
 
 Installing runs `<package manager> install --ignore-scripts`, then
@@ -630,10 +660,14 @@ global Show in launcher switch, or this extension's) because the ranker never se
 
 ## Deeplinks
 
-Tinycast registers `raycast`, `com.raycast` and its own scheme to receive extension links. The own
-scheme is `tinycast`, or `tinycast-dev` in Debug; `ExtensionDeepLink.claims` accepts both, and Copy
-Deeplink builds an extension row's link in the running channel's scheme. An installed Raycast
-competes for its schemes, and macOS chooses which app receives a link.
+Ehcast registers `raycast`, `com.raycast` and its own scheme to receive extension links, except
+where `TINYCAST_CLAIMS_RAYCAST_SCHEME` is `NO`, as in the
+[hardened local build](../development.md#the-hardened-local-build). The own scheme is `tinycast`,
+`ehcast-dev` in Debug, or whatever `TINYCAST_URL_SCHEME` names in another build
+(`ehcast-hardened`). `ExtensionDeepLink.claims` accepts the Raycast schemes and the running
+channel's own scheme, passed in from `AppURLScheme`, never another channel's; Copy Deeplink builds an
+extension row's link in that same scheme. An installed Raycast competes for its schemes, and macOS
+chooses which app receives a link.
 
 `raycast://extensions/<owner>/<extension>?source=webstore`, used by the Store website's Install
 buttons, opens Settings → Extensions and looks up that exact listing to offer the existing Install
@@ -641,20 +675,36 @@ or Reinstall action. Nothing installs or runs until asked. When extensions are d
 opens their Settings pane so they can be enabled through the usual consent flow.
 
 `raycast://extensions/<owner>/<extension>/<command>` runs an installed command from outside the app
-(a browser link, another app, a Shortcut), and `tinycast://` mirrors it so our own links never
+(a browser link, another app, a Shortcut), and `ehcast://` mirrors it so our own links never
 depend on Raycast winning the scheme. Both accept Raycast's query parameters: `arguments` as
 URL-encoded JSON, `fallbackText`, `context` (or `launchContext`) as a URL-encoded JSON object that
 arrives as `props.launchContext`, and `launchType=background`, which only a no-view command
 receives; a view command always takes over the palette, so it launches as `userInitiated`. The
 owner is a hint: a scoped install matches by `owner/extension` first and falls back to the bare
 slug, so short links keep working. Anything else on a Raycast scheme just reopens the palette, and
-an unknown command says so rather than failing silently. Every other `tinycast://` link is a
+an unknown command says so rather than failing silently. Every other `ehcast://` link is a
 built-in's, and never reaches `ExtensionDeepLink`. `ExtensionDeepLink` owns the claimed schemes and
 the parsing. Two-segment links without `source=webstore` keep running commands
 as `<extension>/<command>`; three-segment command links keep running even with that parameter.
+A command link from outside asks before it runs, through the same question a built-in's link asks
+(`DeepLinkCoordinator.runAfterConsent`), with or without input: the page picked third-party code.
+`AppCore.handleOpenURL` passes `source: .outside`, since every URL it gets came through
+LaunchServices; a quicklink's own-scheme command link is routed in-process as `source: .quicklink`,
+so it asks in a quicklink's words and its grant never covers the link from outside. The question
+names the command and its extension, shows every part of the input labelled
+(`ExtensionDeepLink.consentParts`), and says when `launchType=background` will run it unseen. Always
+Allow stores `ExtensionDeepLink.consentKey(entryID:)`: the resolved command's row with its exact
+`arguments`, `context` as the link spelled it, `fallbackText` and launch type. Settings lists that
+grant by its command, whether it runs in the background or foreground (first, so a long input can't
+cut it off the one-line row), then its input as spelled
+(`DeepLinkConsentPolicy.extensionGrant(ofKey:)`), a nested `context` included; an uninstalled
+command's grant shows its raw key. A disabled feature or an unknown command is reported before any
+question. After the answer the link
+resolves again and runs only if it still names the same command.
 An extension's own `open("raycast://…")` resolves through the same
-`ExtensionManager.resolve(_:)` instead of launching Raycast. Copy Deeplink on a command's launcher
-row, or on its Settings shortcut field, writes the `tinycast://extensions/…` form, with any typed
+`ExtensionManager.resolve(_:)` instead of launching Raycast, and never asks: it is already running
+inside Ehcast and never reaches `handleOpenURL`. Copy Deeplink on a command's launcher
+row, or on its Settings shortcut field, writes the `ehcast://extensions/…` form, with any typed
 arguments as `arguments`; built-in rows have their own links, in [deeplinks.md](deeplinks.md).
 
 For view commands, nonempty `fallbackText` also prefills the search field: lists and grids filter
@@ -716,7 +766,7 @@ interval floor instead of sixty.
 
 **`raycast://` URLs**: extensions address Raycast by scheme; the most common is a bare
 `open("raycast://")` to bring the window back after something stole focus (1Password's auth flow does
-this). `ExtensionHostBridge` keeps those inside Tinycast: `raycast://extensions/<author>/<extension>/<command>`
+this). `ExtensionHostBridge` keeps those inside Ehcast: `raycast://extensions/<author>/<extension>/<command>`
 runs that command when it's installed, anything else reopens the palette. Handing them to the workspace
 would launch Raycast itself.
 
@@ -778,7 +828,7 @@ than waiting for room on its readable side, so only a transform nobody reads fro
 
 `url.fileURLToPath` decodes percent-escapes the way Node does on darwin, so an asset path carrying a
 space resolves to a file the image loader can open, and it rejects an encoded separator or a non-local
-host rather than returning a wrong path. Node's `windows` override is absent: Tinycast only runs on
+host rather than returning a wrong path. Node's `windows` override is absent: Ehcast only runs on
 macOS, so drive-letter and UNC output would be unreachable. `url.pathToFileURL` escapes `?` and `#`
 so a filename holding either survives the round trip.
 
@@ -913,7 +963,8 @@ never shares with an installed copy.
 | What                                               | Where                                                 | Gone on uninstall |
 | -------------------------------------------------- | ----------------------------------------------------- | ----------------- |
 | The extension                                      | `extensions/<name>/`                                  | yes               |
-| `LocalStorage`, `Cache`, preferences, OAuth tokens | `extension-data/<safe name>.json`                     | yes               |
+| `LocalStorage` (AES-GCM), `Cache`, dropdown state  | `extension-data/<safe name>.json`                     | yes               |
+| Preferences, OAuth tokens, form fields             | Keychain → `<bundle id>.extension-secrets`            | yes               |
 | Command subtitle, refresh state                    | `extension-commands.json`                             | yes               |
 | Installed store version                            | `extension-versions.json`                             | yes               |
 | `environment.supportPath`                          | `extension-support/<safe name>/`                      | yes               |
@@ -924,6 +975,17 @@ never shares with an installed copy.
 | User alias                                         | `UserDefaults` → `launcherAliases`                    | yes               |
 | Launch ranking                                     | `launcher-ranking.json`                               | yes               |
 
+`LocalStorage` is sealed with AES-GCM under a key kept in that same Keychain item: it can outgrow an
+item, and Raycast keeps it encrypted, so extensions park session tokens there. `Cache` stays plaintext
+on purpose; Raycast treats it as non-secret and it can reach 10 MB.
+
+An item that can't be read (a locked keychain, a denied access prompt) is never saved over.
+`ExtensionStorage` asks again on a later access, at most every 30 seconds. A Keychain prompt the user
+refuses is not shown again until the next launch. Edits made meanwhile, to
+secrets or `LocalStorage`, are held in memory, shown to the extension, and replayed onto the item once
+a read succeeds; only quitting first loses them. While any store extension with synced preferences is
+unreadable, `ExtensionSyncSource` returns no snapshot, since its preferences would sync as cleared.
+
 `ExtensionCatalog.safeName` maps an npm-style name onto one path segment, and is the **only** copy of
 that mapping: a second one that drifts orphans every file the first one wrote.
 
@@ -931,6 +993,12 @@ The last four rows are pruned by `ExtensionCoordinator.removeExtensionReferences
 `ExtensionManager.onDidUninstall`. An extension's `preferenceKey` is its entry id, because it has no
 bundle id, so `extension:<name>/<command>` is what those stores are keyed by. `CustomCommandCoordinator`
 and `QuicklinkCoordinator` prune the same stores the same way; extensions are not a special case.
+
+Settings → Extensions → **Clean Up…** (`ExtensionCleanup.clean`) removes what an uninstall that never
+ran left behind: `extension-support/` directories and `extension-data/` files no installed extension
+names, and every `extension-secrets` Keychain item no installed extension's
+`ExtensionSecretStore.account(forFile:)` hashes to. The Keychain side lists that one service's accounts
+rather than following the data files, because an extension that only set preferences never wrote one.
 
 **Builds happen in `$TMPDIR/tinycast-install-<UUID>/`**, named by `ExtensionCleanup.workspace` so the
 sweep below cannot disagree about what a workspace is called. A `defer` removes it on every exit an

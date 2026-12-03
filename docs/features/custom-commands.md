@@ -19,6 +19,12 @@ shortcut again. "Show in launcher" only hides the section; shortcuts keep workin
   lives in `CustomCommandCoordinator` and not in the runner.
 - A command that runs arbitrary shell is a security surface: the confirmation step cannot be bypassed, and
   an import of executable commands warns before it applies.
+- **The confirmation shows the code it gates as zsh reads it.** `Model/CommandExcerpt.swift` names
+  every invisible scalar (default-ignorables, bidi controls, Hangul and Braille fillers, controls,
+  any space but U+0020), counts a run of one as `⟨U+3164×200⟩`, collapses padding and blank-line runs,
+  and cuts only with "(N more characters)". The dialog scrolls the code in a capped box, ↵ cancels,
+  and an abridged command offers **Copy Full Command**. The backup import listing uses the same
+  excerpt, one line per command, so neither place can push a payload out of view.
 - **A disabled command is inert, not gone.** `isEnabled == false` takes it out of the launcher slice
   and `runCustomCommand` refuses it, and its shortcut leaves Carbon, so neither a row nor a key runs it.
   Name, command text, arguments, alias, favorite slot and shortcut stay exactly as they were, and the
@@ -40,7 +46,7 @@ save rather than offering a second control for it. Deleting
 goes through `CustomCommandCoordinator`, which unregisters the hotkey and clears those references before removing the
 command. A native backup's Custom Commands category carries both commands and bindings; import warns
 before accepting executable content.
-Deletion from Settings or the command browser confirms through Tinycast's dialog before removing the command.
+Deletion from Settings or the command browser confirms through Ehcast's dialog before removing the command.
 
 ## Launcher integration
 
@@ -119,8 +125,8 @@ Interactive prompts still cannot block. Standard input is `/dev/null` (or, under
 pty already sent EOF), so a `read` gets EOF and
 returns non-zero, and a launchd-launched app has no controlling terminal, so `/dev/tty` fails with
 `device not configured`. A dev build launched _from a terminal_ inherits that terminal's tty, so an rc
-file reading `/dev/tty` can hang there but not for real users. There is **no timeout**: Tinycast never kills a
-running command except through the output window's Stop button, and a command outlives Tinycast
+file reading `/dev/tty` can hang there but not for real users. There is **no timeout**: Ehcast never kills a
+running command except through the output window's Stop button, and a command outlives Ehcast
 quitting.
 
 Because standard error surfaces only on a non-zero exit and only its last 8 KiB, rc-file startup noise
@@ -150,7 +156,7 @@ its aliases and functions do not. Another shell's startup files are its `#!` lin
 Values arrive as the script's own arguments (`$1` in bash, `$argv[1]` in fish, `sys.argv[1]` in
 Python), so the [never-spliced invariant](#invariants) holds. A missing interpreter fails with 127
 and `bad interpreter: <path>`. The file is removed when the command exits; one still running when
-Tinycast quits leaves its file behind in the temporary folder.
+Ehcast quits leaves its file behind in the temporary folder.
 
 ### Arguments
 
@@ -241,7 +247,7 @@ the success pill is skipped for the same reason.
 
 - **rc-file noise is now visible.** With **Load shell environment** on, anything `~/.zshrc` writes
   reaches the log. The guard is the documented `[[ -n $TINYCAST ]] && return`.
-- **Stop is the one exception** to "Tinycast never kills a running command". Only the button does it;
+- **Stop is the one exception** to "Ehcast never kills a running command". Only the button does it;
   a second command superseding the window never touches the first.
 - Escape closes the window without stopping its command.
 
@@ -280,7 +286,7 @@ so the gate lives there and neither path can bypass it. The palette hides before
 floating panel and would sit above it. The dialog shows the command text as well as its name; ↵ runs
 it and Escape cancels, with Cancel rendered on the left of the two buttons. It carries the `terminal`
 glyph the command's launcher row uses, and reads neutral rather than destructive: running a command the
-user wrote themselves wants a deliberate second tap, not a red alarm. The gate is Tinycast's own
+user wrote themselves wants a deliberate second tap, not a red alarm. The gate is Ehcast's own
 dialog, not an `NSAlert` ([ui.md](../ui.md#dialogs--hud)): presentation is `async` with no nested run loop,
 and the presenter itself refuses a second dialog while one is up, so a held shortcut can't stack them.
 
@@ -293,8 +299,8 @@ command showing its output reports through the window instead.
 
 ### Reporting
 
-Tinycast dismisses an open palette before starting a custom command. With **Show output** off, a zero
-exit status is silent; a launch failure or non-zero status opens a Tinycast dialog with the bounded
+Ehcast dismisses an open palette before starting a custom command. With **Show output** off, a zero
+exit status is silent; a launch failure or non-zero status opens an Ehcast dialog with the bounded
 error detail. When the
 status is 127 and **Load shell environment** is off, the dialog adds a one-line hint and an **Open
 Settings…** button that lands on the Commands pane; the hint is gated on the status alone, not
@@ -306,10 +312,12 @@ on grepping stderr, since 127 is equally a plain typo. The command string itself
 `CustomCommandTests`. Verify by hand:
 
 1. Activating a gated command from the palette hides the palette _before_ the dialog appears.
-2. ↵ at the dialog runs the command; Escape or clicking **Cancel** cancels.
-3. Pressing the command's hotkey while its dialog is up does not stack a second dialog.
-4. A gated command triggered by hotkey with no palette open still confirms.
-5. An rc-file-only alias with the flag off shows the 127 hint, and **Open Settings…** opens the pane.
+2. ↵, Escape or clicking **Cancel** cancels; only clicking **Run** runs the command.
+3. A command padded with thousands of blank lines or fillers shows its payload, and the buttons stay
+   on screen.
+4. Pressing the command's hotkey while its dialog is up does not stack a second dialog.
+5. A gated command triggered by hotkey with no palette open still confirms.
+6. An rc-file-only alias with the flag off shows the 127 hint, and **Open Settings…** opens the pane.
 6. A command with arguments triggered by hotkey opens root search on that row alone, first required
    field focused, including a command hidden from the launcher.
 7. A gated command with arguments asks for every value first, and confirms only once.
@@ -375,6 +383,12 @@ The generated command text is the shebang's interpreter, the script's path singl
 ```
 /bin/bash '/Users/me/scripts/chrome cdp.sh' "$@"
 ```
+
+The shebang line lands in that text unquoted, so it imports only when it is a plain interpreter line:
+an absolute path, then words of ASCII letters, digits and `/._-+,:@=` split on spaces and tabs, as the
+kernel splits them, none starting with `=` (zsh would swap such a word for a `PATH` lookup). A shebang
+carrying anything else (`;`, `|`, `$(`, a quote, `~`, a glob) could run shell the script's body never
+shows, so that file is skipped like any other non-command file.
 
 Naming the interpreter rather than executing the file means the import never has to `chmod` a user's
 script. The `"$@"` matters: [the runner](#execution-contract) puts argument values on **zsh's**

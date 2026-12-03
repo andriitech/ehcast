@@ -41,7 +41,7 @@ struct CloudSyncStatusLine: View {
             }
         case .needsUpdate:
             Label(
-                "Another Mac uses a newer Tinycast. Update this one to keep syncing.",
+                "Another Mac uses a newer Ehcast. Update this one to keep syncing.",
                 systemImage: "arrow.down.circle.fill"
             )
             .foregroundStyle(.orange)

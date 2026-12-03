@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2B1012"/>
+      <stop offset="1" stop-color="#120809"/>
+    </linearGradient>
+    <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFCCC4"/>
+      <stop offset="0.45" stop-color="#E8392B"/>
+      <stop offset="1" stop-color="#B8211A"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.45" r="0.5">
+      <stop offset="0" stop-color="#D52B1E" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#D52B1E" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#glow)"/>
+  <path transform="translate(128 130) scale(0.038)" fill="url(#leaf)" d="M -90,2030 L -45,1170 A 45,45 0 0 0 -97,1124 L -955,1275 L -840,960 A 30,30 0 0 0 -849,925 L -1790,163 L -1580,65 A 30,30 0 0 0 -1564,27 L -1750,-550 L -1210,-435 A 30,30 0 0 0 -1176,-452 L -1070,-700 L -648,-247 A 30,30 0 0 0 -598,-279 L -800,-1320 L -480,-1135 A 30,30 0 0 0 -437,-1147 L 0,-2000 L 437,-1147 A 30,30 0 0 0 480,-1135 L 800,-1320 L 598,-279 A 30,30 0 0 0 648,-247 L 1070,-700 L 1176,-452 A 30,30 0 0 0 1210,-435 L 1750,-550 L 1564,27 A 30,30 0 0 0 1580,65 L 1790,163 L 849,925 A 30,30 0 0 0 840,960 L 955,1275 L 97,1124 A 45,45 0 0 0 45,1170 L 90,2030 Z"/>
+</svg>

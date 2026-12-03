@@ -7,6 +7,7 @@ enum ExtensionCleanup {
         var temp: URL
         var support: URL
         var data: URL
+        var secrets: ExtensionSecretStore
     }
 
     struct Report: Sendable, Equatable {
@@ -25,7 +26,8 @@ enum ExtensionCleanup {
         Roots(
             temp: FileManager.default.temporaryDirectory,
             support: ExtensionCatalog.supportRoot(),
-            data: ExtensionCatalog.storageDirectory())
+            data: ExtensionCatalog.storageDirectory(),
+            secrets: .keychain)
     }
 
     /// What `clean` would remove, so a button can say so before it is pressed.
@@ -35,6 +37,7 @@ enum ExtensionCleanup {
             report.items += 1
             report.bytes += size(of: url)
         }
+        report.items += straySecrets(installed: installed, in: roots).count
         return report
     }
 
@@ -47,6 +50,10 @@ enum ExtensionCleanup {
             guard (try? FileManager.default.removeItem(at: url)) != nil else { continue }
             report.items += 1
             report.bytes += bytes
+        }
+        for account in straySecrets(installed: installed, in: roots) {
+            guard (try? roots.secrets.remove(account: account)) != nil else { continue }
+            report.items += 1
         }
         return report
     }
@@ -77,6 +84,13 @@ enum ExtensionCleanup {
             $0.pathExtension == "json" && !safe.contains($0.deletingPathExtension().lastPathComponent)
         }
         return staleWorkspaces(in: roots.temp) + orphanedSupport + orphanedData
+    }
+
+    /// By account, not by JSON: an extension that only set preferences never wrote a data file.
+    private nonisolated static func straySecrets(installed: Set<String>, in roots: Roots) -> [UUID] {
+        guard let stored = try? roots.secrets.accounts() else { return [] }
+        let kept = Set(installed.map { ExtensionSecretStore.account(forFile: ExtensionCatalog.safeName($0)) })
+        return Array(stored.subtracting(kept))
     }
 
     private nonisolated static func staleWorkspaces(in temp: URL) -> [URL] {

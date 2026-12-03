@@ -30,7 +30,21 @@ struct ExtensionStoreClient: Sendable {
     }
 
     func download(_ url: URL) async throws -> Data {
-        try await get(url)
+        guard ExtensionStoreResponse.isStoreDownload(url) else {
+            throw ExtensionStoreError.untrustedDownload
+        }
+        return try await get(url, redirects: StoreRedirects())
+    }
+
+    /// A redirect off the store is refused, which hands the 3xx itself back to `get`.
+    final class StoreRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest
+        ) async -> URLRequest? {
+            guard let url = request.url, ExtensionStoreResponse.isStoreDownload(url) else { return nil }
+            return request
+        }
     }
 
     // MARK: - GitHub
@@ -50,14 +64,17 @@ struct ExtensionStoreClient: Sendable {
                 String(localized: "\(source.summary) is too large to download."))
         }
 
+        // Every path is checked before the first write, so a refused tree leaves nothing behind.
+        let files = try tree.tree.filter(\.isFile).map { entry in
+            (entry, try Self.checkoutTarget(of: entry.path, in: destination, source: source))
+        }
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
-        for entry in tree.tree where entry.isFile {
+        for (entry, target) in files {
             let components = entry.path.split(separator: "/").map(String.init)
             guard !components.contains(where: Self.skippedDirectories.contains),
                 let raw = source.rawURL(for: entry.path)
             else { continue }
-            let target = components.reduce(destination) { $0.appendingPathComponent($1) }
             try fileManager.createDirectory(
                 at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             try await get(raw).write(to: target, options: .atomic)
@@ -65,6 +82,27 @@ struct ExtensionStoreClient: Sendable {
                 try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path)
             }
         }
+    }
+
+    /// GitHub's fsck refuses such names, but the response is still untrusted: refuse the download.
+    static func checkoutTarget(
+        of path: String, in destination: URL, source: ExtensionGitHubSource
+    ) throws -> URL {
+        let components = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        let root = destination.standardizedFileURL.pathComponents
+        let target = components.reduce(destination) { $0.appendingPathComponent($1) }
+        guard !path.hasPrefix("/"), !components.contains(where: { ["", ".", ".."].contains($0) }),
+            !path.contains("\0"), target.standardizedFileURL.pathComponents.starts(with: root),
+            target.standardizedFileURL.pathComponents.count > root.count
+        else {
+            throw ExtensionStoreError.rejected(
+                String(
+                    localized: """
+                        \(source.summary) contains a file path outside its own folder, so it wasn't \
+                        downloaded.
+                        """))
+        }
+        return target
     }
 
     /// Walks a path to the tree it names: the trees API takes a sha, and a ref only for the root.
@@ -92,16 +130,19 @@ struct ExtensionStoreClient: Sendable {
 
     // MARK: - Fetching
 
-    private func get(_ url: URL) async throws -> Data {
+    private func get(_ url: URL, redirects: StoreRedirects? = nil) async throws -> Data {
         let isGitHubAPI = url.host == "api.github.com"
         var request = URLRequest(url: url)
         // GitHub serves the old media type without it, and rejects a request with no user agent.
-        request.setValue("Tinycast", forHTTPHeaderField: "User-Agent")
+        request.setValue("Ehcast", forHTTPHeaderField: "User-Agent")
         if isGitHubAPI {
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await session.data(for: request, delegate: redirects)
         guard let http = response as? HTTPURLResponse else { return data }
+        if redirects != nil, (300..<400).contains(http.statusCode) {
+            throw ExtensionStoreError.untrustedDownload
+        }
         guard (200..<300).contains(http.statusCode) else {
             // Anonymous, so a private repository answers exactly like a missing one.
             if isGitHubAPI, http.statusCode == 404 {

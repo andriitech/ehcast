@@ -14,9 +14,10 @@ struct KeychainSecretStore: Sendable {
     static let aiRequestHeaders = KeychainSecretStore(scope: "ai-request-headers")
     static let mcpSecrets = KeychainSecretStore(scope: "mcp-secrets")
     static let installedAIEnvironment = KeychainSecretStore(scope: "installed-ai-environment")
+    static let extensionSecrets = KeychainSecretStore(scope: "extension-secrets")
 
     init(scope: String, bundleIdentifier: String? = Bundle.main.bundleIdentifier) {
-        service = "\(bundleIdentifier ?? "com.abueammar.tinycast").\(scope)"
+        service = "\(bundleIdentifier ?? "io.github.andriitech.ehcast").\(scope)"
     }
 
     func secret(for account: UUID) throws -> String? {
@@ -60,6 +61,22 @@ struct KeychainSecretStore: Sendable {
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw StoreError.keychain(status)
         }
+    }
+
+    /// Attributes only, never `kSecReturnData`, so listing the scope reads no secret.
+    func accounts() throws -> [UUID] {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+            kSecReturnAttributes as String: true
+        ]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return [] }
+        guard status == errSecSuccess else { throw StoreError.keychain(status) }
+        let items = result as? [[String: Any]] ?? []
+        return items.compactMap { ($0[kSecAttrAccount as String] as? String).flatMap { UUID(uuidString: $0) } }
     }
 
     /// One JSON item per account; a failed read throws, a garbled item reads as none.

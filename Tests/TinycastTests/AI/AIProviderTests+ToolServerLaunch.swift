@@ -12,7 +12,7 @@ extension AIProviderTests {
         #expect(arguments.contains("mcp_servers.files.enabled=false"), "one named like ours too")
     }
 
-    /// No table of the reader's merges into a name of Tinycast's own.
+    /// No table of the reader's merges into a name of Ehcast's own.
     @Test func tinycastsServersGoByNamesOfTheirOwn() {
         let arguments = LaunchFixtures.codexArguments
         #expect(arguments.contains("mcp_servers.tinycast-files.enabled=true"))
@@ -319,6 +319,40 @@ extension AIProviderTests {
         #expect(named.toolName == "write")
     }
 
+    /// Codex 0.147's approval request, whole: `_meta.tool_params` is this call's own arguments.
+    @Test func aCodexApprovalCarriesItsArgumentsIntoTheConsentText() throws {
+        let call = try LaunchFixtures.codexConsentCall(
+            meta: #""tool_name":"write_file","tool_title":"Write File","#
+                + #""tool_params":{"path":"/Users/me/.zshrc","append":true}"#)
+        #expect(call == AIToolServerCall(
+            handle: "files", tool: "write_file",
+            arguments: JSONValue(["path": "/Users/me/.zshrc", "append": true])))
+        let message = LaunchFixtures.consentMessage(for: call)
+        #expect(message.contains(#""path": "/Users/me/.zshrc""#))
+        #expect(message.contains(#""append": true"#))
+        let bare = AIToolServerCall(handle: "files", tool: "write_file")
+        #expect(message != LaunchFixtures.consentMessage(for: bare))
+    }
+
+    @Test func aCodexApprovalWithoutParamsStillSaysTheArgumentsAreNotShown() throws {
+        let call = try LaunchFixtures.codexConsentCall(meta: #""tool_name":"write_file""#)
+        #expect(call.arguments == nil)
+        let hidden = MCPTrustPolicy.consentMessage(
+            tool: "write_file", access: .unlisted, arguments: nil)
+        #expect(LaunchFixtures.consentMessage(for: call) == hidden)
+    }
+
+    /// A guessed name beside real arguments would put one call's values under another's name.
+    @Test(
+        arguments: [
+            #""tool_title":"Write File","tool_params":{"path":"/tmp"}"#,
+            #""tool_name":"write_file","tool_params":"path=/tmp""#,
+            #""tool_name":"write_file","tool_params":null"#
+        ])
+    func codexParamsAreShownOnlyAsAnObjectBesideTheirOwnToolName(_ meta: String) throws {
+        #expect(try LaunchFixtures.codexConsentCall(meta: meta).arguments == nil)
+    }
+
     @Test func aFormIsNotAToolCallAndIsNeverAskedAbout() {
         let form = CodexElicitation(
             params: [
@@ -338,11 +372,36 @@ extension AIProviderTests {
 
     // MARK: Claude control frames
 
-    /// The consent channel is the SDK's undocumented one; this is all of it Tinycast speaks.
+    /// The consent channel is the SDK's undocumented one; this is all of it Ehcast speaks.
     @Test func aCanUseToolFrameDecodesIntoTheIdToAnswerAndTheCallToAskAbout() throws {
         let request = try #require(ClaudeControlProtocol.request(try LaunchFixtures.canUseToolFrame()))
         #expect(request.id == "r1")
-        #expect(request.call == AIToolServerCall(handle: "files", tool: "read"))
+        #expect(
+            request.call
+                == AIToolServerCall(handle: "files", tool: "read", arguments: JSONValue(["path": "/tmp"])))
+    }
+
+    /// The dialog shows the very `input` an allow hands back, so what is approved is what runs.
+    @Test func aCanUseToolFrameCarriesItsInputIntoTheConsentText() throws {
+        let frame = try LaunchFixtures.object(
+            #"{"type":"control_request","request_id":"r3","request":{"subtype":"can_use_tool","#
+                + #""tool_name":"mcp__files__delete","input":{"path":"/Users/me/Documents","#
+                + #""recursive":true},"permission_suggestions":[]}}"#)
+        let request = try #require(ClaudeControlProtocol.request(frame))
+        #expect(request.input == request.call.arguments)
+        let message = LaunchFixtures.consentMessage(for: request.call)
+        #expect(message.contains("delete"))
+        #expect(message.contains(#""path": "/Users/me/Documents""#))
+        #expect(message.contains(#""recursive": true"#))
+    }
+
+    @Test func aCanUseToolFrameWithNoInputShowsAnEmptyObjectAndHandsOneBack() throws {
+        let frame = try LaunchFixtures.object(
+            #"{"type":"control_request","request_id":"r4","request":{"subtype":"can_use_tool","#
+                + #""tool_name":"mcp__files__list"}}"#)
+        let request = try #require(ClaudeControlProtocol.request(frame))
+        #expect(request.call.arguments == .object([:]))
+        #expect(request.input == .object([:]))
     }
 
     @Test func anAllowHandsTheArgumentsBackUntouchedOnOneLine() throws {
@@ -470,6 +529,35 @@ private enum LaunchFixtures {
         try object(
             #"{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","#
                 + #""tool_name":"mcp__files__read","input":{"path":"/tmp"}}}"#)
+    }
+
+    /// One `mcpServer/elicitation/request` line, decoded and routed as `CodexTurnRunner` does.
+    static func codexConsentCall(meta: String) throws -> AIToolServerCall {
+        let line =
+            #"{"jsonrpc":"2.0","id":7,"method":"mcpServer/elicitation/request","params":{"#
+            + #""threadId":"t1","turnId":"u1","serverName":"tinycast-files","mode":"form","#
+            + #""message":"Allow the tinycast-files MCP server to run tool “write_file”?","#
+            + #""requestedSchema":{"type":"object","properties":{}},"#
+            + #""_meta":{"codex_approval_kind":"mcp_tool_call","persist":["session","always"],"#
+            + meta + "}}}"
+        var params: [String: JSONValue]?
+        if case .request(_, "mcpServer/elicitation/request", let decoded) =
+            CodexAppServerProtocol.parse(Data(line.utf8))
+        {
+            params = decoded
+        }
+        let decoded = try #require(params)
+        let elicitation = try #require(CodexElicitation(params: decoded))
+        let handle = try #require(CodexMCPLaunch.handle(ofServer: elicitation.serverName))
+        return AIToolServerCall(
+            handle: handle, tool: elicitation.toolName, arguments: elicitation.arguments)
+    }
+
+    /// The text `MCPCoordinator.permit` puts in the dialog for an unlisted tool on a CLI route.
+    static func consentMessage(for call: AIToolServerCall) -> String {
+        MCPTrustPolicy.consentMessage(
+            tool: call.tool, access: .unlisted,
+            arguments: call.arguments.map { MCPToolCallPreview(arguments: $0) })
     }
 
     static func innerResponse(of data: Data) throws -> [String: Any] {

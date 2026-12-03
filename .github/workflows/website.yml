@@ -16,10 +16,9 @@ on:
     - cron: "17 3 * * *"
   workflow_dispatch:
 
+# Pages and OIDC go to the redirect job alone, never to the one holding the deploy secrets.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # Allow only one website deploy at a time, but never cancel an in-progress one:
 # cancelling a live deploy-pages run corrupts the deployment and the next run
@@ -30,19 +29,25 @@ concurrency:
 
 jobs:
   cloudflare:
-    if: github.repository == 'abue-ammar/tinycast'
+    if: github.repository == 'andriitech/ehcast'
     runs-on: ubuntu-latest
     environment:
       name: cloudflare
       url: https://tinycast.dev/
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: 24
+      # Lockfile only, and no dependency's install script runs; the two the site needs run by name.
       - name: Install
         working-directory: website
-        run: npm install
+        run: |
+          npm ci --ignore-scripts
+          npx --no-install fumadocs-mdx
+          npx --no-install wrangler types worker/worker-configuration.d.ts
       # The build reads the version, stars and changelog from the GitHub API; the token lifts
       # those lookups off the runner IP's anonymous limit, and install scripts never see it.
       - name: Build
@@ -65,13 +70,19 @@ jobs:
   # to tinycast.dev/* at its own edge — no HTML, no meta refresh. Independent of the Cloudflare
   # job on purpose: a failed deploy there must not take the forwarder down with it.
   redirect:
-    if: github.repository == 'abue-ammar/tinycast' && github.event_name != 'schedule'
+    if: github.repository == 'andriitech/ehcast' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/upload-pages-artifact@v5
         with:
           path: website/redirect

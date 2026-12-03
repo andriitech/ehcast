@@ -18,11 +18,25 @@ struct InstalledExtension: Sendable, Hashable, Identifiable {
     /// Assets usually live in `assets/`, but a few manifests point at the extension root.
     var iconPath: String? {
         guard let icon = manifest.icon else { return nil }
-        let candidates = [
-            directory.appendingPathComponent("assets").appendingPathComponent(icon),
-            directory.appendingPathComponent(icon)
-        ]
-        return candidates.first { FileManager.default.fileExists(atPath: $0.path) }?.path
+        return containedFile(
+            among: [
+                directory.appendingPathComponent("assets").appendingPathComponent(icon),
+                directory.appendingPathComponent(icon)
+            ])
+    }
+
+    func commandIconPath(_ command: ExtensionCommand) -> String? {
+        guard let icon = command.icon else { return nil }
+        return containedFile(
+            among: [directory.appendingPathComponent("assets").appendingPathComponent(icon)])
+    }
+
+    /// The manifest is untrusted, so an icon that resolves outside the extension is no icon.
+    private func containedFile(among candidates: [URL]) -> String? {
+        candidates.first {
+            ExtensionCatalog.isInside($0, of: directory)
+                && FileManager.default.fileExists(atPath: $0.path)
+        }?.path
     }
 
     var assetsPath: String { directory.appendingPathComponent("assets").path }
@@ -80,8 +94,8 @@ enum ExtensionCatalog {
     }
 
     /// Per-extension `environment.supportPath` — an extension's own scratch directory.
-    static func supportPath(for name: String) -> URL {
-        supportRoot().appendingPathComponent(safeName(name), isDirectory: true)
+    static func supportPath(for name: String, in root: URL = ExtensionCatalog.supportRoot()) -> URL {
+        root.appendingPathComponent(safeName(name), isDirectory: true)
     }
 
     static func supportRoot() -> URL {
@@ -97,7 +111,7 @@ enum ExtensionCatalog {
         let base =
             FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
             .first ?? FileManager.default.homeDirectoryForCurrentUser
-        let bundleID = Bundle.main.bundleIdentifier ?? "com.abueammar.tinycast"
+        let bundleID = Bundle.main.bundleIdentifier ?? "io.github.andriitech.ehcast"
         return base.appendingPathComponent(bundleID, isDirectory: true)
     }
 
@@ -184,6 +198,9 @@ enum ExtensionCatalog {
         case noBuiltCommands(String)
         case wrongPlatform(String)
         case copyFailed(String)
+        case unsafeLink(String)
+        case outsideLibrary(String)
+        case nameClash(String, installed: String)
 
         var errorDescription: String? {
             switch self {
@@ -196,13 +213,23 @@ enum ExtensionCatalog {
             case .noBuiltCommands(let name):
                 return String(
                     localized: """
-                        \(name) has no built command bundles. Tinycast installs prebuilt extensions — run \
+                        \(name) has no built command bundles. Ehcast installs prebuilt extensions — run \
                         `ray build` in the extension folder first, or import one from an installed Raycast.
                         """)
             case .wrongPlatform(let name):
                 return String(localized: "\(name) doesn't support macOS.")
             case .copyFailed(let reason):
                 return String(localized: "Couldn't install the extension: \(reason)")
+            case .unsafeLink(let path):
+                return String(localized: "“\(path)” links outside the extension, so it can't be installed.")
+            case .outsideLibrary(let name):
+                return String(localized: "“\(name)” isn't inside Ehcast's extensions folder.")
+            case .nameClash(let name, let installed):
+                return String(
+                    localized: """
+                        “\(name)” would share its files and settings with the installed “\(installed)”, \
+                        so it wasn't installed. Uninstall that one first.
+                        """)
             }
         }
     }
@@ -212,8 +239,12 @@ enum ExtensionCatalog {
     static func install(
         from source: URL, in directory: URL = ExtensionCatalog.extensionsDirectory()
     ) throws -> InstalledExtension {
-        guard let manifest = try? ExtensionManifest.load(directory: source) else {
-            throw InstallError.notAnExtension(source)
+        let manifest: ExtensionManifest
+        do {
+            manifest = try ExtensionManifest.load(directory: source)
+        } catch let error as ExtensionManifest.ParseError {
+            guard case .unsafeName = error else { throw InstallError.notAnExtension(source) }
+            throw error
         }
         guard manifest.supportsMacOS else { throw InstallError.wrongPlatform(manifest.title) }
 
@@ -223,16 +254,27 @@ enum ExtensionCatalog {
         }
         guard !built.isEmpty else { throw InstallError.noBuiltCommands(manifest.title) }
 
+        let files = ["package.json"] + built.map { "\($0.name).js" }
+        for file in files where isSymbolicLink(source.appendingPathComponent(file)) {
+            throw InstallError.unsafeLink(file)
+        }
+        for item in files + ["assets", "node_modules"] {
+            try rejectEscapingLinks(in: source.appendingPathComponent(item), within: source)
+        }
+
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         let destination = directory.appendingPathComponent(
             manifest.name.replacingOccurrences(of: "/", with: "-"), isDirectory: true)
+        guard isEntry(destination, of: directory) else {
+            throw InstallError.outsideLibrary(manifest.name)
+        }
+        if let installed = clashingInstall(of: manifest.name, at: destination, in: directory) {
+            throw InstallError.nameClash(manifest.title, installed: installed)
+        }
         do {
             if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
             try fm.createDirectory(at: destination, withIntermediateDirectories: true)
-            try fm.copyItem(
-                at: source.appendingPathComponent("package.json"),
-                to: destination.appendingPathComponent("package.json"))
-            for command in built {
-                let file = "\(command.name).js"
+            for file in files {
                 try fm.copyItem(
                     at: source.appendingPathComponent(file),
                     to: destination.appendingPathComponent(file))
@@ -256,10 +298,109 @@ enum ExtensionCatalog {
         return InstalledExtension(manifest: installedManifest, directory: destination)
     }
 
+    /// `safeName` keys support, storage and the Keychain item, and APFS folds case: one owner each.
+    private static func clashingInstall(
+        of name: String, at destination: URL, in directory: URL
+    ) -> String? {
+        let folder = destination.lastPathComponent
+        let entries =
+            (try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        for entry in entries {
+            let existing = try? ExtensionManifest.load(directory: entry)
+            // The same extension again, or a broken copy in its own folder, is a reinstall.
+            guard existing?.name != name, existing != nil || entry.lastPathComponent != folder
+            else { continue }
+            let sharesFolder = entry.lastPathComponent.lowercased() == folder.lowercased()
+            let sharesKey = existing.map { safeName($0.name).lowercased() == safeName(name).lowercased() }
+            if sharesFolder || sharesKey == true {
+                return existing?.title ?? entry.lastPathComponent
+            }
+        }
+        return nil
+    }
+
     /// Both paths it owns: nothing else collects the scratch dir, and the dialog promises it goes.
-    static func uninstall(_ installed: InstalledExtension) throws {
-        try? FileManager.default.removeItem(at: supportPath(for: installed.manifest.name))
+    static func uninstall(
+        _ installed: InstalledExtension,
+        extensionsDirectory: URL = ExtensionCatalog.extensionsDirectory(),
+        supportRoot: URL = ExtensionCatalog.supportRoot()
+    ) throws {
+        let name = installed.manifest.name
+        let support = supportPath(for: name, in: supportRoot)
+        guard ExtensionPathName.isValidExtensionName(name),
+            isEntry(installed.directory, of: extensionsDirectory), isEntry(support, of: supportRoot)
+        else { throw InstallError.outsideLibrary(name) }
+        try? FileManager.default.removeItem(at: support)
         try FileManager.default.removeItem(at: installed.directory)
+    }
+
+    // MARK: - Path safety
+
+    /// One named entry directly inside `root`, so a remove or a copy can never land above it.
+    nonisolated static func isEntry(_ url: URL, of root: URL) -> Bool {
+        let name = url.lastPathComponent
+        guard !name.isEmpty, name != ".", name != "..", !name.contains("/") else { return false }
+        return canonicalComponents(of: url.deletingLastPathComponent()) == canonicalComponents(of: root)
+    }
+
+    /// Strictly below `root` once `..` and links resolve, so a manifest path can't reach past it.
+    nonisolated static func isInside(_ url: URL, of root: URL) -> Bool {
+        let base = canonicalComponents(of: root)
+        let resolved = canonicalComponents(of: url)
+        return resolved.count > base.count && resolved.starts(with: base)
+    }
+
+    /// Only a relative link that stays inside survives a copy, as `node_modules/.bin` needs.
+    nonisolated static func rejectEscapingLinks(in item: URL, within root: URL) throws {
+        let base = canonicalComponents(of: root)
+        try rejectIfEscaping(item, base: base)
+        guard
+            let walker = FileManager.default.enumerator(
+                at: item, includingPropertiesForKeys: nil, options: [])
+        else { return }
+        while let entry = walker.nextObject() as? URL {
+            try rejectIfEscaping(entry, base: base)
+        }
+    }
+
+    private nonisolated static func rejectIfEscaping(_ item: URL, base: [String]) throws {
+        guard isSymbolicLink(item) else { return }
+        let parent = canonicalComponents(of: item.deletingLastPathComponent())
+        let relative = Array(parent.dropFirst(base.count)) + [item.lastPathComponent]
+        let shown = relative.joined(separator: "/")
+        let target = try FileManager.default.destinationOfSymbolicLink(atPath: item.path)
+        guard !target.hasPrefix("/"), parent.starts(with: base) else {
+            throw InstallError.unsafeLink(shown)
+        }
+        var folded = relative.dropLast()
+        var descended = false
+        for component in target.split(separator: "/") where component != "." {
+            guard component == ".." else {
+                folded.append(String(component))
+                descended = true
+                continue
+            }
+            // `link/..` climbs from wherever that link lands, which no lexical fold can follow.
+            guard !descended, !folded.isEmpty else { throw InstallError.unsafeLink(shown) }
+            folded.removeLast()
+        }
+        // A live target must resolve inside too; a dangling one can't, so the fold alone decides.
+        let isLive = FileManager.default.fileExists(atPath: item.path)
+        guard !isLive || canonicalComponents(of: item).starts(with: base) else {
+            throw InstallError.unsafeLink(shown)
+        }
+    }
+
+    /// `lstat`, never `stat`, so a link to something missing still counts as a link.
+    private nonisolated static func isSymbolicLink(_ url: URL) -> Bool {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        return attributes?[.type] as? FileAttributeType == .typeSymbolicLink
+    }
+
+    /// Resolved on both sides, so `/var` and `/private/var` compare equal.
+    private nonisolated static func canonicalComponents(of url: URL) -> [String] {
+        url.standardizedFileURL.resolvingSymlinksInPath().pathComponents
     }
 
     /// Raycast keys installs by UUID, so only the manifest says what a directory holds.

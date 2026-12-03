@@ -227,7 +227,7 @@ enum SnippetTemplateEngine {
         case trim
         case percentEncode = "percent-encode"
         case jsonStringify = "json-stringify"
-        /// Opts out of automatic formatting; Tinycast applies none, so it does nothing.
+        /// Opts out of automatic formatting; Ehcast applies none, so it does nothing.
         case raw
     }
 

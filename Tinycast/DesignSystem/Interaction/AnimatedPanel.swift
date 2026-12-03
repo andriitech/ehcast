@@ -1,6 +1,6 @@
 import AppKit
 
-/// A panel that opens and closes with AppKit's document-window animation while Tinycast animates.
+/// A panel that opens and closes with AppKit's document-window animation while Ehcast animates.
 @MainActor
 protocol AnimatedPanel: NSPanel {}
 

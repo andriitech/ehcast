@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Every string Tinycast ships is translated into every language it ships.
+// Every string Ehcast ships is translated into every language it ships.
 //
 // A missing translation still builds and runs: the string just appears in English, in the middle
 // of an otherwise translated window. A translation whose format specifiers differ from the source

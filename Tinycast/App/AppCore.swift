@@ -36,6 +36,7 @@ final class AppCore {
     let settings: AppSettings
     /// Mirrors settings into settings.json; nil while the Backup pane's switch is off.
     @ObservationIgnored private var settingsFile: SettingsFileRepository?
+    @ObservationIgnored private var extensionSecretsMigration: Task<Void, Never>?
     @ObservationIgnored private(set) lazy var settingsBindings = makeSettingsBindings()
     @ObservationIgnored private var appearanceObservation: NSKeyValueObservation?
     /// The last verdict `trackChatRoute` acted on; nil until it has read one.
@@ -104,7 +105,7 @@ final class AppCore {
                 title: String(localized: "Enable Dictation?"),
                 message: String(
                     localized: """
-                        Tinycast needs microphone access for dictation and Accessibility to paste into \
+                        Ehcast needs microphone access for dictation and Accessibility to paste into \
                         other apps. Audio is processed on this Mac.
                         """),
                 symbol: "waveform", confirmTitle: String(localized: "Continue"), tone: .neutral,
@@ -125,8 +126,8 @@ final class AppCore {
                 self.textInjector.captureExpansionContext(target: $0, clipboardHistory: $1)
             },
             copySelection: { [unowned self] in await self.textInjector.copySelection(from: $0) },
-            handlesDeepLink: { [unowned self] in self.deepLinkCoordinator.handles($0) },
-            openDeepLink: { [unowned self] in self.deepLinkCoordinator.open($0, source: $1) },
+            handlesDeepLink: { $0.scheme?.lowercased() == AppURLScheme.current },
+            openDeepLink: { [unowned self] in self.openLink($0, source: $1) },
             sendToMainApp: { [unowned self] action in
                 guard let mainApp = self.mainApp else { return false }
                 mainApp.send(action)
@@ -273,8 +274,9 @@ final class AppCore {
         visibility: visibility, ranking: launcherRanking, aliases: aliases,
         paletteCoordinator: paletteCoordinator, core: self)
     @ObservationIgnored private(set) lazy var cloudSyncCoordinator = CloudSyncCoordinator(core: self)
+    @ObservationIgnored private(set) lazy var mcpToolGrants = MCPToolGrantStore()
     @ObservationIgnored private(set) lazy var mcpCoordinator = MCPCoordinator(
-        settings: settings, store: mcpSettings, manager: mcp, core: self)
+        settings: settings, store: mcpSettings, manager: mcp, core: self, toolGrants: mcpToolGrants)
     /// Its own window and lifecycle, like Settings; Quick AI is the palette's half of the feature.
     @ObservationIgnored private(set) lazy var aiChatCoordinator = AIChatCoordinator(
         chats: aiChats, settings: settings, appIndex: appIndex,
@@ -338,6 +340,15 @@ final class AppCore {
             saveSelection: { UserDefaults.standard.set($0?.rawValue, forKey: noteSelectionKey) })
     }
 
+    /// Extensions start only once their files are migrated, so none reads a plaintext-era file.
+    private func applyExtensionsEnabled() {
+        let migration = extensionSecretsMigration
+        Task {
+            await migration?.value
+            extensionCoordinator.applyEnabled()
+        }
+    }
+
     func start(launchedByUser: Bool) {
         Signposts.interval("AppCore.start") {
             NSApp.setActivationPolicy(.accessory)
@@ -349,8 +360,9 @@ final class AppCore {
             }
 
             clipboardCoordinator.applyEnabled()
+            extensionSecretsMigration = Task { await ExtensionSecretsMigration.run(secretStore: .keychain) }
             extensions.start(appIndex: appIndex, coordinator: extensionCoordinator)
-            extensionCoordinator.applyEnabled()
+            applyExtensionsEnabled()
             fileSearchCoordinator.applyEnabled()
             windowSwitchCoordinator.applyEnabled()
             menuSearchCoordinator.applyEnabled()
@@ -556,12 +568,12 @@ final class AppCore {
     private func reportInstall(_ report: UpdateCheckStore.InstallReport?) {
         switch report {
         case .installed(let version):
-            showMessage(String(localized: "Updated to Tinycast \(version.description)"))
+            showMessage(String(localized: "Updated to Ehcast \(version.description)"))
         case .notInstalled(let version):
             showMessage(
                 String(
                     localized: """
-                        Tinycast \(version.description) could not be installed. \
+                        Ehcast \(version.description) could not be installed. \
                         Check for updates to try again.
                         """),
                 tone: .danger)
@@ -590,18 +602,24 @@ final class AppCore {
             pendingURLs?.append(url)
             return
         }
+        // Every URL that reaches here came through LaunchServices; a quicklink's own never does.
+        openLink(url, source: .outside)
+    }
+
+    /// Built-in and extension links alike, so a quicklink's extension link asks as a quicklink.
+    private func openLink(_ url: URL, source: DeepLinkSource) {
         if deepLinkCoordinator.handles(url) {
-            deepLinkCoordinator.open(url)
+            deepLinkCoordinator.open(url, source: source)
             return
         }
-        guard ExtensionDeepLink.claims(url) else { return }
-        guard let route = ExtensionDeepLink.route(url: url) else {
+        guard ExtensionDeepLink.claims(url, scheme: AppURLScheme.current) else { return }
+        guard let route = ExtensionDeepLink.route(url: url, scheme: AppURLScheme.current) else {
             paletteCoordinator.showPalette(mode: .launcher, restoreAnyMode: true)
             return
         }
         switch route {
         case .command(let link):
-            extensionCoordinator.runDeepLink(link)
+            extensionCoordinator.runDeepLink(link, source: source)
         case .storeInstall(let install):
             extensionCoordinator.showStoreInstall(install)
         }
@@ -924,7 +942,7 @@ final class AppCore {
         track(
             aiSettings, { _ = $0.enabledInstalledProviders },
             reproject: { _ = $0.applyInstalledAILifecycle() })
-        track({ _ = $0.extensionsEnabled }, reproject: { $0.extensionCoordinator.applyEnabled() })
+        track({ _ = $0.extensionsEnabled }, reproject: { $0.applyExtensionsEnabled() })
         track(
             { _ = $0.extensionsShowInLauncher },
             reproject: { $0.extensionCoordinator.applyExtensionsLauncherPresence() })
@@ -956,8 +974,8 @@ final class AppCore {
         Task {
             guard
                 await confirm(
-                    title: String(localized: "Relaunch Tinycast?"),
-                    message: String(localized: "The new language applies after Tinycast relaunches."),
+                    title: String(localized: "Relaunch Ehcast?"),
+                    message: String(localized: "The new language applies after Ehcast relaunches."),
                     symbol: "globe", confirmTitle: String(localized: "Relaunch"), tone: .neutral,
                     confirmRole: .standard, dismissTitle: String(localized: "Later")),
                 isLanguagePending
@@ -1007,7 +1025,7 @@ final class AppCore {
         }
     }
 
-    /// A chat route that runs its own MCP client decides which servers Tinycast runs itself.
+    /// A chat route that runs its own MCP client decides which servers Ehcast runs itself.
     private func trackChatRoute() {
         let runsOwnTools = withObservationTracking {
             aiChatCoordinator.everyChatRunsItsOwnTools
@@ -1132,11 +1150,11 @@ final class AppCore {
 
     /// A question with more than two answers; the returned index is into `options`.
     func choose(
-        title: String, message: String?, symbol: String?, options: [DialogAction],
-        defaultIndex: Int, tone: DialogTone = .neutral
+        title: String, message: String?, code: String? = nil, symbol: String?,
+        options: [DialogAction], defaultIndex: Int, tone: DialogTone = .neutral
     ) async -> Int {
         await dialogs.choose(
-            title: title, message: message, symbol: symbol, tone: tone, options: options,
+            title: title, message: message, code: code, symbol: symbol, tone: tone, options: options,
             defaultIndex: defaultIndex)
     }
 

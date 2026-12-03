@@ -50,7 +50,7 @@ struct ExtensionCommandView: View {
                     ExtensionFailureView(
                         message: String(
                             localized: """
-                                This command renders \(type), which Tinycast doesn't support yet. See \
+                                This command renders \(type), which Ehcast doesn't support yet. See \
                                 docs/extensions.md.
                                 """))
                 }

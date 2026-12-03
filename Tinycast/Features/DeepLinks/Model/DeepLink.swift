@@ -1,6 +1,6 @@
 import Foundation
 
-/// A built-in `tinycast://` link; an extension link never parses as one. See deeplinks.md.
+/// A built-in `ehcast://` link; an extension link never parses as one. See deeplinks.md.
 enum DeepLink: Equatable, Sendable {
     case launcher(fallbackText: String?)
     /// `<kind>/<id>` for the launcher row `<kind>:<id>`, run as its shortcut would be.

@@ -50,7 +50,7 @@ struct InstalledAILaunch: Equatable, Sendable {
         return .executable(URL(fileURLWithPath: expanded))
     }
 
-    /// What a launch inherits: the app's variables under the reader's, minus those Tinycast sets.
+    /// What a launch inherits: the app's variables under the reader's, minus those Ehcast sets.
     func inherited(
         for kind: InstalledAIKind,
         base: [String: String] = ProcessInfo.processInfo.environment
@@ -88,7 +88,7 @@ extension InstalledAIKind {
         }
     }
 
-    /// `NO_COLOR` keeps output parseable; `TC_MCP_` names carry Tinycast's MCP secrets to Codex.
+    /// `NO_COLOR` keeps output parseable; `TC_MCP_` names carry Ehcast's MCP secrets to Codex.
     func isManagedVariable(_ name: String) -> Bool {
         name == "NO_COLOR" || name.hasPrefix("TC_MCP_") || managedEnvironment[name] != nil
     }
@@ -98,7 +98,7 @@ extension InstalledAIKind {
     /// A trailing `*` deny drops every tool from the request, not just refuses the call.
     private static let openCodeConfiguration = """
         {"share":"disabled","snapshots":false,"agents":{"\(openCodeAgent)":{"system":\
-        "You are generating text inside Tinycast. Use only the conversation in this request.",\
+        "You are generating text inside Ehcast. Use only the conversation in this request.",\
         "permissions":[{"action":"*","resource":"*","effect":"deny"}]}}}
         """
 }

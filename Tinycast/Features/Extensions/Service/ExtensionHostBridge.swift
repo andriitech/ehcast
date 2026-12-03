@@ -114,7 +114,7 @@ enum ExtensionHostError: LocalizedError {
         switch self {
         case .noActiveExtension: return "No extension command is running."
         case .unknown(let what): return "Unknown host call '\(what)'."
-        case .unsupported(let what): return "\(what) is not supported in Tinycast extensions."
+        case .unsupported(let what): return "\(what) is not supported in Ehcast extensions."
         }
     }
 }
@@ -539,7 +539,7 @@ final class ExtensionHostBridge: ExtensionHostAPI {
     private func open(target: String, application: String?) {
         let url = targetURL(for: target)
         // Extensions address Raycast by scheme; handing that to the workspace would launch Raycast.
-        if ExtensionDeepLink.claims(url) {
+        if ExtensionDeepLink.claims(url, scheme: AppURLScheme.current) {
             openRaycastURL(url)
             return
         }
@@ -562,7 +562,9 @@ final class ExtensionHostBridge: ExtensionHostAPI {
 
     /// A command URL runs it when installed; every other Raycast URL just brings the palette back.
     private func openRaycastURL(_ url: URL) {
-        if let link = ExtensionDeepLink.parse(url: url), (try? context?.launch(link)) != nil {
+        if let link = ExtensionDeepLink.parse(url: url, scheme: AppURLScheme.current),
+            (try? context?.launch(link)) != nil
+        {
             return
         }
         context?.reopenPalette()
@@ -603,23 +605,33 @@ final class ExtensionHostBridge: ExtensionHostAPI {
         return text
     }
 
-    /// Joined on a linefeed, which Finder forbids in a name; a comma would split paths.
+    /// A list, never joined text: a file name may carry a linefeed, which would split its path.
     private func finderSelection() throws -> [[String: String]] {
         let script = """
-            set AppleScript's text item delimiters to linefeed
             tell application "Finder" to set chosen to (get selection as alias list)
             set paths to {}
             repeat with one in chosen
                 set end of paths to POSIX path of one
             end repeat
-            return paths as text
+            return paths
             """
         guard let apple = NSAppleScript(source: script) else { return [] }
         var error: NSDictionary?
         let result = apple.executeAndReturnError(&error)
         guard error == nil else { return [] }
-        return result.stringValue?
-            .split(separator: "\n")
-            .map { ["path": String($0)] } ?? []
+        return Self.finderSelectionPaths(from: result).map { ["path": $0] }
+    }
+
+    /// Each item must be one absolute path as text; one bad item voids the whole selection.
+    static func finderSelectionPaths(from descriptor: NSAppleEventDescriptor) -> [String] {
+        guard descriptor.descriptorType == typeAEList else { return [] }
+        var paths: [String] = []
+        for index in stride(from: 1, through: descriptor.numberOfItems, by: 1) {
+            guard let item = descriptor.atIndex(index), item.descriptorType == typeUnicodeText,
+                let path = item.stringValue, path.hasPrefix("/"), !path.contains("\0")
+            else { return [] }
+            paths.append(path)
+        }
+        return paths
     }
 }

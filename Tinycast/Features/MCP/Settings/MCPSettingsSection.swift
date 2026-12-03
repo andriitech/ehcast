@@ -7,7 +7,9 @@ struct MCPSettingsSection: View {
     @State private var editor: MCPServerEditorTarget?
     @State private var pendingRemoval: MCPServer?
     @State private var removing: MCPServer?
-    @State private var removalError: String?
+    @State private var approving: MCPServer?
+    @State private var revoking: MCPToolGrantTarget?
+    @State private var rowError: String?
 
     var body: some View {
         @Bindable var appSettings = appSettings
@@ -23,8 +25,14 @@ struct MCPSettingsSection: View {
                     ForEach(store.servers) { server in
                         MCPServerRow(
                             server: server, status: mainApp.status.mcpStatuses[server.id] ?? .stopped,
+                            onApprove: { approving = server },
                             onEdit: { editor = MCPServerEditorTarget(server: server, isNew: false) },
                             onRemove: { pendingRemoval = server })
+                        ForEach(mainApp.status.mcpToolGrants[server.id] ?? [], id: \.self) { tool in
+                            MCPToolGrantRow(tool: tool, server: server) {
+                                revoking = MCPToolGrantTarget(server: server.id, tool: tool)
+                            }
+                        }
                     }
                 }
                 Button {
@@ -39,8 +47,8 @@ struct MCPSettingsSection: View {
                 }
             }
             .settingsEnabled(appSettings.mcpEnabled)
-            if let removalError {
-                Label(removalError, systemImage: "exclamationmark.triangle")
+            if let rowError {
+                Label(rowError, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
             }
         } header: {
@@ -70,6 +78,16 @@ struct MCPSettingsSection: View {
             await remove(server)
             if removing?.id == server.id { removing = nil }
         }
+        .task(id: revoking) {
+            guard let target = revoking else { return }
+            await revoke(target)
+            if revoking == target { revoking = nil }
+        }
+        .task(id: approving?.id) {
+            guard let server = approving else { return }
+            await approve(server)
+            if approving?.id == server.id { approving = nil }
+        }
     }
 
     private var removalBinding: Binding<Bool> {
@@ -89,14 +107,37 @@ struct MCPSettingsSection: View {
         }
     }
 
-    private func remove(_ server: MCPServer) async {
+    /// Saving from this Mac is the approval, so the row approves exactly what it shows.
+    private func approve(_ server: MCPServer) async {
         do {
-            try await mainApp.callMCP(.remove(server.id))
-            removalError = nil
+            try await mainApp.callMCP(.save(server, MCPSecretStore().secrets(for: server.id)))
+            rowError = nil
         } catch is CancellationError {
             return
         } catch {
-            removalError = String(
+            rowError = String(localized: "The credentials could not be saved to your login Keychain.")
+        }
+    }
+
+    private func revoke(_ target: MCPToolGrantTarget) async {
+        do {
+            try await mainApp.callMCP(.revokeToolGrant(target.server, tool: target.tool))
+            rowError = nil
+        } catch is CancellationError {
+            return
+        } catch {
+            rowError = error.localizedDescription
+        }
+    }
+
+    private func remove(_ server: MCPServer) async {
+        do {
+            try await mainApp.callMCP(.remove(server.id))
+            rowError = nil
+        } catch is CancellationError {
+            return
+        } catch {
+            rowError = String(
                 localized: """
                     \(server.title) was kept: its credentials could not be removed from your login \
                     Keychain.
@@ -105,17 +146,56 @@ struct MCPSettingsSection: View {
     }
 }
 
+private struct MCPToolGrantTarget: Hashable {
+    let server: UUID
+    let tool: String
+}
+
+/// One tool the reader chose Always Allow This Tool for; revoking makes its next call ask again.
+struct MCPToolGrantRow: View {
+    let tool: String
+    let server: MCPServer
+    let onRevoke: () -> Void
+
+    var shownTool: String { MCPVisibleText.toolName(tool) }
+
+    var body: some View {
+        SettingsRow(
+            title: shownTool,
+            subtitle: "@\(server.slug) · \(String(localized: "Always Allowed"))"
+        ) {
+            Image(systemName: "checkmark.shield")
+                .foregroundStyle(.secondary)
+        } trailing: {
+            Button("Revoke", action: onRevoke)
+                .help("Revoke \(shownTool)")
+                .accessibilityLabel("Revoke \(shownTool)")
+        }
+        .padding(.leading, Theme.Spacing.xl)
+    }
+}
+
 private struct MCPServerRow: View {
     let server: MCPServer
     let status: MCPServerStatus
+    let onApprove: () -> Void
     let onEdit: () -> Void
     let onRemove: () -> Void
 
     var body: some View {
-        SettingsRow(title: server.title, subtitle: subtitle) {
+        SettingsRow(
+            title: server.title, subtitle: subtitle,
+            // Truncation, middle-first, could hide the very argument being approved.
+            subtitleLineLimit: server.isAwaitingApproval ? .max : 1
+        ) {
             Image(systemName: "wrench.and.screwdriver")
                 .foregroundStyle(.primary)
         } trailing: {
+            if server.isAwaitingApproval {
+                Button("Approve", action: onApprove)
+                    .help("Approve \(server.title)")
+                    .accessibilityLabel("Approve \(server.title)")
+            }
             Button(action: onEdit) { Image(systemName: "pencil") }
                 .buttonStyle(.plain)
                 .help("Edit \(server.title)")
@@ -131,6 +211,10 @@ private struct MCPServerRow: View {
 
     /// The slug leads, because it is the half a reader has to type into the composer.
     private var subtitle: String {
+        guard !server.isAwaitingApproval else {
+            let state = String(localized: "Needs Approval")
+            return "@\(server.slug) · \(state) · \(server.transport.commandLine)"
+        }
         let state = server.isEnabled ? status.label : String(localized: "Disabled")
         return "@\(server.slug) · \(state) · \(server.transport.summary)"
     }

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="440" viewBox="0 0 640 440" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <rect x="1" y="1" width="638" height="438" rx="20" fill="#FFF8F6" stroke="#F0D9D5" stroke-width="2"/>
+  <text x="32" y="50" font-size="24" font-weight="700" fill="#1F1A1A">Pick two.</text>
+  <text x="32" y="74" font-size="14" fill="#6B5F5E">We picked the safe ones.</text>
+  <line x1="320" y1="116" x2="114" y2="350" stroke="#C9BDBB" stroke-width="3" stroke-dasharray="8 8"/>
+  <line x1="114" y1="350" x2="526" y2="350" stroke="#C9BDBB" stroke-width="3" stroke-dasharray="8 8"/>
+  <line x1="320" y1="116" x2="526" y2="350" stroke="#D52B1E" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="320" cy="116" r="9" fill="#D52B1E"/>
+  <circle cx="526" cy="350" r="9" fill="#D52B1E"/>
+  <circle cx="114" cy="350" r="9" fill="#C9BDBB"/>
+  <text x="320" y="98" text-anchor="middle" font-size="18" font-weight="700" fill="#1F1A1A">Security</text>
+  <text x="526" y="384" text-anchor="middle" font-size="18" font-weight="700" fill="#1F1A1A">Privacy</text>
+  <text x="114" y="384" text-anchor="middle" font-size="18" font-weight="700" fill="#A8999A" text-decoration="line-through">Convenience</text>
+  <text x="114" y="406" text-anchor="middle" font-size="13" fill="#A8999A">sorry, eh</text>
+  <path transform="translate(423 233) scale(0.0105)" fill="#D52B1E" stroke="#FFF8F6" stroke-width="180" d="M -90,2030 L -45,1170 A 45,45 0 0 0 -97,1124 L -955,1275 L -840,960 A 30,30 0 0 0 -849,925 L -1790,163 L -1580,65 A 30,30 0 0 0 -1564,27 L -1750,-550 L -1210,-435 A 30,30 0 0 0 -1176,-452 L -1070,-700 L -648,-247 A 30,30 0 0 0 -598,-279 L -800,-1320 L -480,-1135 A 30,30 0 0 0 -437,-1147 L 0,-2000 L 437,-1147 A 30,30 0 0 0 480,-1135 L 800,-1320 L 598,-279 A 30,30 0 0 0 648,-247 L 1070,-700 L 1176,-452 A 30,30 0 0 0 1210,-435 L 1750,-550 L 1564,27 A 30,30 0 0 0 1580,65 L 1790,163 L 849,925 A 30,30 0 0 0 840,960 L 955,1275 L 97,1124 A 45,45 0 0 0 45,1170 L 90,2030 Z"/>
+  <text x="452" y="222" font-size="17" font-weight="700" fill="#D52B1E">Ehcast</text>
+  <text x="452" y="242" font-size="13" fill="#6B5F5E">lives right here</text>
+</svg>

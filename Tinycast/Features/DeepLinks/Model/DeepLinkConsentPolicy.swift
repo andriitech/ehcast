@@ -7,11 +7,46 @@ enum DeepLinkConsentPolicy {
         !input.isEmpty || requiresConsent(action)
     }
 
+    /// No source skips the question: a quicklink may have come from a page or by iCloud sync.
+    static func asks(_ request: DeepLinkConsentRequest, source: DeepLinkSource, allowed: [String]) -> Bool {
+        request.asks && !allowed.contains(grantKey(request.key, from: source))
+    }
+
+    /// `|` is never in an encoded row, so no link from outside can spell a quicklink's grant.
+    private static let quicklinkGrantPrefix = "quicklink|"
+
+    /// What Always Allow stores: a grant chosen for one source never silences the other.
+    static func grantKey(_ key: String, from source: DeepLinkSource) -> String {
+        switch source {
+        case .outside: key
+        case .quicklink: quicklinkGrantPrefix + key
+        }
+    }
+
+    /// The source a stored grant was chosen for, and the key it covers.
+    static func grant(_ stored: String) -> (source: DeepLinkSource, key: String) {
+        guard stored.hasPrefix(quicklinkGrantPrefix) else { return (.outside, stored) }
+        return (.quicklink, String(stored.dropFirst(quicklinkGrantPrefix.count)))
+    }
+
+    /// A quicklink reaching a quicklink could reach itself, and once allowed that never unwinds.
+    static func mayRun(_ action: HotKeyAction, from source: DeepLinkSource) -> Bool {
+        switch (source, action) {
+        case (.quicklink, .quicklink): false
+        case (.outside, _), (.quicklink, _): true
+        }
+    }
+
     /// The row alone, or the row with the exact input, so a grant never covers other input.
     static func key(entryID: String, input: DeepLinkInput) -> String {
+        key(entryID: entryID, percentEncodedQueryItems: input.percentEncodedQueryItems)
+    }
+
+    /// The same shape for an extension command, whose input a `DeepLinkInput` can't hold.
+    static func key(entryID: String, percentEncodedQueryItems items: [URLQueryItem]) -> String {
         // A snippet's ID is a path and may hold a `?`; encoded, the first `?` is always the split.
         let row = entryID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? entryID
-        let query = input.percentEncodedQueryItems.map { "\($0.name)=\($0.value ?? "")" }
+        let query = items.map { "\($0.name)=\($0.value ?? "")" }
         return query.isEmpty ? row : row + "?" + query.joined(separator: "&")
     }
 
@@ -27,7 +62,33 @@ enum DeepLinkConsentPolicy {
         return (entryID, input)
     }
 
-    /// Opening a Tinycast screen is harmless; acting outside Tinycast is not.
+    /// An extension grant as Settings lists it; nil for a built-in row, read by `parts(ofKey:)`.
+    static func extensionGrant(ofKey key: String) -> (entryID: String, details: [String])? {
+        let split = key.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        guard let entryID = split.first.flatMap({ String($0).removingPercentEncoding }),
+            entryID != DeepLink.searchHost, entryID != DeepLink.windowSizeHost,
+            HotKeyAction(entryID: entryID) == nil
+        else { return nil }
+        var components = URLComponents()
+        components.percentEncodedQuery = split.count == 2 ? String(split[1]) : nil
+        let items = components.queryItems ?? []
+        // The context stays as spelled: it may nest, which `DeepLinkInput` can't hold.
+        let labels: [(String, DeepLinkConsentRequest.Part.Label)] = [
+            ("arguments", .arguments), ("fallbackText", .text), ("context", .context)
+        ]
+        let parts = labels.compactMap { name, label in
+            items.first { $0.name == name }?.value.flatMap { $0.isEmpty ? nil : $0 }
+                .map { DeepLinkConsentRequest.Part(label: label, value: $0) }
+        }
+        let runsInBackground = items.contains { $0.name == "launchType" && $0.value == "background" }
+        let launch =
+            runsInBackground
+            ? String(localized: "Runs in the background") : String(localized: "Runs in the foreground")
+        // First, since the row is one line and a long input would cut off whatever follows it.
+        return (entryID, [launch] + parts.map(\.excerptLine))
+    }
+
+    /// Opening an Ehcast screen is harmless; acting outside Ehcast is not.
     static func requiresConsent(_ action: HotKeyAction) -> Bool {
         switch action {
         case .command(let id):

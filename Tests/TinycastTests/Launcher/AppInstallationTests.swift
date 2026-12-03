@@ -86,6 +86,18 @@ struct AppInstallationTests {
         await launcher.ranking.flush()
     }
 
+    @Test func suggestionsHideTinycastByPrefixAndByTheRunningBundleID() {
+        let local = "local.ehcast.build"
+        #expect(AppIndex.isTinycast("io.github.andriitech.ehcast", own: local))
+        #expect(AppIndex.isTinycast("io.github.andriitech.ehcast.dev", own: nil))
+        #expect(AppIndex.isTinycast("io.github.andriitech.ehcast.hardened", own: nil))
+        #expect(AppIndex.isTinycast(local, own: local))
+        #expect(!AppIndex.isTinycast(local, own: "io.github.andriitech.ehcast"))
+        #expect(!AppIndex.isTinycast(local + ".other", own: local))
+        #expect(!AppIndex.isTinycast("com.apple.Safari", own: local))
+        #expect(!AppIndex.isTinycast(nil, own: nil))
+    }
+
     @Test func aliasesAndVisibilityApplyToEveryCopyOfAnApp() async throws {
         let apps = try await Installations()
         let launcher = apps.launcher

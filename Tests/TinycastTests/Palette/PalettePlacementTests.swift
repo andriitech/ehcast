@@ -16,7 +16,7 @@ struct PalettePlacementTests {
     /// A 1440p display with the menu bar taken off the top.
     static let laptop = CGRect(x: 0, y: 0, width: 2560, height: 1415)
     static let external = CGRect(x: 2560, y: 0, width: 1920, height: 1055)
-    /// The largest palette still has to land on the smallest display Tinycast supports.
+    /// The largest palette still has to land on the smallest display Ehcast supports.
     static let smallest = CGRect(x: 0, y: 0, width: 1440, height: 875)
 
     // MARK: The glass window

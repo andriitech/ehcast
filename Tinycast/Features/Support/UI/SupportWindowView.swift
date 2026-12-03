@@ -61,7 +61,7 @@ struct SupportWindowView: View {
         Button {
             support.openCheckout()
         } label: {
-            Label(String(localized: "Support \(Bundle.main.appDisplayName)"), systemImage: "heart.fill")
+            Label(String(localized: "Support \(SupportCoordinator.upstreamName)"), systemImage: "heart.fill")
                 .font(.headline)
                 .padding(.horizontal, Theme.Spacing.md)
         }

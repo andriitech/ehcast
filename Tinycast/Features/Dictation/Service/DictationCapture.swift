@@ -24,7 +24,7 @@ final class DictationCapture: DictationCapturing {
             switch self {
             case .microphoneUnavailable: String(localized: "No microphone is available.")
             case .microphoneDenied:
-                String(localized: "Allow Tinycast to use the microphone in System Settings.")
+                String(localized: "Allow Ehcast to use the microphone in System Settings.")
             case .captureUnavailable: String(localized: "Couldn't start recording from this microphone.")
             }
         }

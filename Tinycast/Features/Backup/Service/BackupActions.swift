@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 extension UTType {
     /// Not per-channel: a UTI names an interchange format, so Dev must read stable's exports.
-    static let tinycastBackup = UTType(exportedAs: "com.tinycast.backup")
+    static let tinycastBackup = UTType(exportedAs: "io.github.andriitech.ehcast.backup")
 }
 
 @MainActor
@@ -21,7 +21,7 @@ enum BackupActions {
         var missingImages: Int
     }
 
-    // MARK: - Tinycast native (own file panels; dialogs come from `AppCore`)
+    // MARK: - Ehcast native (own file panels; dialogs come from `AppCore`)
 
     /// The shared save panel; an accessory app must activate first or it opens behind.
     static func chooseSaveLocation(named base: String, type: UTType = .json) -> URL? {
@@ -48,7 +48,7 @@ enum BackupActions {
         return panel.url
     }
 
-    // MARK: - Tinycast backups
+    // MARK: - Ehcast backups
 
     /// Composes off-main, then seals — a clipboard history runs to gigabytes.
     static func exportBackup(
@@ -75,8 +75,7 @@ enum BackupActions {
                     manifest.categories.contains(.customCommands)
                     ? SettingsBackup.read(.customCommands, from: bundle) : nil
                 let preview = BackupPreview(
-                    id: id, manifest: manifest, customCommands: commands?.customCommands?.count ?? 0,
-                    globalShortcuts: commands?.hotkeys?.customCommands?.count ?? 0)
+                    id: id, manifest: manifest, commands: SettingsBackup.CommandListing(commands))
                 return (staging, preview)
             } catch {
                 staging.discard()
@@ -86,7 +85,7 @@ enum BackupActions {
     }
 
     static func runExportCommand(core: AppCore) async {
-        guard let destination = chooseSaveLocation(named: "Tinycast", type: .tinycastBackup) else { return }
+        guard let destination = chooseSaveLocation(named: "Ehcast", type: .tinycastBackup) else { return }
         do {
             let result = try await exportBackup(core: core, categories: BackupCategory.all, to: destination)
             await present(
@@ -105,10 +104,9 @@ enum BackupActions {
         do {
             let (staging, preview) = try await openBackup(at: file)
             defer { staging.discard() }
-            guard
-                await confirmExecutableImport(
-                    core: core, commands: preview.customCommands, shortcuts: preview.globalShortcuts)
-            else { return }
+            if preview.manifest.categories.contains(.customCommands) {
+                guard await confirmExecutableImport(core: core, listing: preview.commands) else { return }
+            }
             let summary = await BackupApplier.apply(
                 preview.manifest.categories, from: staging.bundle, to: core)
             await present(
@@ -246,7 +244,7 @@ enum BackupActions {
         String(localized: "Turn on Snippets in Settings to use their keywords.")
 
     /// Not everything an import applies settles in the running app, so say to relaunch.
-    private static let restartAfterImportText = String(localized: "Quit and reopen Tinycast to finish.")
+    private static let restartAfterImportText = String(localized: "Quit and reopen Ehcast to finish.")
 
     static func raycastText(_ outcome: RaycastOutcome) -> String {
         var parts: [String] = []
@@ -337,22 +335,35 @@ enum BackupActions {
         AppLauncher.showInFinder(AppPaths.settingsFile())
     }
 
+    /// Names each command with its code, so trusting the file is a choice made after reading it.
     static func confirmExecutableImport(
-        core: AppCore, commands: Int, shortcuts: Int
-    ) async
-        -> Bool
-    {
-        guard commands > 0 || shortcuts > 0 else { return true }
+        core: AppCore, listing: SettingsBackup.CommandListing
+    ) async -> Bool {
+        guard !listing.isEmpty else { return true }
+        var paragraphs = [
+            String(
+                localized: """
+                    This backup contains \(listing.commands) custom commands and \(listing.shortcuts) global \
+                    shortcuts. Custom commands can run arbitrary shell code. Only import files you trust.
+                    """),
+            gatedText
+        ]
+        if !listing.lines.isEmpty { paragraphs.append(listing.lines.joined(separator: "\n")) }
+        if listing.remaining > 0 {
+            paragraphs.append(String(localized: "And \(listing.remaining) more commands."))
+        }
         // Red glyph for a real warning, plain button: importing destroys nothing.
         return await core.confirm(
             title: String(localized: "Import executable commands?"),
-            message: String(
-                localized: """
-                    This backup contains \(commands) custom commands and \(shortcuts) global shortcuts. \
-                    Custom commands can run arbitrary shell code. Only import files you trust.
-                    """),
+            message: paragraphs.joined(separator: "\n\n"),
             symbol: importSymbol, confirmTitle: String(localized: "Import"), confirmRole: .standard)
     }
+
+    private static let gatedText = String(
+        localized: """
+            Commands that are new or changed will ask before every run, and arrive without their \
+            shortcuts or aliases.
+            """)
 
     private static func dateStamp() -> String {
         let formatter = DateFormatter()

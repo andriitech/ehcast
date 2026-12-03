@@ -35,9 +35,9 @@ final class DictationWorker: Sendable {
 
     private static var executableName: String {
         #if DEBUG
-            "Tinycast Dev Dictation"
+            "Ehcast Dev Dictation"
         #else
-            "Tinycast Dictation"
+            "Ehcast Dictation"
         #endif
     }
 

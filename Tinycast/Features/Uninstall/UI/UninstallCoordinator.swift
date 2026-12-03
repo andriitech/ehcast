@@ -91,7 +91,7 @@ final class UninstallCoordinator {
                 title: String(localized: "Couldn’t Open Get Info"),
                 message: String(
                     localized: """
-                        Allow Tinycast to control Finder in System Settings › Privacy & Security \
+                        Allow Ehcast to control Finder in System Settings › Privacy & Security \
                         › Automation, then try again.
                         """),
                 symbol: "info.circle", tone: .danger)

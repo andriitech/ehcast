@@ -10,11 +10,11 @@ extension SnippetsTests {
     @Test func channelLibrariesStartEmptyAndInitializeIndependently() throws {
         let scratch = try ScratchDirectory("snippet-channels")
         let stable = Repository(
-            bundleIdentifier: "com.abueammar.tinycast", applicationSupportRoot: scratch.url)
+            bundleIdentifier: "io.github.andriitech.ehcast", applicationSupportRoot: scratch.url)
         let beta = Repository(
-            bundleIdentifier: "com.abueammar.tinycast.beta", applicationSupportRoot: scratch.url)
+            bundleIdentifier: "io.github.andriitech.ehcast.beta", applicationSupportRoot: scratch.url)
         let dev = Repository(
-            bundleIdentifier: "com.abueammar.tinycast.dev", applicationSupportRoot: scratch.url)
+            bundleIdentifier: "io.github.andriitech.ehcast.dev", applicationSupportRoot: scratch.url)
         let first = try stable.load()
 
         #expect(Set([stable.snippetsDirectory, beta.snippetsDirectory, dev.snippetsDirectory]).count == 3)
@@ -28,7 +28,7 @@ extension SnippetsTests {
     @Test func chosenFolderKeepsRecordsOutsideTheDefaultLibrary() throws {
         let scratch = try ScratchDirectory("snippet-chosen-folder")
         let standard = Repository(
-            bundleIdentifier: "com.abueammar.tinycast", applicationSupportRoot: scratch.url)
+            bundleIdentifier: "io.github.andriitech.ehcast", applicationSupportRoot: scratch.url)
         let folder = scratch.url.appending(path: "dotfiles/snippets", directoryHint: .isDirectory)
         let chosen = Repository(
             bundleIdentifier: standard.bundleIdentifier, applicationSupportRoot: scratch.url,
@@ -246,7 +246,7 @@ extension SnippetsTests {
                 actual: .init(content: "External before save"))
         ) {
             try competing.save(
-                Snippet(name: "Boundary", text: "Tinycast edit"), fileURL: original.fileURL,
+                Snippet(name: "Boundary", text: "Ehcast edit"), fileURL: original.fileURL,
                 expectedRevision: original.sourceRevision)
         }
         #expect(try String(contentsOf: original.fileURL, encoding: .utf8) == "External before save")

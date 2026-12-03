@@ -8,6 +8,7 @@ struct MCPTool: Equatable, Sendable {
     let name: String
     let description: String
     let inputSchema: JSONValue
+    let access: MCPToolAccess
 
     /// The name the model sees. A wire name has to survive both providers' character rules.
     var wireName: String { MCPToolName.compose(slug: serverSlug, tool: name) }
@@ -29,7 +30,8 @@ struct MCPTool: Equatable, Sendable {
             return MCPTool(
                 serverID: serverID, serverSlug: serverSlug, serverTitle: serverTitle, name: name,
                 description: tool["description"]?.stringValue ?? "",
-                inputSchema: tool["inputSchema"] ?? .object(["type": .string("object")]))
+                inputSchema: tool["inputSchema"] ?? .object(["type": .string("object")]),
+                access: MCPToolAccess(annotations: tool["annotations"]))
         }
     }
 }
@@ -53,6 +55,26 @@ enum MCPToolName {
         let slug = String(wireName[..<range.lowerBound])
         guard !slug.isEmpty else { return nil }
         return (slug, String(wireName[range.upperBound...]))
+    }
+
+    enum Resolution: Equatable {
+        case tool(MCPTool)
+        case missing
+        /// Sanitizing and trimming collapsed two listed names into this one wire name.
+        case ambiguous
+    }
+
+    /// The listed tool a wire name stands for; its parsed tail is lossy, so never a name to call.
+    static func resolve(_ wireName: String, among tools: [MCPTool]) -> Resolution {
+        let matches = tools.filter { $0.wireName == wireName }
+        guard let tool = matches.first else { return .missing }
+        return matches.count == 1 ? .tool(tool) : .ambiguous
+    }
+
+    /// Providers reject a request whose tool names repeat, and `resolve` refuses such a name too.
+    static func offerable(_ tools: [MCPTool]) -> [MCPTool] {
+        let counts = Dictionary(tools.map { ($0.wireName, 1) }, uniquingKeysWith: +)
+        return tools.filter { counts[$0.wireName] == 1 }
     }
 
     private static func sanitize(_ value: String) -> String {

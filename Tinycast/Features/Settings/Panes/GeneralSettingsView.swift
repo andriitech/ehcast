@@ -69,7 +69,7 @@ struct GeneralSettingsView: View {
                     Button("Show Again") { mainApp.send(.showOnboarding) }
                 } label: {
                     SettingsRowTitle(.generalGeneral, "Welcome guide")
-                    Text("The steps Tinycast showed on first launch.")
+                    Text("The steps Ehcast showed on first launch.")
                 }
             } header: {
                 SettingsSectionHeader(.generalGeneral)
@@ -169,7 +169,7 @@ struct GeneralSettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Tinycast will relearn your preferred results as you use the launcher.")
+            Text("Ehcast will relearn your preferred results as you use the launcher.")
         }
         .onAppear(perform: refreshInputSources)
         .onReceive(

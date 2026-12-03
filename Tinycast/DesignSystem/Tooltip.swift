@@ -5,7 +5,7 @@ private enum TooltipLabel {
     case keyCaps([String])
 }
 
-/// A hover label in Tinycast's own vocabulary, replacing a system `.help()` tooltip.
+/// A hover label in Ehcast's own vocabulary, replacing a system `.help()` tooltip.
 private struct TooltipModifier: ViewModifier {
     let label: TooltipLabel?
     let alignment: HorizontalAlignment

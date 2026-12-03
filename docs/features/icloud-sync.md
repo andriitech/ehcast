@@ -13,7 +13,7 @@ writes its own data.
   - a note or snippet with the same file name but different content is renamed aside, so both
     survive;
   - a duplicate of an arriving item is removed ("Removing duplicates"); a duplicate MCP server
-    first hands its credentials and trust to the arriving one.
+    first hands its credentials, trust and approval to the arriving one.
 
   The same merge runs when sync or a category is turned back on, a notes or snippets folder
   moves, the account switches, or iCloud resets its encrypted data. Turning sync off forgets the
@@ -32,9 +32,13 @@ writes its own data.
 - **Last write wins per item.** `modifiedAt` is stamped when a change is detected, and ties go to
   the server. An edit beats a remote delete and is uploaded again. The open note with unsaved
   edits keeps them.
-- **No executable and no grant crosses.** Custom commands never sync. An MCP server's trust is
-  each Mac's own. A synced fallback list can turn Run Shell Command off, never on. An extension
-  installs only where Extensions is on, since that switch is the consent to run third-party code.
+- **No executable and no grant crosses.** Custom commands never sync. An MCP server's trust and
+  approval are each Mac's own: one that arrives, or whose command or URL changes, does not run until
+  approved in Settings. A synced fallback list can turn Run Shell Command off, never on. A store
+  extension from another Mac never installs on arrival: where Extensions is on it waits under
+  Settings → Extensions → From Your Other Macs and downloads only on this Mac's own Install; Dismiss
+  stops it asking. `SyncedExtensionQueue` keeps one file per writer, the main app's queue and
+  Settings' dismissals. A removal on another Mac still uninstalls here.
   Every feature switch (`*.enabled`) stays per Mac.
 - **Secrets never sync.** AI keys, MCP credentials, extension passwords, OAuth tokens and anything
   in the Keychain stay where they are. User content travels in `encryptedValues`.
@@ -42,7 +46,7 @@ writes its own data.
   Every `stateUpdate` is persisted, and the ledger, not the engine, is the record of what still
   has to upload, so a hard failure is re-queued on the next pass.
 - **A newer format pauses sync.** A record with a higher `schemaVersion` stops this Mac with
-  "update Tinycast" and is never rewritten.
+  "update Ehcast" and is never rewritten.
 - **Deletions from another Mac go to the Trash** for notes and snippets.
 - **The clipboard is opt-in, and only what it captured itself travels.** `isOptIn` categories
   start off and live in `iCloudSyncOptedInCategories`. Text is keyed by a hash of its content, so a
@@ -60,7 +64,7 @@ writes its own data.
 | Content | AI Commands & Presets                                                        | chat presets, custom quick actions, the system prompt                 |
 | Content | AI Chat History                                                              | chats without attachments, and the retention setting                  |
 | Content | Dictation                                                                    | `dictation.*` but the model and microphone                            |
-| Content | MCP Servers                                                                  | the server list, without credentials or trust                         |
+| Content | MCP Servers                                                                  | the server list, without credentials, trust or approval               |
 | Content | Quicklinks · Notes · Snippets                                                | the items; notes and snippets by file name                            |
 | Content | Clipboard Text · Clipboard Images                                            | text by its content, owned images; off until a Mac opts in            |
 | Content | Window Layouts                                                               | custom sizes, layouts and rooms                                       |
@@ -98,7 +102,7 @@ servers.
 
 ## CloudKit
 
-One zone, `Tinycast`, and one record type, `SyncItem`, for everything, so a new kind of data never
+One zone, `Ehcast`, and one record type, `SyncItem`, for everything, so a new kind of data never
 changes `Config/CloudKit/schema.ckdb`. A record's name is its source plus a hash of its key; the key
 and payload are encrypted fields. Each channel has its own container, `iCloud.<bundle id>`, so
 stable, beta and Dev never share data.

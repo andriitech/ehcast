@@ -30,8 +30,9 @@ struct ExtensionGitHubPanel: View {
 
             Text(
                 """
-                Installing runs your package manager and the extension's own build script. Install \
-                only from someone you trust.
+                Installing runs your package manager and the extension's own build script. The \
+                extension then runs with all of Ehcast's access to your files, commands and \
+                permissions. Install only from people you trust.
                 """
             )
             .font(.caption)

@@ -42,7 +42,7 @@ struct AppearanceTests {
         DarkLiteral(testDescription: "cardStroke", color: colors.cardStroke, shipped: .white.opacity(0.10)),
         DarkLiteral(testDescription: "dropGuide", color: colors.dropGuide, shipped: .white.opacity(0.35)),
         DarkLiteral(
-            testDescription: "brand", color: colors.brand, shipped: Color(red: 0.525, green: 0.231, blue: 1.0)
+            testDescription: "brand", color: colors.brand, shipped: Color(red: 0.835, green: 0.169, blue: 0.118)
         ),
         DarkLiteral(
             testDescription: "iconPlaceholder", color: colors.iconPlaceholder, shipped: .white.opacity(0.06)),

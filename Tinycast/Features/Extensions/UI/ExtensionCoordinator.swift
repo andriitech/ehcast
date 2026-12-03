@@ -50,9 +50,12 @@ final class ExtensionCoordinator {
                     title: String(localized: "Enable extensions?"),
                     message: String(
                         localized: """
-                            Extensions are third-party JavaScript, run on this Mac. A running command \
-                            holds a JavaScript engine in memory until you leave it — expect Tinycast \
-                            to use noticeably more RAM while one is open.
+                            Extensions run inside Ehcast with all of its access. They can read and \
+                            change your files, run commands, read your clipboard and selected text, send \
+                            data over the internet, and use every permission you've given Ehcast, such \
+                            as Accessibility, Full Disk Access, the camera and the microphone. Install \
+                            extensions only from people you trust. A running command also uses \
+                            noticeably more memory until you leave it.
                             """),
                     symbol: "puzzlepiece.extension", confirmTitle: String(localized: "Enable"),
                     tone: .neutral, confirmRole: .standard)
@@ -90,7 +93,7 @@ final class ExtensionCoordinator {
     }
 
     /// A `raycast://extensions/…` link: the same command the launcher would run, by slug.
-    func runDeepLink(_ link: ExtensionDeepLink) {
+    func runDeepLink(_ link: ExtensionDeepLink, source: DeepLinkSource) {
         guard settings.extensionsEnabled else {
             core.showMessage(
                 String(localized: "Extensions are disabled — enable them in Settings"), tone: .danger)
@@ -101,9 +104,23 @@ final class ExtensionCoordinator {
                 String(localized: "No installed extension provides '\(link.commandName)'"), tone: .danger)
             return
         }
-        run(
-            owner, command: command, arguments: link.arguments, fallbackText: link.fallbackText,
-            launchType: link.launchType, launchContext: link.launchContext)
+        let entryID = Self.entryID(of: command, in: owner)
+        let request = link.consentRequest(
+            commandTitle: command.title, extensionTitle: owner.manifest.title, entryID: entryID)
+        core.deepLinkCoordinator.runAfterConsent(request, source: source) { [weak self] in
+            // The question was a wait: run only the command that was named in it, if still there.
+            guard let self, settings.extensionsEnabled,
+                let (owner, command) = extensions.resolve(link),
+                Self.entryID(of: command, in: owner) == entryID
+            else { return }
+            run(
+                owner, command: command, arguments: link.arguments, fallbackText: link.fallbackText,
+                launchType: link.launchType, launchContext: link.launchContext)
+        }
+    }
+
+    private static func entryID(of command: ExtensionCommand, in owner: InstalledExtension) -> String {
+        ExtensionCommandRef(extensionName: owner.manifest.name, commandName: command.name).entryID
     }
 
     // MARK: - Managing one extension from the launcher

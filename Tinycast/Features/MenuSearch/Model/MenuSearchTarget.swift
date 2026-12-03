@@ -11,7 +11,7 @@ enum MenuSearchTarget: Hashable, Sendable {
         appName: String?, isSelf: Bool, hasMenuBar: Bool, isExcluded: Bool
     ) -> Self {
         guard let appName else { return .noApplication }
-        // Tinycast itself runs accessory, so self wins over the menu-bar check below.
+        // Ehcast itself runs accessory, so self wins over the menu-bar check below.
         if isSelf { return .selfTarget }
         // Before the menu-bar test, so an excluded accessory app reads as excluded, not menu-less.
         if isExcluded { return .excluded(name: appName) }

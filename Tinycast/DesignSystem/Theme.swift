@@ -274,7 +274,7 @@ enum Theme {
         static let hudEdgeOffset: CGFloat = 48
         /// Questions and notices stay compact; controls keep the room their native widgets need.
         static let dialogCompactWidth: CGFloat = 290
-        /// Tinycast's own control dialog: fixed width, height measured from its SwiftUI content.
+        /// Ehcast's own control dialog: fixed width, height measured from its SwiftUI content.
         static let dialogWidth: CGFloat = 420
         static let dialogTextHeight: CGFloat = 180
         static let dialogButtonHeight: CGFloat = menuButton - 2
@@ -577,14 +577,14 @@ enum Theme {
             static let frameInterval = 1.0 / 60
             static let dimDuration = 1.30
             static let dimOpacity = 0.94
-            static let violetDelay = 0.14
-            static let violetDuration = 1.32
-            static let violetCurve = UnitCurve.bezier(
+            static let glowDelay = 0.14
+            static let glowDuration = 1.32
+            static let glowCurve = UnitCurve.bezier(
                 startControlPoint: .init(x: 0.16, y: 0), endControlPoint: .init(x: 0.35, y: 1))
             /// In screen diagonals, so the glow reaches every corner of any display.
-            static let violetRadius: CGFloat = 0.57
-            static let violetCenterOpacity = 0.40
-            static let violetMidOpacity = 0.18
+            static let glowRadius: CGFloat = 0.57
+            static let glowCenterOpacity = 0.40
+            static let glowMidOpacity = 0.18
             static let grainOpacity = 0.055
             static let zoomDelay = 0.99
             static let zoomDuration = 1.41
@@ -678,10 +678,10 @@ enum Theme {
         static let searchFlash = Color.accentColor.opacity(0.35)
         static let checkerLight = Color(nsColor: .srgbInk(1, alpha: 0.22))
         static let checkerDark = Color(nsColor: .srgbInk(0, alpha: 0.22))
-        static let brand = Color(red: 0.525, green: 0.231, blue: 1.0)
-        static let brandHighlight = Color(red: 0.87, green: 0.79, blue: 1)
+        static let brand = Color(red: 0.835, green: 0.169, blue: 0.118)
+        static let brandHighlight = Color(red: 1, green: 0.80, blue: 0.77)
         static let brandCanvas = adaptive(
-            dark: NSColor(srgbRed: 0.051, green: 0.044, blue: 0.073, alpha: 1),
+            dark: NSColor(srgbRed: 0.073, green: 0.044, blue: 0.047, alpha: 1),
             light: .windowBackgroundColor)
         /// The palette's drop guides while dragging, and once a release would snap it home.
         static let dropGuide = ramp(dark: 0.35, light: 0.35)

@@ -92,6 +92,8 @@ struct ExtensionInstaller: Sendable {
         guard result.status == 0 else {
             throw ExtensionStoreError.downloadFailed(result.trimmedOutput)
         }
+        // `ditto` keeps an archive's links as they are, including ones aimed outside it.
+        try ExtensionCatalog.rejectEscapingLinks(in: expanded, within: expanded)
         return try locateManifestRoot(in: expanded)
     }
 

@@ -29,5 +29,6 @@ When the check fails, delete everything the row lists, then the row.
 
 ## Live migrations
 
-| Migration | Repairs | Delete with it |
-| --------- | ------- | -------------- |
+| Migration                   | Repairs                                                                                                                         | Delete with it                                                                                                                                     |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ExtensionSecretsMigration` | preferences, OAuth tokens, form fields and `LocalStorage` in plaintext `extension-data/*.json`, moved to the Keychain or sealed | `Migrations/ExtensionSecretsMigration.swift`, its call in `AppCore.start()` and the wait in `applyExtensionsEnabled()`, `Tests/TinycastTests/Migrations/ExtensionSecretsMigrationTests.swift` |

@@ -230,7 +230,7 @@ final class QuicklinkCoordinator {
         effects.showMessage(
             effects.isAccessibilityTrusted()
                 ? String(localized: "Couldn’t get the selected text")
-                : String(localized: "Allow Tinycast to use Accessibility in System Settings"),
+                : String(localized: "Allow Ehcast to use Accessibility in System Settings"),
             .danger)
     }
 
@@ -249,9 +249,9 @@ final class QuicklinkCoordinator {
         _ quicklink: Quicklink, link: String, forcingDefaultApp: Bool
     ) -> Task<Void, Never>? {
         if effects.isPaletteVisible() { effects.hidePalette(false) }
-        // Tinycast's own link stays in-process: chosen here, so it never asks or steals focus.
+        // A web page or another Mac may have written the link, so it asks as any outside link does.
         if let url = URL(string: link), effects.handlesDeepLink(url) {
-            effects.openDeepLink(url, .tinycast)
+            effects.openDeepLink(url, .quicklink)
             return nil
         }
         let openWith = forcingDefaultApp ? nil : quicklink.openWithBundleID
@@ -484,7 +484,7 @@ final class QuicklinkCoordinator {
                 String(localized: "You haven’t created any quicklinks yet."), Quicklink.sfSymbol, .neutral)
             return
         }
-        guard let url = BackupActions.chooseSaveLocation(named: "Tinycast-Quicklinks") else {
+        guard let url = BackupActions.chooseSaveLocation(named: "Ehcast-Quicklinks") else {
             return
         }
         do {

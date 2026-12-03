@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Tinycast's own menu-bar item. It carries no feature state, so no feature can hide or reshape it.
+/// Ehcast's own menu-bar item. It carries no feature state, so no feature can hide or reshape it.
 struct MenuBarLabel: View {
     let appName: String
 
@@ -25,7 +25,7 @@ struct MenuBarMenu: View {
         }
         Divider()
         Button("Check for Updates…") { AppCore.shared.updateCoordinator.checkForUpdates() }
-        Button("Support \(appName)…") { AppCore.shared.supportCoordinator.showSupport() }
+        Button("Support \(SupportCoordinator.upstreamName)…") { AppCore.shared.supportCoordinator.showSupport() }
         Button("Settings…") { AppCore.shared.settingsCoordinator.showSettings() }
             .keyboardShortcut(",")
         Divider()

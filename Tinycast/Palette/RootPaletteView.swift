@@ -230,12 +230,12 @@ struct RootPaletteView: View {
                     title: String(localized: "Changelog"),
                     systemImage: "clock.arrow.trianglehead.2.counterclockwise.rotate.90"
                 ) {
-                    if let url = URL(string: "https://tinycast.dev/changelog/") {
+                    if let url = URL(string: "https://github.com/andriitech/ehcast/commits/main") {
                         openURL(url)
                     }
                 },
                 PopoverMenuItem(
-                    title: String(localized: "About Tinycast"), systemImage: "info.circle",
+                    title: String(localized: "About Ehcast"), systemImage: "info.circle",
                     startsSection: true
                 ) {
                     core.settingsCoordinator.showAbout()

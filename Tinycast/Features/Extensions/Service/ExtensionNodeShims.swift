@@ -583,7 +583,7 @@ final class ExtensionNodeShims: @unchecked Sendable {
     /// A pipe holds 64 KB, so a larger input written before the child reads it would never finish.
     private func feed(_ input: Data, to stdin: Pipe) {
         let writer = stdin.fileHandleForWriting
-        // A child that exits without reading everything must fail the write, not SIGPIPE Tinycast.
+        // A child that exits without reading everything must fail the write, not SIGPIPE Ehcast.
         _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
         DispatchQueue.global(qos: .userInitiated).async {
             try? writer.write(contentsOf: input)
@@ -591,7 +591,7 @@ final class ExtensionNodeShims: @unchecked Sendable {
         }
     }
 
-    /// `process.kill`, refusing every target that would signal Tinycast along with the child.
+    /// `process.kill`, refusing every target that would signal Ehcast along with the child.
     private func signal(_ arguments: [Any]) throws -> Any? {
         guard let pid = (arguments[safe: 0] as? NSNumber).flatMap({ Int32(exactly: $0.doubleValue) }),
             let signal = (arguments[safe: 1] as? NSNumber).flatMap({ Int32(exactly: $0.doubleValue) })

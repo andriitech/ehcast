@@ -6,11 +6,11 @@ the signing identity itself is in [signing.md](signing.md).
 ## Packaging a DMG locally
 
 ```sh
-./Scripts/build-dmg.sh            # -> build/Tinycast-<version>.dmg (version from project.yml)
-./Scripts/build-dmg.sh 0.5.7      # -> build/Tinycast-0.5.7.dmg
+./Scripts/build-dmg.sh            # -> build/Ehcast-<version>.dmg (version from project.yml)
+./Scripts/build-dmg.sh 0.5.7      # -> build/Ehcast-0.5.7.dmg
 ```
 
-It builds a Release `Tinycast.app` signed with `Tinycast Self-Signed` and packs it with
+It builds a Release `Ehcast.app` signed with `Ehcast Self-Signed` and packs it with
 `Scripts/make-dmg.sh`, which CI uses too. Official per-channel releases are built by CI, below.
 
 The DMG opens as a styled install window: the Applications folder on the left, the app on the right
@@ -25,17 +25,17 @@ on the staging folder.
 
 CI releases are signed with the team's Developer ID, notarized and stapled, so a downloaded DMG
 opens without a Gatekeeper warning. Local builds, `build-dmg.sh` included, keep signing with
-`Tinycast Self-Signed` and are never notarized. Full details in [signing.md](signing.md).
+`Ehcast Self-Signed` and are never notarized. Full details in [signing.md](signing.md).
 
 ## How the in-app updater consumes a release
 
-Every release publishes three assets from one build: `Tinycast-<version>.dmg`, which people download
-by hand and which the cask installs, `Tinycast-<version>.zip`, which the in-app updater installs, and
-`Tinycast-<version>.zip.sig`, the zip's signature by the release key. The zip is produced with
+Every release publishes three assets from one build: `Ehcast-<version>.dmg`, which people download
+by hand and which the cask installs, `Ehcast-<version>.zip`, which the in-app updater installs, and
+`Ehcast-<version>.zip.sig`, the zip's signature by the release key. The zip is produced with
 `ditto -c -k --keepParent --sequesterRsrc`, the only zip that leaves the code signature verifiable,
 which matters because the updater refuses any bundle it cannot prove is ours.
 
-A stable release publishes two more from the `universal` job, `Tinycast-Universal-<version>.dmg` and
+A stable release publishes two more from the `universal` job, `Ehcast-Universal-<version>.dmg` and
 `.zip`, built from the same commit at the same version and bundle id but with both slices. They are
 uploaded _after_ the thin pair, which keeps the thin zip first in the asset list so builds predating
 architecture-aware selection keep choosing it.
@@ -50,7 +50,7 @@ Three things a release must keep true, or the updater skips it:
 
 **Every cask declares `auto_updates true`.** That is Homebrew's flag for an app that manages its own
 version, and it is what keeps `brew update && brew upgrade` from fighting an app that updated itself:
-brew never reports Tinycast outdated, never re-downloads it, and never rolls a self-updated copy back.
+brew never reports Ehcast outdated, never re-downloads it, and never rolls a self-updated copy back.
 Removing that line would reintroduce exactly those three problems. See
 [features/updates.md](features/updates.md).
 
@@ -64,8 +64,8 @@ There is no CI workflow and no automated reviewer, so the whole bar in
 `.github/workflows/release.yml` builds and publishes a DMG from GitHub Actions, no local machine
 needed. Run it from the **Actions** tab (`Release` → **Run workflow**) and pick:
 
-- **channel**: `beta` or `stable`. Each builds a distinct app (`Tinycast Beta.app` / `Tinycast.app`)
-  with its own bundle id, alongside the local `Tinycast Dev.app`. Beta gets an auto-incrementing
+- **channel**: `beta` or `stable`. Each builds a distinct app (`Ehcast Beta.app` / `Ehcast.app`)
+  with its own bundle id, alongside the local `Ehcast Dev.app`. Beta gets an auto-incrementing
   `-beta.N` suffix (`N` = the Actions run number) so re-running never collides; stable ships the
   version as-is.
 - **version**: base semver, e.g. `0.2.0`.
@@ -81,10 +81,10 @@ the site reads the latest version and the [changelog](https://tinycast.dev/chang
 build time.
 
 A stable run then fans out to a second job, `universal`, which rebuilds the same commit with
-`ARCHS="arm64 x86_64"` and attaches `Tinycast-Universal-<version>.dmg` / `.zip` to the release the
+`ARCHS="arm64 x86_64"` and attaches `Ehcast-Universal-<version>.dmg` / `.zip` to the release the
 first job created, then bumps `tinycast-universal`. macOS 26 is the last release that boots on Intel,
 and those Macs need both slices. Both jobs pin `ARCHS` explicitly and assert the slices on _every_
-shipping binary (the app, `ClipboardTextHelper`, `FileIndexHelper` and `Tinycast Dictation`):
+shipping binary (the app, `ClipboardTextHelper`, `FileIndexHelper` and `Ehcast Dictation`):
 trusting `ARCHS_STANDARD` is what shipped a thin arm64 build to Intel users once already, and it
 also keeps the Apple silicon download from silently gaining a slice it never needs. A thin helper
 inside a universal app is the quiet form of the same bug: the app boots on Intel and only clipboard
@@ -95,9 +95,18 @@ from `main` only ([signing.md](signing.md#2-the-release-secrets)). After `verify
 `Scripts/package-release.sh` packs and signs the DMG, submits it once with `notarytool --wait`, and
 staples the ticket to the DMG and to the app before zipping it, so the updater's zip is stapled too.
 Any status but `Accepted` prints Apple's log and stops the run before anything is published.
-`Scripts/sign-update.swift` then signs the zip, and fails the run if the built app trusts a different
-update key. `Scripts/check-update-path.sh` runs just before notarizing, and fails the run unless the
-last release on the channel would install this build ([signing.md](signing.md#update-trust)).
+The signing keychain is then deleted, and a separate step hands `UPDATE_SIGNING_KEY` to
+`Scripts/sign-update.swift` alone, which signs the zip and fails the run if the built app trusts a
+different update key. `Scripts/check-update-path.sh` runs just before notarizing, and fails the run
+unless the last release on the channel would install this build
+([signing.md](signing.md#update-trust)).
+
+The workflow grants no token permissions at the top level: `build` gets `contents: write` to create
+the release and `actions: write` to dispatch the Website workflow, `universal` only
+`contents: write`. Both checkouts set `persist-credentials: false`. The `channel` and `version`
+inputs reach shell only through `env:`, never as `${{ }}` inside a `run:` block, and the metadata
+step fails the run unless `version` is `MAJOR.MINOR.PATCH` and `channel` is `beta` or `stable`, so
+nothing else can reach a tag, a `gh` argument, the cask's `sed` or its Ruby.
 
 Before building, the job installs the channel's profile from `Config/Profiles/` and runs
 `Scripts/check-cloudkit-schema.sh`, which stops the run unless the channel's container has every
@@ -151,9 +160,11 @@ to homebrew/cask on `brew update`.
 
 The step needs a `HOMEBREW_TAP_TOKEN` repo secret: a fine-grained PAT with **Contents: read/write**
 on the tap repo. Without the secret the step logs a warning and skips; the release still publishes.
+The token travels as an `http.extraheader` set through `GIT_CONFIG_*` environment variables, never
+in the clone URL, so it lands in neither the tap's `.git/config` nor git's output.
 The `sed` is anchored to `^  version` / `^  sha256`, so a cask's two-space indent on those lines is
 load-bearing.
 
-Both stable casks install `Tinycast.app` under `com.abueammar.tinycast`, so `tinycast-universal`
+Both stable casks install `Ehcast.app` under `io.github.andriitech.ehcast`, so `tinycast-universal`
 declares `conflicts_with cask: "tinycast"`. `tinycast` requires `arch: :arm64`; `tinycast-universal`
 installs on any Mac.

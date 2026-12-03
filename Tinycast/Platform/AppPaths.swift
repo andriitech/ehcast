@@ -3,20 +3,20 @@ import Foundation
 /// The per-channel storage roots. Keyed by bundle id so a Dev build never shares a stable's dirs.
 enum AppPaths {
     static func caches(
-        bundleID: String = Bundle.main.bundleIdentifier ?? "com.abueammar.tinycast"
+        bundleID: String = Bundle.main.bundleIdentifier ?? "io.github.andriitech.ehcast"
     ) -> URL {
         root(.cachesDirectory, bundleID: bundleID)
     }
 
     static func applicationSupport(
-        bundleID: String = Bundle.main.bundleIdentifier ?? "com.abueammar.tinycast"
+        bundleID: String = Bundle.main.bundleIdentifier ?? "io.github.andriitech.ehcast"
     ) -> URL {
         root(.applicationSupportDirectory, bundleID: bundleID)
     }
 
-    /// `~/.config/tinycast/settings.json`; another channel suffixes the folder, as `tinycast-dev`.
+    /// `~/.config/ehcast/settings.json`; another channel suffixes the folder, as `ehcast-dev`.
     static func settingsFile(
-        bundleID: String = Bundle.main.bundleIdentifier ?? "com.abueammar.tinycast"
+        bundleID: String = Bundle.main.bundleIdentifier ?? "io.github.andriitech.ehcast"
     ) -> URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appending(path: ".config", directoryHint: .isDirectory)
@@ -55,10 +55,10 @@ enum AppPaths {
     }
 
     private static func configFolderName(bundleID: String) -> String {
-        let stable = "com.abueammar.tinycast"
-        if bundleID == stable { return "tinycast" }
+        let stable = "io.github.andriitech.ehcast"
+        if bundleID == stable { return "ehcast" }
         guard bundleID.hasPrefix(stable + ".") else { return bundleID }
-        return "tinycast-" + bundleID.dropFirst(stable.count + 1)
+        return "ehcast-" + bundleID.dropFirst(stable.count + 1)
     }
 
     private static func root(

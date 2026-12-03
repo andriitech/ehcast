@@ -34,11 +34,15 @@ struct ExtensionCallError: LocalizedError {
 @Observable
 final class ExtensionLibrary {
     private(set) var installed: [InstalledExtension] = []
+    /// Store installs from the user's other Macs, read from the queue the main app keeps.
+    private(set) var fromOtherMacs: [PendingSyncedExtension] = []
     /// Set in this window; the main app stores them, since this process never writes storage.
     private var editedPreferences: [String: ExtensionPreferenceValue?] = [:]
 
     @ObservationIgnored private let mainApp: MainAppLink
-    @ObservationIgnored private let storage = ExtensionStorage(directory: ExtensionCatalog.storageDirectory())
+    @ObservationIgnored private let storage = ExtensionStorage(
+        directory: ExtensionCatalog.storageDirectory(), secretStore: .keychain)
+    @ObservationIgnored private let syncQueue = SyncedExtensionQueue()
 
     init(mainApp: MainAppLink) {
         self.mainApp = mainApp
@@ -50,7 +54,25 @@ final class ExtensionLibrary {
     var catalogRevision: Int { mirrored.catalogRevision }
 
     func rescan() async {
-        installed = await Task.detached(priority: .utility) { ExtensionCatalog.scan() }.value
+        let queue = syncQueue
+        let (found, waiting) = await Task.detached(priority: .utility) {
+            (ExtensionCatalog.scan(), queue.pending())
+        }.value
+        installed = found
+        let have = Set(found.map(\.manifest.name))
+        fromOtherMacs = waiting.filter { !have.contains($0.name) }
+    }
+
+    /// Only here does a synced extension download: the arrival itself installs nothing.
+    func installFromOtherMac(_ entry: PendingSyncedExtension) async throws {
+        try await syncQueue.approve(
+            entry, lookup: { try await ExtensionStoreClient().lookup(handle: $0, name: $1) },
+            install: { try await self.install($0, onProgress: { _ in }) })
+    }
+
+    func dismissFromOtherMac(_ entry: PendingSyncedExtension) {
+        syncQueue.dismiss(entry.name)
+        fromOtherMacs.removeAll { $0.name == entry.name }
     }
 
     func refresh() async {
@@ -111,7 +133,7 @@ final class ExtensionLibrary {
         }
     }
 
-    /// Leftovers are files only, so this process clears them against the disk's own catalog.
+    /// No installed extension owns a leftover; this process clears them against the disk's catalog.
     func cleanUp() async -> ExtensionCleanup.Report {
         let installed = Set(installed.map(\.manifest.name))
         let roots = ExtensionCleanup.defaultRoots()

@@ -68,10 +68,10 @@ final class SettingsProcessController {
         Task {
             guard
                 await core.confirm(
-                    title: String(localized: "Relaunch Tinycast?"),
+                    title: String(localized: "Relaunch Ehcast?"),
                     message: String(
                         localized: """
-                            Tinycast was updated while it was running. \
+                            Ehcast was updated while it was running. \
                             Open Settings again after it relaunches.
                             """),
                     symbol: "arrow.down.circle", confirmTitle: String(localized: "Relaunch"), tone: .neutral,
@@ -326,6 +326,8 @@ final class SettingsProcessController {
             unsavedMCPServers.remove(server.id)
         case .remove(let id):
             try coordinator.remove(id)
+        case .revokeToolGrant(let id, let tool):
+            core.mcpToolGrants.revoke(tool, on: id)
         }
         return .mcp(nil)
     }
@@ -427,10 +429,19 @@ final class SettingsProcessController {
                     ($0.id, core.mcpCoordinator.status(of: $0.id))
                 }),
             mcpAuthentication: core.mcpOAuth.statuses,
+            mcpToolGrants: mcpToolGrants(),
             updates: MainAppStatus.Updates(
                 updatesItself: updates.updatesItself, isChecking: updates.isChecking,
                 lastCheckedAt: updates.lastCheckedAt, availableVersion: updates.availableVersion?.description),
             extensions: extensionsStatus())
+    }
+
+    private func mcpToolGrants() -> [UUID: [String]] {
+        let grants = core.mcpToolGrants
+        return core.mcpSettings.servers.reduce(into: [:]) { result, server in
+            let tools = grants.tools(on: server)
+            if !tools.isEmpty { result[server.id] = tools }
+        }
     }
 
     private func extensionsStatus() -> MainAppStatus.Extensions {

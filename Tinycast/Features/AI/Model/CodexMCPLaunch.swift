@@ -1,11 +1,11 @@
 import Foundation
 
-/// Tinycast's servers as `codex app-server` launch overrides; nothing reaches `~/.codex`.
+/// Ehcast's servers as `codex app-server` launch overrides; nothing reaches `~/.codex`.
 enum CodexMCPLaunch {
-    /// Codex's name for a Tinycast server; `-c` merges into a same-named table of the reader's.
+    /// Codex's name for an Ehcast server; `-c` merges into a same-named table of the reader's.
     static func serverName(for handle: String) -> String { serverPrefix + handle }
 
-    /// The handle behind a name Codex reports, or `nil` for a server that is not Tinycast's.
+    /// The handle behind a name Codex reports, or `nil` for a server that is not Ehcast's.
     static func handle(ofServer name: String) -> String? {
         guard name.hasPrefix(serverPrefix), name.count > serverPrefix.count else { return nil }
         return String(name.dropFirst(serverPrefix.count))
@@ -34,7 +34,7 @@ enum CodexMCPLaunch {
         servers.map { serverName(for: $0.handle) }.first { foreignNames.contains($0) }
     }
 
-    /// `-c` pairs for Tinycast's servers, and every one of the reader's own, disabled by name.
+    /// `-c` pairs for Ehcast's servers, and every one of the reader's own, disabled by name.
     static func arguments(servers: [AIToolServer], disabling foreignNames: [String]) -> [String] {
         var arguments: [String] = []
         for name in foreignNames {
@@ -43,7 +43,7 @@ enum CodexMCPLaunch {
         for (index, server) in servers.enumerated() {
             let key = "mcp_servers.\(serverName(for: server.handle))"
             arguments += ["-c", "\(key).enabled=true"]
-            // Codex runs a tool its server calls read-only unasked; trust is Tinycast's call.
+            // Codex runs a tool its server calls read-only unasked; trust is Ehcast's call.
             arguments += ["-c", "\(key).default_tools_approval_mode=\(quoted("prompt"))"]
             switch server.transport {
             case .command(let path, let commandArguments, let environment):
@@ -162,7 +162,7 @@ enum CodexMCPLaunch {
     }
 }
 
-/// The one server request Tinycast answers, whether an MCP tool call may run; all else is declined.
+/// The one server request Ehcast answers, whether an MCP tool call may run; all else is declined.
 struct CodexElicitation: Equatable, Sendable {
     /// What the reply says. `persist` is never sent: only Settings may change a standing decision.
     enum Action: String, Sendable {
@@ -176,6 +176,8 @@ struct CodexElicitation: Equatable, Sendable {
     let toolName: String
     /// `_meta.tool_name`, when Codex sends it: the only name tied to this call and not the latest.
     let namedTool: String?
+    /// `_meta.tool_params`: this call's own arguments, which `item/started` cannot tie to it.
+    let arguments: JSONValue?
 
     /// `nil` for every other elicitation — a form, a sampling request — which stays declined.
     init?(params: [String: JSONValue]) {
@@ -187,9 +189,15 @@ struct CodexElicitation: Equatable, Sendable {
         self.serverName = serverName
         threadID = params["threadId"]?.stringValue
         namedTool = meta["tool_name"]?.stringValue
+        // Shown only beside the name they came with, never under a name guessed from elsewhere.
+        arguments = namedTool == nil ? nil : meta["tool_params"].flatMap(Self.object)
         toolName =
             namedTool ?? meta["tool_title"]?.stringValue
             ?? Self.quotedName(in: params["message"]?.stringValue ?? "") ?? "a tool"
+    }
+
+    private static func object(_ value: JSONValue) -> JSONValue? {
+        if case .object = value { value } else { nil }
     }
 
     /// The message names the tool in quotes; it is the last resort when `_meta` carried neither.
