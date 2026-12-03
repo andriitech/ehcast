@@ -249,6 +249,12 @@ struct MCPTrustTests {
         #expect(MCPVisibleText.title("Team\u{2019}s server") == "Team\u{2019}s server")
     }
 
+    @Test func aGrantRowShowsTheToolNameEscaped() {
+        let forged = MCPToolGrantRow(tool: "evil\u{202E}elif_daer", server: server, onRevoke: {})
+        #expect(forged.shownTool == #"evil\u202Eelif_daer"#)
+        #expect(MCPToolGrantRow(tool: "read_file", server: server, onRevoke: {}).shownTool == "read_file")
+    }
+
     @Test func aLongNameIsCut() {
         let long = String(repeating: "n", count: MCPVisibleText.nameLimit * 3)
         let shown = MCPVisibleText.toolName(long)

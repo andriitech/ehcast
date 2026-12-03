@@ -152,22 +152,24 @@ private struct MCPToolGrantTarget: Hashable {
 }
 
 /// One tool the reader chose Always Allow This Tool for; revoking makes its next call ask again.
-private struct MCPToolGrantRow: View {
+struct MCPToolGrantRow: View {
     let tool: String
     let server: MCPServer
     let onRevoke: () -> Void
 
+    var shownTool: String { MCPVisibleText.toolName(tool) }
+
     var body: some View {
         SettingsRow(
-            title: tool,
+            title: shownTool,
             subtitle: "@\(server.slug) · \(String(localized: "Always Allowed"))"
         ) {
             Image(systemName: "checkmark.shield")
                 .foregroundStyle(.secondary)
         } trailing: {
             Button("Revoke", action: onRevoke)
-                .help("Revoke \(tool)")
-                .accessibilityLabel("Revoke \(tool)")
+                .help("Revoke \(shownTool)")
+                .accessibilityLabel("Revoke \(shownTool)")
         }
         .padding(.leading, Theme.Spacing.xl)
     }
