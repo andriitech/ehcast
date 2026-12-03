@@ -68,9 +68,9 @@
 **A file URL is read before the text**, because that is the whole of the bug this ordering fixes:
 Finder puts the file's _display name_ on `public.utf8-plain-string` beside `public.file-url`, so a
 text-first poller records `IMG_1234.png` as prose. The read sits after the `internalType` and
-sensitive-type guards, which stay unconditional: a secret must never be recorded whatever shape it
-arrives in. A bare screenshot carries no file URL and still falls through to the `.png`/`.tiff`
-branch untouched.
+skipped-type guards (secrets and app-generated copies), which stay unconditional: a secret must
+never be recorded whatever shape it arrives in. A bare screenshot carries no file URL and still
+falls through to the `.png`/`.tiff` branch untouched.
 
 **Rich text is the last resort.** A copy with no file URL, plain text or image, such as a web page's
 HTML-only Clipboard API write, is converted through `NSAttributedString`, RTF before HTML, and
