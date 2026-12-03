@@ -19,6 +19,14 @@ struct AIToolServer: Equatable, Sendable {
 struct AIToolServerCall: Equatable, Sendable {
     let handle: String
     let tool: String
+    /// `nil` when the CLI does not send this call's own arguments with the question.
+    let arguments: JSONValue?
+
+    init(handle: String, tool: String, arguments: JSONValue? = nil) {
+        self.handle = handle
+        self.tool = tool
+        self.arguments = arguments
+    }
 }
 
 /// How a route whose own client runs the tool loop reaches Tinycast's servers and its reader.

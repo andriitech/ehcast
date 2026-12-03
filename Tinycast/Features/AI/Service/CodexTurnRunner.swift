@@ -218,7 +218,8 @@ final class CodexTurnRunner {
             let handle = CodexMCPLaunch.handle(ofServer: elicitation.serverName)
         else { return false }
         let tool = elicitation.namedTool ?? turn.startedTools[handle] ?? elicitation.toolName
-        return await session.consent(AIToolServerCall(handle: handle, tool: tool))
+        return await session.consent(
+            AIToolServerCall(handle: handle, tool: tool, arguments: elicitation.arguments))
     }
 
     /// The server list is fixed at launch, so a turn armed with another one ends the live threads.

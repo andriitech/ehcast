@@ -48,7 +48,9 @@ struct MCPTrustTests {
 
     // MARK: Policy
 
-    nonisolated private static let everyAccess: [MCPToolAccess] = [.readOnly, .writes, .destructive]
+    nonisolated private static let everyAccess: [MCPToolAccess] = [
+        .readOnly, .writes, .destructive, .unlisted
+    ]
 
     @Test(arguments: everyAccess)
     func neverAllowRefusesEvenAGrantedTool(_ access: MCPToolAccess) {
@@ -69,8 +71,20 @@ struct MCPTrustTests {
         #expect(MCPTrustPolicy.choices(for: .writes) == [.always, .thisChat, .refuse])
     }
 
+    /// A CLI route's copy has no listing here, so a grant could not see a `destructiveHint`.
+    @Test(arguments: MCPTrust.allCases.filter { $0 != .never })
+    func anUnlistedToolAsksEveryTimeWhateverWasGranted(_ trust: MCPTrust) {
+        let verdict = MCPTrustPolicy.decide(
+            trust: trust, access: .unlisted, isToolAllowed: true, isGrantedForChat: true)
+        #expect(verdict == .ask)
+    }
+
+    @Test func anUnlistedToolIsOfferedOnlyThisOneCall() {
+        #expect(MCPTrustPolicy.choices(for: .unlisted) == [.once, .refuse])
+    }
+
     nonisolated private static let blanketGrants: [(MCPToolAccess, MCPTrustPolicy.Verdict)] = [
-        (.readOnly, .allow), (.writes, .ask), (.destructive, .ask)
+        (.readOnly, .allow), (.writes, .ask), (.destructive, .ask), (.unlisted, .ask)
     ]
 
     @Test(arguments: blanketGrants)

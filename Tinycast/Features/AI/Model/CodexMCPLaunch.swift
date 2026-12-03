@@ -176,6 +176,8 @@ struct CodexElicitation: Equatable, Sendable {
     let toolName: String
     /// `_meta.tool_name`, when Codex sends it: the only name tied to this call and not the latest.
     let namedTool: String?
+    /// `_meta.tool_params`: this call's own arguments, which `item/started` cannot tie to it.
+    let arguments: JSONValue?
 
     /// `nil` for every other elicitation — a form, a sampling request — which stays declined.
     init?(params: [String: JSONValue]) {
@@ -187,9 +189,15 @@ struct CodexElicitation: Equatable, Sendable {
         self.serverName = serverName
         threadID = params["threadId"]?.stringValue
         namedTool = meta["tool_name"]?.stringValue
+        // Shown only beside the name they came with, never under a name guessed from elsewhere.
+        arguments = namedTool == nil ? nil : meta["tool_params"].flatMap(Self.object)
         toolName =
             namedTool ?? meta["tool_title"]?.stringValue
             ?? Self.quotedName(in: params["message"]?.stringValue ?? "") ?? "a tool"
+    }
+
+    private static func object(_ value: JSONValue) -> JSONValue? {
+        if case .object = value { value } else { nil }
     }
 
     /// The message names the tool in quotes; it is the last resort when `_meta` carried neither.
