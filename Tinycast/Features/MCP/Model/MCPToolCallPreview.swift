@@ -5,8 +5,6 @@ struct MCPToolCallPreview: Equatable, Sendable {
     /// Scalars of one escaped string shown before it is cut; a dialog has to stay on screen.
     static let valueLimit = 160
     static let lineLimit = 16
-    /// Marks past this many on one base are spelled out, so a stack cannot paint over other lines.
-    static let stackedMarkLimit = 3
 
     /// What the dialog shows, shortened where a value or the whole would not fit.
     let text: String
@@ -98,54 +96,9 @@ struct MCPToolCallPreview: Equatable, Sendable {
     }
 
     private static func literal(_ string: String, cap: Int?) -> String {
-        let (body, isCut) = escaped(string, limit: cap)
+        let (body, isCut) = MCPVisibleText.escaped(string, limit: cap, quotingJSON: true)
         guard isCut else { return "\"" + body + "\"" }
         let marker = String(localized: "[Shortened. Full length: \(string.unicodeScalars.count)]")
         return "\"" + body + "…\" " + marker
-    }
-
-    /// JSON escaping, plus every invisible character spelled out so nothing can hide in a value.
-    private static func escaped(_ string: String, limit: Int?) -> (String, isCut: Bool) {
-        var result = ""
-        var length = 0
-        var marks = 0
-        for scalar in string.unicodeScalars {
-            let category = scalar.properties.generalCategory
-            marks = category == .nonspacingMark || category == .enclosingMark ? marks + 1 : 0
-            let piece: String
-            switch scalar {
-            case "\"": piece = "\\\""
-            case "\\": piece = "\\\\"
-            case "\n": piece = "\\n"
-            case "\r": piece = "\\r"
-            case "\t": piece = "\\t"
-            default:
-                if isInvisible(scalar) || marks > stackedMarkLimit {
-                    piece = String(scalar).utf16.map { unit in
-                        let hex = String(unit, radix: 16, uppercase: true)
-                        return "\\u" + String(repeating: "0", count: 4 - hex.count) + hex
-                    }.joined()
-                } else {
-                    piece = String(scalar)
-                }
-            }
-            let pieceLength = piece.unicodeScalars.count
-            if let limit, length + pieceLength > limit { return (result, true) }
-            result += piece
-            length += pieceLength
-        }
-        return (result, false)
-    }
-
-    private static func isInvisible(_ scalar: Unicode.Scalar) -> Bool {
-        // Variation selectors and Hangul fillers draw nothing, and can carry a hidden payload.
-        if scalar.properties.isDefaultIgnorableCodePoint { return true }
-        switch scalar.properties.generalCategory {
-        case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .unassigned,
-            .surrogate:
-            return true
-        case .spaceSeparator: return scalar != " "
-        default: return false
-        }
     }
 }

@@ -49,7 +49,7 @@ enum MCPTrustPolicy {
         tool: String, access: MCPToolAccess, arguments: MCPToolCallPreview?
     ) -> String {
         var paragraphs = [
-            String(localized: "The model wants to call \u{201C}\(tool)\u{201D}."),
+            String(localized: "The model wants to call \u{201C}\(MCPVisibleText.toolName(tool))\u{201D}."),
             String(localized: "Tinycast did not write this server and cannot vouch for what it does.")
         ]
         if access == .destructive {

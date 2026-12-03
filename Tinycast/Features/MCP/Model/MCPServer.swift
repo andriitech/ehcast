@@ -35,21 +35,13 @@ enum MCPTransportKind: Codable, Equatable, Hashable, Sendable {
         }
         var visible = ""
         for scalar in word.unicodeScalars {
-            if isInvisible(scalar) {
+            if MCPVisibleText.isInvisible(scalar) {
                 visible += "\\u{\(String(scalar.value, radix: 16, uppercase: true))}"
             } else {
                 visible += scalar == "'" ? #"'\''"# : String(scalar)
             }
         }
         return "'\(visible)'"
-    }
-
-    private static func isInvisible(_ scalar: Unicode.Scalar) -> Bool {
-        switch scalar.properties.generalCategory {
-        case .control, .format, .lineSeparator, .paragraphSeparator: true
-        case .spaceSeparator: scalar != " "
-        default: false
-        }
     }
 }
 

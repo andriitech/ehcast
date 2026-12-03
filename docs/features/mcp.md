@@ -74,8 +74,12 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
   dialog, since focus moving to another app would dismiss it. Lengths count Unicode scalars, never
   graphemes, because one grapheme can carry any number of them. Invisible characters (controls,
   format and default-ignorable ones such as variation selectors, and any combining mark past the
-  third on one base) are spelled out as `\uXXXX`. **Always Allow This
-  Tool** persists that one tool in `MCPToolGrantStore` (`mcp-tool-grants.json` in Application
+  third on one base) are spelled out as `\uXXXX`. The tool name and the server's title in the
+  dialog's text and titles take the same spelling through `MCPVisibleText`, line breaks as
+  `\n`, on one line cut past 80 scalars, so a name chosen by a server or model cannot forge a
+  paragraph. A tool name also spells out every quotation mark but ASCII `"` and `'`, since each
+  localization quotes it with its own marks and one in the name would close them. **Always Allow
+  This Tool** persists that one tool in `MCPToolGrantStore` (`mcp-tool-grants.json` in Application
   Support, never synced or backed up), **Allow This Chat** grants that tool for that
   `ChatSession.id` alone, and **Don't Allow** (which is what Escape does) refuses that one call and
   lets the next ask again. A tool grant is bound to the transport it was given under, so a changed

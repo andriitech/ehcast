@@ -183,6 +183,8 @@ struct MCPApprovalTests {
         (.stdio(command: "node", arguments: ["a b", ""], environmentKeys: []), "node 'a b' ''"),
         (.stdio(command: "node", arguments: ["safe\u{202E}js.exe", "x\ny"], environmentKeys: []),
          #"node 'safe\u{202E}js.exe' 'x\u{A}y'"#),
+        (.stdio(command: "node", arguments: ["a\u{FE0F}\u{E0101}\u{3164}\u{034F}"], environmentKeys: []),
+         #"node 'a\u{FE0F}\u{E0101}\u{3164}\u{34F}'"#),
         (.http(url: "https://mcp.example/mcp?x=1", headerName: "Authorization"),
          "https://mcp.example/mcp?x=1")
     ]

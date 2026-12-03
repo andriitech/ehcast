@@ -816,6 +816,7 @@
 		B076DE322213FBD43C04B886 /* RowClick.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14A81E0E724686ACB0955DE4 /* RowClick.swift */; };
 		B0901D5508019F1D63EBE69D /* VolumeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90ABED0AE8A42526AD91F077 /* VolumeTests.swift */; };
 		B0A5AB846EE4E6E37161898C /* MathLayoutEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E9F62FD5537ABE16C1DC132 /* MathLayoutEngine.swift */; };
+		B0A5F4A9CD8A7D710B63C957 /* MCPVisibleText.swift in Sources */ = {isa = PBXBuildFile; fileRef = B687C0B4AD13131139903409 /* MCPVisibleText.swift */; };
 		B0C6CC15CF97BF7739EB5938 /* TextDiffTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 297BCDE3A58DFD38D2D5563E /* TextDiffTests.swift */; };
 		B0E9395C5F527D05D7E2C218 /* ClipboardTests+Colors.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1849DFB7D099C3F87DE1943 /* ClipboardTests+Colors.swift */; };
 		B11EFB5B8F119CD821E2D384 /* BackupManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = C912B42A1A02481AFD95B2D6 /* BackupManifest.swift */; };
@@ -2090,6 +2091,7 @@
 		B6194BC8452745726E8572C0 /* MathSymbolCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MathSymbolCatalog.swift; sourceTree = "<group>"; };
 		B620894347E87EC4130CA4C8 /* BackupStaging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupStaging.swift; sourceTree = "<group>"; };
 		B675C14B308FA33896A8AE49 /* RaycastImportError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaycastImportError.swift; sourceTree = "<group>"; };
+		B687C0B4AD13131139903409 /* MCPVisibleText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPVisibleText.swift; sourceTree = "<group>"; };
 		B6915B7D8E6816B7919F5CF4 /* ExtensionDateField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionDateField.swift; sourceTree = "<group>"; };
 		B6A6748260B2DF011CCAFCEF /* ThinScrollbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThinScrollbar.swift; sourceTree = "<group>"; };
 		B6A8D5B5F738A37EBE007B6D /* DeepLinkCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepLinkCoordinator.swift; sourceTree = "<group>"; };
@@ -3177,6 +3179,7 @@
 				A7B8990163AB02BC5E29D7B8 /* MCPTool.swift */,
 				ED10EC342C511EAB51BBDAB9 /* MCPToolCallPreview.swift */,
 				A724FAAD08B77AA54D080E45 /* MCPTrustPolicy.swift */,
+				B687C0B4AD13131139903409 /* MCPVisibleText.swift */,
 			);
 			path = Model;
 			sourceTree = "<group>";
@@ -5938,6 +5941,7 @@
 				3F9B7B0512C5319512290E76 /* MCPToolGrantStore.swift in Sources */,
 				4106FB20E15379C560DCBBB7 /* MCPTransport.swift in Sources */,
 				55CDBFDB13B816FFFB6CC867 /* MCPTrustPolicy.swift in Sources */,
+				B0A5F4A9CD8A7D710B63C957 /* MCPVisibleText.swift in Sources */,
 				C4B1D9C42526120B66354A10 /* MainAppLink.swift in Sources */,
 				369FAA51E68E69AA621EB655 /* MainAppStatus.swift in Sources */,
 				5188C7DF4F18DAA7227715F8 /* MarkdownBlock.swift in Sources */,
