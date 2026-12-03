@@ -730,6 +730,7 @@
 		A0FD8FA655C92D64380E6821 /* SettingsProcessController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEFB611682C13EF59CEA7C8D /* SettingsProcessController.swift */; };
 		A11EB7D1852FB3D56DDBE7C3 /* SystemActionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 296F67E23BF91CFBC6D66385 /* SystemActionCoordinator.swift */; };
 		A1F267E9D9914DB60DEEE0AD /* DoubleTapDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83C54F3A609CD1C2CDF304FB /* DoubleTapDetector.swift */; };
+		A21EC2CCEB574BCF0C814E9E /* FinderInfoScriptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F31B0735AB6440A80E671A61 /* FinderInfoScriptTests.swift */; };
 		A239EDD9C83ED3D8250D2F9F /* KeyboardFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9905A21DC8D37323B614F60C /* KeyboardFocus.swift */; };
 		A25B529CE2BACE856D70D346 /* DictationWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = 974CC87BDA9F9744B5F68A33 /* DictationWire.swift */; };
 		A26453FE6C16B6BF051D8ABE /* ChatAttachmentReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B387D22D9C920FA6443EB193 /* ChatAttachmentReader.swift */; };
@@ -2316,6 +2317,7 @@
 		F1F37E7B3C4F39019A921B9F /* ChatPresetSyncSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatPresetSyncSource.swift; sourceTree = "<group>"; };
 		F2960A04D852678D8E23895C /* AIModelOption.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIModelOption.swift; sourceTree = "<group>"; };
 		F303E7378999F657F831EFBA /* OpenCodeCatalogService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenCodeCatalogService.swift; sourceTree = "<group>"; };
+		F31B0735AB6440A80E671A61 /* FinderInfoScriptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderInfoScriptTests.swift; sourceTree = "<group>"; };
 		F31FB61E6F6969851D3874FA /* CodexMCPLaunch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexMCPLaunch.swift; sourceTree = "<group>"; };
 		F379783182DAF3471E25196C /* AIChatTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIChatTests.swift; sourceTree = "<group>"; };
 		F3BDE0AE90EC396CE2A8A4B9 /* ScrollRevealTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollRevealTests.swift; sourceTree = "<group>"; };
@@ -4351,6 +4353,7 @@
 				60268C900AEDF0EF6E4DEDE9 /* CompactBarTests.swift */,
 				415D0D39653332D38BE5E305 /* FallbackTests.swift */,
 				FD0BA4ED2F07CCF1D0827E43 /* FavoritesTests.swift */,
+				F31B0735AB6440A80E671A61 /* FinderInfoScriptTests.swift */,
 				1EF0ECD83E8F5FF967221C00 /* FuzzTests.swift */,
 				7AA4C60B80B9D8961E228C7E /* LauncherFileTests.swift */,
 				4C5370130511A76EDE98907C /* LauncherSettingsFileTests.swift */,
@@ -6319,6 +6322,7 @@
 				AA19F6B404658FCA08795E52 /* FileIndexTests.swift in Sources */,
 				FEE29AA20D2ACA37F8918E70 /* FileSearchSessionTests.swift in Sources */,
 				8192BDB037D3CF350F9C1277 /* FileSearchTests.swift in Sources */,
+				A21EC2CCEB574BCF0C814E9E /* FinderInfoScriptTests.swift in Sources */,
 				5FBE4FC7799BB8D341CD847A /* Fixture.swift in Sources */,
 				E8A39A18D222D8FD6D43FCD0 /* FormInputTests.swift in Sources */,
 				2C534F7326872286CB89272C /* FuzzTests.swift in Sources */,
