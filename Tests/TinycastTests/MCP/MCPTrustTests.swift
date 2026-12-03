@@ -127,6 +127,39 @@ struct MCPTrustTests {
         #expect(!grants.isAllowed("read_file", on: server))
     }
 
+    @Test func aGrantIsListedForItsServer() {
+        grants.allow("read_file", on: server)
+        grants.allow("list", on: server)
+        #expect(grants.tools(on: server) == ["list", "read_file"])
+        var changed = server
+        changed.transport = .stdio(command: "/bin/sh", arguments: [], environmentKeys: [])
+        #expect(grants.tools(on: changed).isEmpty, "a void grant is never listed as standing")
+    }
+
+    @Test func revokingDropsOnlyThatTool() {
+        grants.allow("read_file", on: server)
+        grants.allow("list", on: server)
+        grants.revoke("read_file", on: server.id)
+        #expect(!grants.isAllowed("read_file", on: server))
+        #expect(grants.isAllowed("list", on: server))
+        let reopened = MCPToolGrantStore(fileURL: scratch.url.appending(path: "grants.json"))
+        #expect(reopened.tools(on: server) == ["list"])
+    }
+
+    @Test func aRevokedToolAsksAgain() {
+        grants.allow("write_file", on: server)
+        let granted = MCPTrustPolicy.decide(
+            trust: server.trust, access: .writes,
+            isToolAllowed: grants.isAllowed("write_file", on: server), isGrantedForChat: false)
+        #expect(granted == .allow)
+        grants.revoke("write_file", on: server.id)
+        let next = MCPTrustPolicy.decide(
+            trust: server.trust, access: .writes,
+            isToolAllowed: grants.isAllowed("write_file", on: server), isGrantedForChat: false)
+        #expect(next == .ask)
+        #expect(grants.tools(on: server).isEmpty)
+    }
+
     @Test func aGrantSurvivesARelaunch() {
         grants.allow("read_file", on: server)
         let reopened = MCPToolGrantStore(fileURL: scratch.url.appending(path: "grants.json"))

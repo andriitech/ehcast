@@ -8,6 +8,7 @@ struct MCPSettingsSection: View {
     @State private var pendingRemoval: MCPServer?
     @State private var removing: MCPServer?
     @State private var approving: MCPServer?
+    @State private var revoking: MCPToolGrantTarget?
     @State private var rowError: String?
 
     var body: some View {
@@ -27,6 +28,11 @@ struct MCPSettingsSection: View {
                             onApprove: { approving = server },
                             onEdit: { editor = MCPServerEditorTarget(server: server, isNew: false) },
                             onRemove: { pendingRemoval = server })
+                        ForEach(mainApp.status.mcpToolGrants[server.id] ?? [], id: \.self) { tool in
+                            MCPToolGrantRow(tool: tool, server: server) {
+                                revoking = MCPToolGrantTarget(server: server.id, tool: tool)
+                            }
+                        }
                     }
                 }
                 Button {
@@ -72,6 +78,11 @@ struct MCPSettingsSection: View {
             await remove(server)
             if removing?.id == server.id { removing = nil }
         }
+        .task(id: revoking) {
+            guard let target = revoking else { return }
+            await revoke(target)
+            if revoking == target { revoking = nil }
+        }
         .task(id: approving?.id) {
             guard let server = approving else { return }
             await approve(server)
@@ -108,6 +119,17 @@ struct MCPSettingsSection: View {
         }
     }
 
+    private func revoke(_ target: MCPToolGrantTarget) async {
+        do {
+            try await mainApp.callMCP(.revokeToolGrant(target.server, tool: target.tool))
+            rowError = nil
+        } catch is CancellationError {
+            return
+        } catch {
+            rowError = error.localizedDescription
+        }
+    }
+
     private func remove(_ server: MCPServer) async {
         do {
             try await mainApp.callMCP(.remove(server.id))
@@ -121,6 +143,33 @@ struct MCPSettingsSection: View {
                     Keychain.
                     """)
         }
+    }
+}
+
+private struct MCPToolGrantTarget: Hashable {
+    let server: UUID
+    let tool: String
+}
+
+/// One tool the reader chose Always Allow This Tool for; revoking makes its next call ask again.
+private struct MCPToolGrantRow: View {
+    let tool: String
+    let server: MCPServer
+    let onRevoke: () -> Void
+
+    var body: some View {
+        SettingsRow(
+            title: tool,
+            subtitle: "@\(server.slug) · \(String(localized: "Always Allowed"))"
+        ) {
+            Image(systemName: "checkmark.shield")
+                .foregroundStyle(.secondary)
+        } trailing: {
+            Button("Revoke", action: onRevoke)
+                .help("Revoke \(tool)")
+                .accessibilityLabel("Revoke \(tool)")
+        }
+        .padding(.leading, Theme.Spacing.xl)
     }
 }
 

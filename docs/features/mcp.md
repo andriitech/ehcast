@@ -80,12 +80,16 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
   `ChatSession.id` alone, and **Don't Allow** (which is what Escape does) refuses that one call and
   lets the next ask again. A tool grant is bound to the transport it was given under, so a changed
   command or URL voids it; choosing a trust in Settings, a synced transport change and removing the
-  server forget the server's grants. **The server's own Always Allow (`.always`) covers only tools
-  annotated `readOnlyHint: true`**: a tool without it is never covered by a blanket grant. A tool
-  annotated `destructiveHint: true` asks before every call, whatever was granted, and offers only
-  **Allow Once** or **Don't Allow**, with Return on Don't Allow. Annotations are the server's own
-  claim, read by `MCPToolAccess`; a tool Tinycast has no listing for (a CLI route starting its own
-  copy) counts as unannotated, and there the dialog says the provider does not show the arguments.
+  server forget the server's grants. Settings lists each server's standing grants under its row, each
+  with **Revoke**, which drops that one tool so its next call asks again; the list rides
+  `MainAppStatus.mcpToolGrants` and the revoke is `MCPSettingsCall.revokeToolGrant`, because only
+  the main app reads the file. **The server's own trust, Always Allow Read-Only Tools (`.always`),
+  covers only tools annotated `readOnlyHint: true`**: a tool without it is never covered by a
+  blanket grant. A tool annotated `destructiveHint: true` asks before every call, whatever was
+  granted, and offers only **Allow Once** or **Don't Allow**, with Return on Don't Allow.
+  Annotations are the server's own claim, read by `MCPToolAccess`; a tool Tinycast has no listing
+  for (a CLI route starting its own copy) counts as unannotated, and there the dialog says the
+  provider does not show the arguments.
   Escape is never allowed to persist a decision, and `.never` is set on the server's row in
   Settings. `MCPTrustPolicy` is the whole rule and it is pure.
 - **A refused or failed call is content, never a thrown error.** It comes back as an `AIToolResult`
@@ -368,8 +372,9 @@ with the handle, because that is the half a reader has to type, then the live st
 transport. `MCPServerEditor` reaches `MCPCoordinator` through its environment. The editor holds name,
 HTTP or command, Header or OAuth authentication, optional client ID/secret, one Sign In / Cancel / Sign Out button and live
 sign-in status, enabled, trust, and a Test Connection button that runs a real handshake so a typo is
-caught there rather than in the middle of a conversation. A server awaiting approval says so in the
-editor too, because saving it there approves it.
+caught there rather than in the middle of a conversation. Under each row sits one row per tool the
+reader chose Always Allow This Tool for, with a Revoke button. A server awaiting approval says so in
+the editor too, because saving it there approves it.
 
 ## Manual sweep
 

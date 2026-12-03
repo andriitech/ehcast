@@ -63,6 +63,7 @@ struct MainAppStatus: Codable, Equatable, Sendable {
     var dictationModels = DictationModels()
     var mcpStatuses: [UUID: MCPServerStatus] = [:]
     var mcpAuthentication: [UUID: MCPOAuthManager.Status] = [:]
+    var mcpToolGrants: [UUID: [String]] = [:]
     var updates = Updates()
     var extensions = Extensions()
 }

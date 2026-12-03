@@ -1,7 +1,9 @@
 import Foundation
+import Observation
 
 /// The tools the reader always allowed, per server; never synced and never in a backup.
 @MainActor
+@Observable
 final class MCPToolGrantStore {
     /// A grant holds only while the server runs what it ran when the reader gave it.
     private struct Grant: Codable, Equatable {
@@ -9,7 +11,7 @@ final class MCPToolGrantStore {
         var tools: Set<String>
     }
 
-    private let fileURL: URL
+    @ObservationIgnored private let fileURL: URL
     private var grants: [String: Grant]
 
     init(fileURL: URL = AppPaths.applicationSupport().appending(path: "mcp-tool-grants.json")) {
@@ -25,12 +27,26 @@ final class MCPToolGrantStore {
         return grant.tools.contains(tool)
     }
 
+    /// A grant given under another transport is void, so it is never listed as standing.
+    func tools(on server: MCPServer) -> [String] {
+        guard let grant = grants[server.id.uuidString], grant.transport == server.transport
+        else { return [] }
+        return grant.tools.sorted()
+    }
+
     func allow(_ tool: String, on server: MCPServer) {
         let key = server.id.uuidString
         var grant = grants[key].flatMap { $0.transport == server.transport ? $0 : nil }
             ?? Grant(transport: server.transport, tools: [])
         grant.tools.insert(tool)
         grants[key] = grant
+        persist()
+    }
+
+    func revoke(_ tool: String, on id: UUID) {
+        let key = id.uuidString
+        guard var grant = grants[key], grant.tools.remove(tool) != nil else { return }
+        grants[key] = grant.tools.isEmpty ? nil : grant
         persist()
     }
 
