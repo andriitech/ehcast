@@ -246,6 +246,74 @@ final class ExtensionStorageTests {
         #expect(storage.preference(extension: Self.name, key: "limit") == .number(25))
     }
 
+    private static let quarterOfCapacity = ExtensionStorage.cacheCapacity / 4
+
+    private func setQuarter(_ storage: ExtensionStorage, _ key: String, namespace: String = "") {
+        let value = String(repeating: "x", count: Self.quarterOfCapacity - key.utf8.count)
+        storage.setCache(extension: Self.name, namespace: namespace, key: key, value: value)
+    }
+
+    @Test func writingPastCapacityEvictsTheOldestEntries() {
+        let storage = storage()
+        for key in ["a", "b", "c", "d"] { setQuarter(storage, key) }
+        setQuarter(storage, "a")
+        setQuarter(storage, "e")
+        setQuarter(storage, "f", namespace: "other")
+        #expect(storage.caches(extension: Self.name)[""]?.keys.sorted() == ["a", "c", "d", "e"])
+        #expect(storage.caches(extension: Self.name)["other"]?.keys.sorted() == ["f"])
+        storage.flush()
+        #expect(self.storage().caches(extension: Self.name)[""]?.keys.sorted() == ["a", "c", "d", "e"])
+    }
+
+    @Test func anEntryOverCapacityStaysAlone() {
+        let storage = storage()
+        setQuarter(storage, "small")
+        let huge = String(repeating: "x", count: ExtensionStorage.cacheCapacity + 1)
+        storage.setCache(extension: Self.name, namespace: "", key: "huge", value: huge)
+        #expect(storage.caches(extension: Self.name)[""]?.keys.sorted() == ["huge"])
+    }
+
+    @Test func anOversizedFileIsTrimmedOnLoad() throws {
+        let value = String(repeating: "x", count: Self.quarterOfCapacity)
+        let entries = Dictionary(uniqueKeysWithValues: (0..<6).map { ("k\($0)", value) })
+        let file = try JSONSerialization.data(withJSONObject: ["caches": ["": entries]])
+        try file.write(to: fileURL())
+        let storage = storage()
+        #expect(storage.caches(extension: Self.name)[""]?.count == 3)
+        storage.flush()
+        let onDisk = try JSONSerialization.jsonObject(with: Data(contentsOf: fileURL())) as? [String: Any]
+        #expect((onDisk?["caches"] as? [String: [String: String]])?[""]?.count == 3)
+    }
+
+    /// Changes the cache on disk behind the storage's back, to tell a resident store from a reread.
+    private func replaceCacheOnDisk(with value: String) throws {
+        var file = try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: fileURL())) as? [String: Any])
+        file["caches"] = ["": ["issues": value]]
+        try JSONSerialization.data(withJSONObject: file).write(to: fileURL())
+    }
+
+    @Test func aStoreIsNotResidentOnceItsSessionFlushes() throws {
+        let storage = storage()
+        writeSecretsAndPlainState(to: storage)
+        storage.setAccessoryValue(extension: Self.name, key: "filter", value: "active")
+        storage.flush()
+        try replaceCacheOnDisk(with: "written-elsewhere")
+        #expect(storage.caches(extension: Self.name) == ["": ["issues": "written-elsewhere"]])
+        #expect(storage.localStorageValue(extension: Self.name, key: "lastTeam") == .string("plain-team"))
+        #expect(storage.accessoryValue(extension: Self.name, key: "filter") == "active")
+    }
+
+    @Test func aWriteBehindFlushKeepsTheStoreResident() async throws {
+        let storage = storage()
+        storage.setCache(extension: Self.name, namespace: "", key: "issues", value: "in-session")
+        for _ in 0..<100 where !FileManager.default.fileExists(atPath: fileURL().path) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try replaceCacheOnDisk(with: "written-elsewhere")
+        #expect(storage.caches(extension: Self.name) == ["": ["issues": "in-session"]])
+    }
+
     @Test func everyExtensionHasItsOwnKeychainAccount() {
         let linear = ExtensionSecretStore.account(forFile: "acme-linear")
         #expect(linear == ExtensionSecretStore.account(forFile: "acme-linear"))
