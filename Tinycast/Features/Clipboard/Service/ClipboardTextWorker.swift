@@ -23,18 +23,47 @@ nonisolated enum ClipboardTextWorker {
     static func extract(
         at url: URL, isPDF: Bool, executable: URL, timeout: Duration = .seconds(60)
     ) async throws -> String {
+        try await run(
+            executable, arguments: [isPDF ? "pdf" : "image", url.path], input: nil,
+            outputLimit: maximumOutputBytes, timeout: timeout, priority: .background)
+    }
+
+    /// The HTML importer loads WebKit for the life of its process, so it only ever runs in a helper.
+    static func plainText(
+        fromHTML html: Data, executable: URL = executable, timeout: Duration = .seconds(15)
+    ) async throws -> String {
+        try await run(
+            executable, arguments: ["html"], input: html,
+            outputLimit: ClipboardStore.maxTextLength * 4, timeout: timeout, priority: .utility)
+    }
+
+    private static func run(
+        _ executable: URL, arguments: [String], input: Data?, outputLimit: Int, timeout: Duration,
+        priority: QualityOfService
+    ) async throws -> String {
         try Task.checkCancellation()
         let process = Process()
         let output = Pipe()
+        let inputPipe = input.map { _ in Pipe() }
         process.executableURL = executable
-        process.arguments = [isPDF ? "pdf" : "image", url.path]
-        process.standardInput = FileHandle.nullDevice
+        process.arguments = arguments
+        process.standardInput = inputPipe ?? FileHandle.nullDevice
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
-        process.qualityOfService = .background
+        process.qualityOfService = priority
+        // A helper that dies mid-write must fail the write, not SIGPIPE Ehcast.
+        if let inputPipe, fcntl(inputPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) != 0 {
+            throw Failure.recognition
+        }
         guard let exit = try? process.runObservingExit() else { throw Failure.recognition }
         // Cancellation can land between the check above and the launch, which nothing else catches.
         if Task.isCancelled { terminate(process) }
+        if let input, let writer = inputPipe?.fileHandleForWriting {
+            queue.async {
+                try? writer.write(contentsOf: input)
+                try? writer.close()
+            }
+        }
         let deadline = Task.detached(priority: .background) {
             do { try await Task.sleep(for: timeout) } catch { return }
             terminate(process)
@@ -42,7 +71,8 @@ nonisolated enum ClipboardTextWorker {
         let result = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 queue.async {
-                    continuation.resume(returning: collect(from: process, awaiting: exit, reading: output))
+                    continuation.resume(
+                        returning: collect(from: process, awaiting: exit, reading: output, limit: outputLimit))
                 }
             }
         } onCancel: {
@@ -55,7 +85,7 @@ nonisolated enum ClipboardTextWorker {
 
     /// Blocking throughout, and the only place a helper is reaped: every exit runs the `defer`.
     private static func collect(
-        from process: Process, awaiting exit: ProcessExit, reading output: Pipe
+        from process: Process, awaiting exit: ProcessExit, reading output: Pipe, limit: Int
     ) -> Result<String, Failure> {
         let reader = output.fileHandleForReading
         defer {
@@ -67,7 +97,7 @@ nonisolated enum ClipboardTextWorker {
         do {
             while let chunk = try reader.read(upToCount: readSize), !chunk.isEmpty {
                 data.append(chunk)
-                if data.count > maximumOutputBytes { return .failure(.outputLimit) }
+                if data.count > limit { return .failure(.outputLimit) }
             }
         } catch {
             return .failure(.recognition)
