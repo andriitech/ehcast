@@ -1,7 +1,7 @@
 import { PolarCore } from "@polar-sh/sdk/core.js";
 import { checkoutsCreate } from "@polar-sh/sdk/funcs/checkoutsCreate.js";
 import { cryptoRates, fiatRates } from "./currencies";
-import { json } from "./http";
+import { json, rejectCrossSiteJson } from "./http";
 import { countSupporters } from "./supporters";
 
 // Absent in a contributor's local run, which must still serve the site.
@@ -57,6 +57,9 @@ function parseCheckout(body: unknown): { plan: Plan; amount: number } | null {
 }
 
 async function checkout(request: Request, env: WorkerEnv): Promise<Response> {
+  const rejected = rejectCrossSiteJson(request);
+  if (rejected) return rejected;
+
   const token = env.POLAR_ACCESS_TOKEN;
   if (!token) return json({ error: "Checkout is not configured." }, 503);
 
