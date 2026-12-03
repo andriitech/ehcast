@@ -45,14 +45,21 @@ extension SettingsBackup {
         _ commands: [CustomCommand], limit: Int = 6, width: Int = 120
     ) -> (lines: [String], remaining: Int) {
         let lines = commands.prefix(limit).map { command in
-            let code = command.command
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .components(separatedBy: .newlines)
-                .joined(separator: " ↵ ")
-            let line = "\(command.name): \(code)"
+            let line = "\(listed(command.name)): \(listed(command.command))"
             return line.count > width ? String(line.prefix(width - 1)) + "…" : line
         }
         return (lines, max(commands.count - limit, 0))
+    }
+
+    /// Padding or a bidi override would otherwise push or reorder the payload out of sight.
+    private static func listed(_ text: String) -> String {
+        let visible = String(
+            String.UnicodeScalarView(
+                text.unicodeScalars.filter { $0.properties.generalCategory != .format }))
+        return visible.components(separatedBy: .newlines)
+            .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ↵ ")
     }
 }
 

