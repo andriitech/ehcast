@@ -84,6 +84,7 @@
 		10FE2B3C20B51BB7EB6ED820 /* AIProviderTests+Streams.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E4791C9775FD21BE93F5E69 /* AIProviderTests+Streams.swift */; };
 		11A0F91815E5DFE1AB08CC20 /* FormFieldChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06BD8A507191F2621FCFFC7 /* FormFieldChrome.swift */; };
 		11C3F9D5C786EF1D11787E0C /* CustomCommandCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE41DC04958D7C2FF8C47F62 /* CustomCommandCoordinator.swift */; };
+		11CDA6DCEE07612D9A3C9677 /* AppleShortcutCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1780C9B2CDE3D2B03DFC275 /* AppleShortcutCoordinatorTests.swift */; };
 		11E7418278383F0FC8CCFCFC /* CalcQuestion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21C13EC38CAAF82D9B6A5F34 /* CalcQuestion.swift */; };
 		11EF7061ED64616FFB13423F /* SettingsHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C504229760FFFFA9D8A7799 /* SettingsHistory.swift */; };
 		122CA8786B58966376B27DC1 /* HyperKeyTap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1868F87E31E20A4775C84E6A /* HyperKeyTap.swift */; };
@@ -2016,6 +2017,7 @@
 		A1553361BFBA7D20342B2312 /* ExtensionCleanupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionCleanupTests.swift; sourceTree = "<group>"; };
 		A16A7349B3D5EF92EFB35E58 /* SettingsFileBinding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsFileBinding.swift; sourceTree = "<group>"; };
 		A17578C6E16B1688D7140582 /* SystemLanguages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemLanguages.swift; sourceTree = "<group>"; };
+		A1780C9B2CDE3D2B03DFC275 /* AppleShortcutCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleShortcutCoordinatorTests.swift; sourceTree = "<group>"; };
 		A178C17DB989B6D2D71C021E /* ExtensionActionsPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionActionsPanel.swift; sourceTree = "<group>"; };
 		A17C22B5CE1449E12331FA94 /* WindowLayoutEditorPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowLayoutEditorPanel.swift; sourceTree = "<group>"; };
 		A1D8CD8DB350AF39458717A3 /* QuicklinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuicklinkTests.swift; sourceTree = "<group>"; };
@@ -3810,6 +3812,7 @@
 		84594BB1CEF5FC64BF3058B5 /* AppleShortcuts */ = {
 			isa = PBXGroup;
 			children = (
+				A1780C9B2CDE3D2B03DFC275 /* AppleShortcutCoordinatorTests.swift */,
 				3475B498AA65055D41547BB5 /* AppleShortcutTests.swift */,
 			);
 			path = AppleShortcuts;
@@ -6426,6 +6429,7 @@
 				C21B2A08910E6F46F2C27017 /* AppNameTests.swift in Sources */,
 				4FDB402990F0238914B1CB8C /* AppearanceTests.swift in Sources */,
 				6D31000773E6F106981D9525 /* AppleIntelligenceTests.swift in Sources */,
+				11CDA6DCEE07612D9A3C9677 /* AppleShortcutCoordinatorTests.swift in Sources */,
 				D1EDAC1F3EB745C2BFB5F715 /* AppleShortcutTests.swift in Sources */,
 				FC5DF9471D9084941D5688DD /* BackupArchiveTests+CommandScreening.swift in Sources */,
 				90065053EE44B3E2061E9B25 /* BackupArchiveTests.swift in Sources */,

@@ -4,10 +4,13 @@ import AppKit
 @MainActor
 @Observable
 final class AppleShortcutCoordinator {
+    private nonisolated static let bundleID = "com.apple.shortcuts"
     /// Every row draws the Shortcuts app's icon, so one cached bitmap serves the whole list.
     static let applicationURL =
-        NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.shortcuts")
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
         ?? URL(fileURLWithPath: "/System/Applications/Shortcuts.app")
+    /// A launcher open re-reads at most this often: each read spawns the `shortcuts` tool.
+    static let rereadInterval: Duration = .seconds(5 * 60)
 
     /// The discovered library as rows, rebuilt only when the list itself changes.
     private(set) var entries: [AppEntry] = []
@@ -24,6 +27,11 @@ final class AppleShortcutCoordinator {
     /// Nil until a read succeeds, so the first one after launch always sweeps.
     @ObservationIgnored private var shortcuts: [AppleShortcut]?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    /// When the last successful read started; nil makes the next open read.
+    @ObservationIgnored private var lastRead: ContinuousClock.Instant?
+    /// When the user last left Shortcuts.app, where the library is edited.
+    @ObservationIgnored private var leftEditor: ContinuousClock.Instant?
+    @ObservationIgnored private var editorObserver: NotificationToken?
 
     init(
         settings: AppSettings, appIndex: AppIndex, hotKeys: HotKeyManager,
@@ -53,24 +61,67 @@ final class AppleShortcutCoordinator {
             shortcuts = nil
             entries = []
             appIndex.setAppleShortcuts([])
+            forgetReads()
             return
         }
-        refresh()
+        refresh(force: true)
     }
 
-    /// Re-read on every launcher open; the tool answers in milliseconds, so overlaps just drop.
-    func refresh() {
-        guard settings.appleShortcutsEnabled, refreshTask == nil else { return }
+    /// Runs on every launcher open, but reads only when stale; overlapping requests just drop.
+    func refresh(force: Bool = false) {
+        guard settings.appleShortcutsEnabled else { return forgetReads() }
+        observeEditor()
+        let started = ContinuousClock.now
+        guard refreshTask == nil, force || isStale(at: started) else { return }
         refreshTask = Task {
             let found = try? await AppleShortcutRunner.list()
             refreshTask = nil
             // A failed read keeps the last good library, and with it every alias and binding.
-            guard let found, settings.appleShortcutsEnabled, found != shortcuts else { return }
+            guard let found, settings.appleShortcutsEnabled else { return }
+            lastRead = started
+            guard found != shortcuts else { return }
             shortcuts = found
             entries = found.map { AppEntry($0, applicationURL: Self.applicationURL) }
             appIndex.setAppleShortcuts(entries)
             removeReferences(toShortcutsMissingFrom: found)
         }
+    }
+
+    /// Each read spawns a process, so an open skips one unless the library may have changed since.
+    static func needsRead(
+        lastRead: ContinuousClock.Instant?, leftEditor: ContinuousClock.Instant?,
+        editorIsFrontmost: Bool, now: ContinuousClock.Instant
+    ) -> Bool {
+        // The palette never activates, so it opens over Shortcuts.app while a shortcut is edited.
+        guard let lastRead, !editorIsFrontmost else { return true }
+        if let leftEditor, leftEditor >= lastRead { return true }
+        return lastRead.duration(to: now) >= rereadInterval
+    }
+
+    private func isStale(at now: ContinuousClock.Instant) -> Bool {
+        let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        return Self.needsRead(
+            lastRead: lastRead, leftEditor: leftEditor, editorIsFrontmost: frontmost == Self.bundleID,
+            now: now)
+    }
+
+    private func forgetReads() {
+        lastRead = nil
+        leftEditor = nil
+        editorObserver = nil
+    }
+
+    private func observeEditor() {
+        guard editorObserver == nil else { return }
+        let center = NSWorkspace.shared.notificationCenter
+        let token = center.addObserver(
+            forName: NSWorkspace.didDeactivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard app?.bundleIdentifier == Self.bundleID else { return }
+            MainActor.assumeIsolated { self?.leftEditor = .now }
+        }
+        editorObserver = NotificationToken(token, center: center)
     }
 
     /// Frees what a deleted shortcut held, including one deleted while Ehcast wasn't running.
