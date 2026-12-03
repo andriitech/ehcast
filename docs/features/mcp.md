@@ -87,11 +87,11 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
   claim, read by `MCPToolAccess`; a tool Tinycast has no listing for (a CLI route starting its own
   copy) is `.unlisted`: it may be destructive without Tinycast knowing, so every call asks and the
   dialog offers only **Allow Once** (Return) or **Don't Allow**, and no tool, chat or server grant
-  reaches it. A grant given on an API route, where the listing is read, applies only there. On a
-  CLI route the dialog shows the arguments the CLI asks with: Claude's `can_use_tool` `input`, which
-  an allow hands back unchanged, and Codex's `_meta.tool_params`, taken only beside the
-  `_meta.tool_name` that ties it to the call. Where the CLI sends none, the dialog says the provider
-  does not show them.
+  reaches it. A grant applies only where Tinycast reads the tool's listing. On a CLI route the
+  dialog shows the arguments the CLI asks with: Claude's `can_use_tool` `input`, which an allow
+  hands back unchanged, and Codex's `_meta.tool_params`, taken only beside the `_meta.tool_name`
+  that ties it to the call. Where the CLI sends none, the dialog says the provider does not show
+  them.
   Escape is never allowed to persist a decision, and `.never` is set on the server's row in
   Settings. `MCPTrustPolicy` is the whole rule and it is pure.
 - **A refused or failed call is content, never a thrown error.** It comes back as an `AIToolResult`
