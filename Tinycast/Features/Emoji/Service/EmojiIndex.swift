@@ -41,8 +41,18 @@ final class EmojiIndex {
     @ObservationIgnored private var searchMemo = Memo<SearchKey, [EmojiEntry]>()
     /// Bumped on each load, so the key above names the catalog it scored.
     private var revision = 0
+    @ObservationIgnored private var loading: Task<Void, Never>?
 
     var isLoaded: Bool { !entries.isEmpty }
+
+    /// The picker calls this as it shows, so a session that never opens it never parses the catalog.
+    func prepare() async {
+        guard !isLoaded else { return }
+        let pending = loading ?? Task { await load(languages: SystemLanguages.preferred) }
+        loading = pending
+        await pending.value
+        loading = nil
+    }
 
     /// `languages` pick which of the bundle's keyword packs join the catalog's English keywords.
     func load(_ raw: String = EmojiData.raw, languages: [String] = [], bundle: Bundle = .main) async {
