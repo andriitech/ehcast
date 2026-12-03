@@ -187,7 +187,7 @@ struct ExtensionInstaller: Sendable {
 
     // MARK: - Running a child process
 
-    private struct CommandResult {
+    struct CommandResult {
         let status: Int32
         let output: String
 
@@ -200,7 +200,7 @@ struct ExtensionInstaller: Sendable {
     }
 
     /// Runs a tool with a PATH built for a GUI app, which inherits none of a login shell's.
-    private func run(
+    func run(
         _ executable: URL, arguments: [String], in directory: URL, node: URL? = nil
     ) async throws -> CommandResult {
         try Task.checkCancellation()
@@ -222,16 +222,7 @@ struct ExtensionInstaller: Sendable {
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe
-        let output = OutputTail()
-        pipe.fileHandleForReading.readabilityHandler = { handle in
-            let chunk = handle.availableData
-            if chunk.isEmpty {
-                handle.readabilityHandler = nil
-                output.finish()
-            } else {
-                output.append(chunk)
-            }
-        }
+        let output = PipeDrain(pipe, keepingLast: 64 * 1024)
 
         // Closing the install stops the child, so a cancelled build can't outlive its workspace.
         var timeout: Task<Void, Never>?
@@ -241,15 +232,17 @@ struct ExtensionInstaller: Sendable {
                 // One resume, whichever of termination and timeout arrives first.
                 let state = ResumeGuard()
                 process.terminationHandler = { finished in
-                    let text = output.text()
-                    guard state.claim() else { return }
-                    continuation.resume(
-                        returning: CommandResult(status: finished.terminationStatus, output: text))
+                    let status = finished.terminationStatus
+                    output.finish { data in
+                        guard state.claim() else { return }
+                        let text = String(decoding: data, as: UTF8.self)
+                        continuation.resume(returning: CommandResult(status: status, output: text))
+                    }
                 }
                 do {
                     try process.run()
                 } catch {
-                    pipe.fileHandleForReading.readabilityHandler = nil
+                    output.close()
                     guard state.claim() else { return }
                     continuation.resume(throwing: error)
                     return
@@ -291,31 +284,5 @@ private final class ResumeGuard: @unchecked Sendable {
         if claimed { return false }
         claimed = true
         return true
-    }
-}
-
-/// Drained as it arrives, so a verbose child never blocks on a full pipe; only the end is kept.
-private final class OutputTail: @unchecked Sendable {
-    private static let limit = 64 * 1024
-    private let lock = NSLock()
-    private let ended = DispatchSemaphore(value: 0)
-    private var data = Data()
-
-    func append(_ chunk: Data) {
-        lock.lock()
-        defer { lock.unlock() }
-        data.append(chunk)
-        if data.count > Self.limit { data.removeSubrange(data.startIndex..<(data.endIndex - Self.limit)) }
-    }
-
-    func finish() {
-        ended.signal()
-    }
-
-    func text() -> String {
-        ended.wait()
-        lock.lock()
-        defer { lock.unlock() }
-        return String(decoding: data, as: UTF8.self)
     }
 }

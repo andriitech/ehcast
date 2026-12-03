@@ -27,53 +27,37 @@ enum ToolRunner {
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe
-        let collector = OutputCollector()
-        pipe.fileHandleForReading.readabilityHandler = { collector.absorb($0.availableData) }
+        let output = PipeDrain(pipe)
 
+        var deadline: Task<Void, Never>?
+        defer { deadline?.cancel() }
         return try await withCheckedThrowingContinuation { continuation in
             process.terminationHandler = { finished in
-                pipe.fileHandleForReading.readabilityHandler = nil
-                collector.absorb((try? pipe.fileHandleForReading.readToEnd()) ?? Data())
-                continuation.resume(
-                    returning: Result(status: finished.terminationStatus, output: collector.text))
+                let status = finished.terminationStatus
+                output.finish { data in
+                    continuation.resume(returning: Result(status: status, output: Self.decode(data)))
+                }
             }
             do {
                 try process.run()
             } catch {
                 // The handler never fires for a process that never started, so resume here instead.
-                pipe.fileHandleForReading.readabilityHandler = nil
+                output.close()
                 process.terminationHandler = nil
                 continuation.resume(throwing: error)
                 return
             }
             guard let timeout else { return }
-            Task {
+            deadline = Task {
                 try? await Task.sleep(for: .seconds(timeout))
-                guard process.isRunning else { return }
+                guard !Task.isCancelled, process.isRunning else { return }
                 process.terminate()
             }
         }
     }
-}
 
-/// Read from the pipe's queue and the termination handler, so the lock is load-bearing.
-private final class OutputCollector: @unchecked Sendable {
-    private let lock = NSLock()
-    private var buffer = Data()
-
-    var text: String {
-        lock.lock()
-        defer { lock.unlock() }
-        // Latin-1 cannot fail, so other encodings still reach the user.
-        return String(bytes: buffer, encoding: .utf8)
-            ?? String(bytes: buffer, encoding: .isoLatin1) ?? ""
-    }
-
-    /// Buffers bytes, not text: a read landing mid-character would decode to a replacement.
-    func absorb(_ data: Data) {
-        guard !data.isEmpty else { return }
-        lock.lock()
-        buffer.append(data)
-        lock.unlock()
+    /// Latin-1 cannot fail, so other encodings still reach the user.
+    private static func decode(_ data: Data) -> String {
+        String(bytes: data, encoding: .utf8) ?? String(bytes: data, encoding: .isoLatin1) ?? ""
     }
 }
