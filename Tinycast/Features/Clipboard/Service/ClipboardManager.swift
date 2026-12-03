@@ -17,17 +17,34 @@ final class ClipboardManager: PasteboardCaptureControlling {
         !skippedTypes.isDisjoint(with: types)
     }
 
+    /// Each reason stops the poll on its own, so waking the display can't resume it behind a lock.
+    enum PauseReason {
+        case sessionInactive, screenLocked, displayAsleep
+    }
+
     private let store: ClipboardStore
     private let settings: AppSettings
+    private let pasteboard: NSPasteboard
+    private let workspaceCenter: NotificationCenter
+    private let distributedCenter: NotificationCenter
     private var timer: Timer?
-    private var sessionTokens: [NotificationToken] = []
+    private var systemTokens: [NotificationToken] = []
+    private var pauseReasons: Set<PauseReason> = []
+    private var rebaselinesOnResume = false
     private var lastChangeCount = 0
     private var isCapturing = false
     private var isCapturePaused = false
 
-    init(store: ClipboardStore, settings: AppSettings) {
+    init(
+        store: ClipboardStore, settings: AppSettings, pasteboard: NSPasteboard = .general,
+        workspaceCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
+        distributedCenter: NotificationCenter = DistributedNotificationCenter.default()
+    ) {
         self.store = store
         self.settings = settings
+        self.pasteboard = pasteboard
+        self.workspaceCenter = workspaceCenter
+        self.distributedCenter = distributedCenter
     }
 
     // Isolated so teardown can touch the main-actor timer; the poll block is already weak.
@@ -35,45 +52,83 @@ final class ClipboardManager: PasteboardCaptureControlling {
         timer?.invalidate()
     }
 
+    var isPolling: Bool { timer != nil }
+
     func start() {
         guard !isCapturing else { return }
         isCapturing = true
-        installSessionObservers()
+        pauseReasons = []
+        rebaselinesOnResume = false
+        installSystemObservers()
+        lastChangeCount = pasteboard.changeCount
         startPolling()
     }
 
     func stop() {
         isCapturing = false
-        sessionTokens = []
+        systemTokens = []
         stopPolling()
     }
 
-    // Fast user switching: another session's clipboard isn't ours, so stop waking up for it.
-    private func installSessionObservers() {
-        guard sessionTokens.isEmpty else { return }
-        let center = NSWorkspace.shared.notificationCenter
-        sessionTokens = [
-            NotificationToken(
-                center.addObserver(
-                    forName: NSWorkspace.sessionDidResignActiveNotification, object: nil,
-                    queue: .main
-                ) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.stopPolling() }
-                }, center: center),
-            NotificationToken(
-                center.addObserver(
-                    forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil,
-                    queue: .main
-                ) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.startPolling() }
-                }, center: center)
+    // Nobody copies at a locked or dark screen, so the poll stops waking the Mac twice a second.
+    private func installSystemObservers() {
+        guard systemTokens.isEmpty else { return }
+        systemTokens = [
+            observe(workspaceCenter, NSWorkspace.sessionDidResignActiveNotification) {
+                $0.pause(.sessionInactive)
+            },
+            observe(workspaceCenter, NSWorkspace.sessionDidBecomeActiveNotification) {
+                $0.resume(.sessionInactive)
+            },
+            observe(workspaceCenter, NSWorkspace.screensDidSleepNotification) {
+                $0.pause(.displayAsleep)
+            },
+            observe(workspaceCenter, NSWorkspace.screensDidWakeNotification) {
+                $0.resume(.displayAsleep)
+            },
+            observe(distributedCenter, Notification.Name("com.apple.screenIsLocked")) {
+                $0.pause(.screenLocked)
+            },
+            observe(distributedCenter, Notification.Name("com.apple.screenIsUnlocked")) {
+                $0.resume(.screenLocked)
+            }
         ]
     }
 
-    // Re-baselining first is what stops a clip made in another session reading as new on resume.
+    private func observe(
+        _ center: NotificationCenter, _ name: Notification.Name,
+        _ handler: @escaping @Sendable @MainActor (ClipboardManager) -> Void
+    ) -> NotificationToken {
+        NotificationToken(
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    handler(self)
+                }
+            }, center: center)
+    }
+
+    private func pause(_ reason: PauseReason) {
+        pauseReasons.insert(reason)
+        if reason == .sessionInactive { rebaselinesOnResume = true }
+        stopPolling()
+    }
+
+    // Another session's clip must not read as new; a copy made just before a lock still must.
+    private func resume(_ reason: PauseReason) {
+        pauseReasons.remove(reason)
+        guard isCapturing, pauseReasons.isEmpty, timer == nil else { return }
+        if rebaselinesOnResume {
+            rebaselinesOnResume = false
+            lastChangeCount = pasteboard.changeCount
+        } else {
+            poll()
+        }
+        startPolling()
+    }
+
     private func startPolling() {
-        guard isCapturing, timer == nil else { return }
-        lastChangeCount = NSPasteboard.general.changeCount
+        guard isCapturing, pauseReasons.isEmpty, timer == nil else { return }
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
         }
@@ -105,7 +160,7 @@ final class ClipboardManager: PasteboardCaptureControlling {
 
     // Load-bearing: a mismatched count means a foreign write the next poll must still see.
     func synchronizeAfterTinycastPasteboardMutation(changeCount: Int) {
-        guard NSPasteboard.general.changeCount == changeCount else { return }
+        guard pasteboard.changeCount == changeCount else { return }
         lastChangeCount = changeCount
     }
 
@@ -149,7 +204,7 @@ final class ClipboardManager: PasteboardCaptureControlling {
     }
 
     private func poll() {
-        let pb = NSPasteboard.general
+        let pb = pasteboard
         guard !isCapturePaused, pb.changeCount != lastChangeCount else { return }
         lastChangeCount = pb.changeCount
 

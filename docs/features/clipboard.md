@@ -129,7 +129,14 @@ A ⌘C Ehcast sends to read a selection can't carry that marker, since the other
 between, and the restore's baseline keeps the copy from being recorded once it resumes.
 `TextInjector` refuses a second borrow while one is in flight, so the pause is never nested.
 
-`stop()` is the off switch: it drops the timer and the fast-user-switching observers, and clears the
+The timer stops while nobody can copy: another session is active (fast user switching), the screen
+is locked, or the displays sleep. Each is its own pause reason, so waking the display behind a lock
+keeps it stopped. Resuming from a lock or a sleep polls once straight away, which records a copy
+made just before it; resuming from another session re-baselines instead, since that copy was
+another user's. Every input is injected (board, workspace and distributed notification centers), so
+`PasteboardTests` drives the pauses without a real lock.
+
+`stop()` is the off switch: it drops the timer and the pause observers, and clears the
 `isCapturing` flag that `prepareForTinycastPasteboardMutation` reads, so a paste Ehcast performs
 itself no longer drains the pasteboard into history either.
 
