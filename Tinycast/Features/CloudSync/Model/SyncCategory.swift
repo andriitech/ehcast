@@ -108,7 +108,7 @@ enum SyncCategory: String, CaseIterable, Codable, Sendable {
         case .aiChats:
             String(localized: "Attachments stay on the Mac they were added on.")
         case .mcpServers:
-            String(localized: "Credentials stay on each Mac, and a new server asks before it runs.")
+            String(localized: "Credentials stay on each Mac, and a new or changed server waits for approval to run.")
         case .extensions:
             String(
                 localized: """

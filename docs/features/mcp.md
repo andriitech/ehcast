@@ -22,9 +22,21 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
   are excluded from settings backups: a server list is a source of executable code and a
   destination for chat context, and the flag doubles as consent to run it, so an import can never
   arrive having connected one. [iCloud Sync](icloud-sync.md) carries the list to the user's own
-  Macs, never a credential or a trust grant: an arriving server asks before it runs, unless it
-  replaces the same server set up on this Mac, whose credentials and trust it takes over. The switch
-  stays per Mac.
+  Macs, never a credential, a trust grant or an approval. The switch stays per Mac.
+- **What sync brings runs only once this Mac approves it.** `MCPServer.awaitsApproval` is local
+  state that `MCPApprovalPolicy.outgoing` strips from every record and `arriving` recomputes for
+  every arrival, so a peer cannot send its way past it. A new server, or a known one whose synced
+  transport (command, arguments, variable names, URL or header name) differs from this Mac's, is
+  marked awaiting approval: it is not started, not offered to a chat and not handed to a CLI route,
+  which would start it itself. A changed one is stopped and its trust drops to Ask Each Chat, never
+  out of Never Allow. Settings shows the row as **Needs Approval** with the whole command line,
+  each argument quoted and each invisible character spelled out; **Approve**, or saving it from the
+  editor, approves exactly what it shows. A rename keeps this Mac's approval and trust, and so does
+  an arrival that replaces the same server set up here, whose credentials it also takes over. Adding
+  or editing a server here is the approval, and a server stored before the flag existed reads as
+  approved, since it already ran. `MCPApprovalTests` pins all of it.
+- **A Never Allow server is never started.** Nothing could call it, so `MCPApprovalPolicy.runnable`
+  leaves it out of what `MCPServerManager` runs; Settings still lists it.
 - **Credentials live only in the login Keychain.** `MCPServer` persists the endpoint, authentication
   mode, the header _name_, the command, its arguments and its environment variable _names_ in
   `UserDefaults`; it never contains a secret. The HTTP header value, environment values, OAuth client
@@ -338,7 +350,8 @@ with the handle, because that is the half a reader has to type, then the live st
 transport. `MCPServerEditor` reaches `MCPCoordinator` through its environment. The editor holds name,
 HTTP or command, Header or OAuth authentication, optional client ID/secret, one Sign In / Cancel / Sign Out button and live
 sign-in status, enabled, trust, and a Test Connection button that runs a real handshake so a typo is
-caught there rather than in the middle of a conversation.
+caught there rather than in the middle of a conversation. A server awaiting approval says so in the
+editor too, because saving it there approves it.
 
 ## Manual sweep
 
@@ -350,6 +363,8 @@ caught there rather than in the middle of a conversation.
 - Cancelling sign-in or occupying port 4962 leaves no listener or stale successful sign-in behind.
 - A stdio server (`npx -y @modelcontextprotocol/server-filesystem ~/Desktop`) reaches ready; its
   process is gone ten minutes after the palette closes, and immediately on Quit.
+- A server added on another Mac reads Needs Approval here with its full command and starts nothing;
+  Approve starts it. Changing its arguments on the other Mac stops it here and asks again.
 - A question answered with a tool shows the row inline, spinner then glyph, and the reply continues
   after it. Reopening that chat from ⌘K → Chat History or the AI Chat window's sidebar still shows
   what ran.

@@ -37,7 +37,7 @@ final class MCPCoordinator {
 
     /// The Codex helper keeps what it was launched with, so a server taken away is taken from it.
     private func dropWithdrawnServers(besides withdrawn: UUID? = nil) {
-        let offered = store.enabledServers.filter { $0.trust != .never && $0.id != withdrawn }
+        let offered = offeredServers.filter { $0.trust != .never && $0.id != withdrawn }
         core.chatGPTSubscription.dropWithdrawnServers(
             keeping: isActive ? Set(offered.map(\.slug)) : [])
     }
@@ -50,24 +50,27 @@ final class MCPCoordinator {
 
     /// What Tinycast runs itself; Codex and Claude start their own copy of every local server.
     private var ownServers: [MCPServer] {
-        let cliRoute = core.aiChatCoordinator.everyChatRunsItsOwnTools
-        return store.enabledServers.filter { $0.runsInTinycast(whileCLIRouteSelected: cliRoute) }
+        MCPApprovalPolicy.runnable(
+            store.servers, whileCLIRouteSelected: core.aiChatCoordinator.everyChatRunsItsOwnTools)
     }
+
+    /// A server awaiting approval is neither started here nor handed to a CLI to start.
+    private var offeredServers: [MCPServer] { MCPApprovalPolicy.offered(store.servers) }
 
     var slugs: Set<String> {
         guard isActive else { return [] }
-        return Set(store.enabledServers.map(\.slug))
+        return Set(offeredServers.map(\.slug))
     }
 
     /// What a chat's tools menu lists; empty while MCP is off.
     var servers: [MCPServer] {
         guard isActive else { return [] }
-        return store.enabledServers
+        return offeredServers
     }
 
     func server(slug: String) -> MCPServer? {
         guard isActive else { return nil }
-        return store.enabledServers.first { $0.slug == slug }
+        return offeredServers.first { $0.slug == slug }
     }
 
     /// What this turn may reach: everything enabled, or one server when `@slug` named it.
@@ -75,8 +78,10 @@ final class MCPCoordinator {
         guard isActive else { return [] }
         return manager.tools
             .filter { tool in
-                guard slug == nil || tool.serverSlug == slug else { return false }
-                return store.server(id: tool.serverID)?.trust != .never
+                guard slug == nil || tool.serverSlug == slug,
+                    let server = store.server(id: tool.serverID)
+                else { return false }
+                return server.trust != .never && !server.isAwaitingApproval
             }
             .map(\.aiTool)
     }
@@ -86,7 +91,7 @@ final class MCPCoordinator {
         guard isActive else { return [] }
         let secrets = MCPSecretStore()
         var result: [AIToolServer] = []
-        for server in store.enabledServers
+        for server in offeredServers
         where server.trust != .never && (slug == nil || server.slug == slug) {
             let stored = secrets.secrets(for: server.id)
             var bearer: String?
@@ -154,22 +159,19 @@ final class MCPCoordinator {
         try keychain.save(resolved, for: server.id)
         if resolved.oauth != stored.oauth { core.mcpOAuth.invalidate(server.id) }
         manager.disconnect(server.id)
-        store.save(server)
+        store.save(MCPApprovalPolicy.approved(server))
         applyEnabled()
     }
 
-    /// A synced server brings no credentials or trust: it keeps this Mac's, a twin's, or asks.
+    /// A synced server brings no credentials, trust or approval: it keeps this Mac's, or waits.
     func applySynced(_ synced: MCPServer) {
-        var server = synced
-        if let local = store.server(id: server.id) {
-            server.trust = local.trust
-        } else if let twin = store.servers.first(where: { $0.isTwin(of: synced) }) {
-            server.trust = twin.trust
+        let local = store.server(id: synced.id)
+        let twin = local == nil ? store.servers.first(where: { $0.isTwin(of: synced) }) : nil
+        if let twin {
             let secrets = MCPSecretStore()
-            try? secrets.save(secrets.secrets(for: twin.id), for: server.id)
-        } else {
-            server.trust = .ask
+            try? secrets.save(secrets.secrets(for: twin.id), for: synced.id)
         }
+        let server = MCPApprovalPolicy.arriving(synced, local: local, twin: twin)
         manager.disconnect(server.id)
         store.save(server)
         applyEnabled()

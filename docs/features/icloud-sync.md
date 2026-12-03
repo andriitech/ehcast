@@ -13,7 +13,7 @@ writes its own data.
   - a note or snippet with the same file name but different content is renamed aside, so both
     survive;
   - a duplicate of an arriving item is removed ("Removing duplicates"); a duplicate MCP server
-    first hands its credentials and trust to the arriving one.
+    first hands its credentials, trust and approval to the arriving one.
 
   The same merge runs when sync or a category is turned back on, a notes or snippets folder
   moves, the account switches, or iCloud resets its encrypted data. Turning sync off forgets the
@@ -32,8 +32,9 @@ writes its own data.
 - **Last write wins per item.** `modifiedAt` is stamped when a change is detected, and ties go to
   the server. An edit beats a remote delete and is uploaded again. The open note with unsaved
   edits keeps them.
-- **No executable and no grant crosses.** Custom commands never sync. An MCP server's trust is
-  each Mac's own. A synced fallback list can turn Run Shell Command off, never on. An extension
+- **No executable and no grant crosses.** Custom commands never sync. An MCP server's trust and
+  approval are each Mac's own: one that arrives, or whose command or URL changes, does not run until
+  approved in Settings. A synced fallback list can turn Run Shell Command off, never on. An extension
   installs only where Extensions is on, since that switch is the consent to run third-party code.
   Every feature switch (`*.enabled`) stays per Mac.
 - **Secrets never sync.** AI keys, MCP credentials, extension passwords, OAuth tokens and anything
@@ -60,7 +61,7 @@ writes its own data.
 | Content | AI Commands & Presets                                                        | chat presets, custom quick actions, the system prompt                 |
 | Content | AI Chat History                                                              | chats without attachments, and the retention setting                  |
 | Content | Dictation                                                                    | `dictation.*` but the model and microphone                            |
-| Content | MCP Servers                                                                  | the server list, without credentials or trust                         |
+| Content | MCP Servers                                                                  | the server list, without credentials, trust or approval               |
 | Content | Quicklinks · Notes · Snippets                                                | the items; notes and snippets by file name                            |
 | Content | Clipboard Text · Clipboard Images                                            | text by its content, owned images; off until a Mac opts in            |
 | Content | Window Layouts                                                               | custom sizes, layouts and rooms                                       |

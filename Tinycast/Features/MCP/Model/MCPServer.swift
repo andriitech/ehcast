@@ -14,6 +14,43 @@ enum MCPTransportKind: Codable, Equatable, Hashable, Sendable {
             return ([command] + arguments).joined(separator: " ")
         }
     }
+
+    /// What runs, each argument's bounds shown, with the names of the variables it is handed.
+    var commandLine: String {
+        switch self {
+        case .http(let url, _): return url
+        case .stdio(let command, let arguments, let environmentKeys):
+            let variables = environmentKeys.map { "\(Self.quoted($0))=…" }
+            return (variables + ([command] + arguments).map(Self.quoted)).joined(separator: " ")
+        }
+    }
+
+    private static let bareScalars = CharacterSet.alphanumerics.union(
+        CharacterSet(charactersIn: "-_./=:@%+,~"))
+
+    /// Shell-style quoting; an invisible character is spelled out so no argument can hide in one.
+    private static func quoted(_ word: String) -> String {
+        if !word.isEmpty, word.unicodeScalars.allSatisfy({ $0.isASCII && bareScalars.contains($0) }) {
+            return word
+        }
+        var visible = ""
+        for scalar in word.unicodeScalars {
+            if isInvisible(scalar) {
+                visible += "\\u{\(String(scalar.value, radix: 16, uppercase: true))}"
+            } else {
+                visible += scalar == "'" ? #"'\''"# : String(scalar)
+            }
+        }
+        return "'\(visible)'"
+    }
+
+    private static func isInvisible(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.properties.generalCategory {
+        case .control, .format, .lineSeparator, .paragraphSeparator: true
+        case .spaceSeparator: scalar != " "
+        default: false
+        }
+    }
 }
 
 /// Whether a server's tools may run: `.ask` puts the first call of a chat through a dialog.
@@ -41,6 +78,8 @@ struct MCPServer: Codable, Equatable, Identifiable, Sendable {
     var isEnabled: Bool
     var trust: MCPTrust
     var oauth: Bool?
+    /// This Mac's own, never synced: absent is approved, the shape every server had before sync.
+    var awaitsApproval: Bool?
 
     init(
         id: UUID = UUID(), name: String = "", slug: String = "",
@@ -55,6 +94,8 @@ struct MCPServer: Codable, Equatable, Identifiable, Sendable {
         self.isEnabled = isEnabled
         self.trust = trust
     }
+
+    var isAwaitingApproval: Bool { awaitsApproval == true }
 
     var title: String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)

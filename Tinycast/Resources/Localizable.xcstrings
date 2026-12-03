@@ -26177,6 +26177,110 @@
         }
       }
     },
+    "Approve" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freigeben"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aprobar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Approuver"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "承認"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "승인"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aprovar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Одобрить"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "批准"
+          }
+        }
+      }
+    },
+    "Approve %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ freigeben"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aprobar %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Approuver %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@を承認"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 승인"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aprovar %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Одобрить «%@»"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "批准 %@"
+          }
+        }
+      }
+    },
     "Apps Changing Keys" : {
       "localizations" : {
         "de" : {
@@ -46960,54 +47064,54 @@
         }
       }
     },
-    "Credentials stay on each Mac, and a new server asks before it runs." : {
+    "Credentials stay on each Mac, and a new or changed server waits for approval to run." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zugangsdaten bleiben auf jedem Mac, und ein neuer Server fragt, bevor er ausgeführt wird."
+            "value" : "Zugangsdaten bleiben auf jedem Mac, und ein neuer oder geänderter Server wartet auf Freigabe, bevor er ausgeführt wird."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las credenciales se quedan en cada Mac, y un servidor nuevo pregunta antes de ejecutarse."
+            "value" : "Las credenciales se quedan en cada Mac, y un servidor nuevo o modificado espera aprobación para ejecutarse."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les identifiants restent sur chaque Mac, et un nouveau serveur demande avant de s’exécuter."
+            "value" : "Les identifiants restent sur chaque Mac, et un serveur nouveau ou modifié attend une approbation pour s’exécuter."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "認証情報はそれぞれのMacに残り、新しいサーバは実行前に確認します。"
+            "value" : "認証情報はそれぞれのMacに残り、新しいサーバや変更されたサーバは承認されるまで実行されません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "자격 증명은 각 Mac에 남으며, 새 서버는 실행하기 전에 확인을 요청합니다."
+            "value" : "자격 증명은 각 Mac에 남으며, 새 서버나 변경된 서버는 승인을 받아야 실행됩니다."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "As credenciais ficam em cada Mac, e um novo servidor pergunta antes de ser executado."
+            "value" : "As credenciais ficam em cada Mac, e um servidor novo ou alterado aguarda aprovação para ser executado."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Учётные данные остаются на каждом Mac, а новый сервер спрашивает разрешения перед запуском."
+            "value" : "Учётные данные остаются на каждом Mac, а новый или изменённый сервер ждёт одобрения перед запуском."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "凭证保留在每台 Mac 上，新服务器运行前会先询问。"
+            "value" : "凭证保留在每台 Mac 上，新的或已更改的服务器需获批准后才会运行。"
           }
         }
       }
@@ -82583,6 +82687,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "需要辅助功能权限"
+          }
+        }
+      }
+    },
+    "Needs Approval" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freigabe erforderlich"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requiere aprobación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Approbation requise"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "承認が必要"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "승인 필요"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requer aprovação"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется одобрение"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要批准"
           }
         }
       }
@@ -123414,6 +123570,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "同步的内容在 iCloud 中加密，开启高级数据保护后为端到端加密。密码和 API 密钥绝不会离开此 Mac。"
+          }
+        }
+      }
+    },
+    "Synced from another Mac and not yet approved on this one. Saving approves it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von einem anderen Mac synchronisiert und auf diesem noch nicht freigegeben. Sichern gibt ihn frei."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizado desde otro Mac y aún sin aprobar en este. Al guardarlo, se aprueba."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisé depuis un autre Mac et pas encore approuvé sur celui-ci. L’enregistrer l’approuve."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別のMacから同期され、このMacではまだ承認されていません。保存すると承認されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 Mac에서 동기화되었으며 이 Mac에서는 아직 승인되지 않았습니다. 저장하면 승인됩니다."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizado de outro Mac e ainda não aprovado neste. Salvar o aprova."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизирован с другого Mac и ещё не одобрен на этом. Сохранение одобрит его."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从另一台 Mac 同步而来，尚未在这台 Mac 上批准。存储即表示批准。"
           }
         }
       }
