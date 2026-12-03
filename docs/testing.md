@@ -395,11 +395,13 @@ cue to delete it. See [migrations.md](migrations.md).
 
 ## Performance measurement
 
-`Platform/Signposts.swift` emits nine intervals on the `com.tinycast.perf` subsystem: `AppCore.start`,
-`AppIndex.scan`, `AppIndex.rank`, `PaletteWindowController.show`, `UninstallScanner.discover`,
-`UninstallScanner.measure`, `Notes.search`, `FileIndexer.update` and `WindowSwitchSweep.snapshot`.
-Open the Time Profiler or `os_signpost` instrument in Instruments and filter to that subsystem; nothing
-needs recompiling.
+`Platform/Signposts.swift` emits eleven intervals on the `com.tinycast.perf` subsystem: `AppCore.start`,
+`AppIndex.scan`, `AppIndex.rank`, `PaletteWindowController.show`, `RootPaletteView.body`,
+`RootPaletteView.screen`, `UninstallScanner.discover`, `UninstallScanner.measure`, `Notes.search`,
+`FileIndexer.update` and `WindowSwitchSweep.snapshot`. Open the Time Profiler or `os_signpost` instrument
+in Instruments and filter to that subsystem; nothing needs recompiling. Each `RootPaletteView.body` should
+hold exactly one `RootPaletteView.screen`: a second one means a render path rebuilt the screen and all its
+rows.
 
 There are no benchmark tools in the repository. Measure a change with Instruments and these signposts,
 on the build that ships it.
@@ -426,6 +428,7 @@ Measured at the end of the 2026 refactor, on `main`. Useful as orders of magnitu
 | `PaletteSelectionTests`                   | 4,902 cases in 39 tests (a tripwire: a change in this count means a modelled screen shape moved)                                                                     |
 | `SnippetKeywordPolicy` match              | 7 µs/keystroke at 50 keywords, 59 µs at 1,000; the `lowercased()` is 0.09 µs of it                                                                                   |
 | `ClipboardStore.pinnedItems`              | 27–127 µs per uncached search, 1,000-row window; no cache earns its invalidation yet                                                                                 |
+| Launcher screen rows, empty query         | 0.17 ms per build at 251 rows (memoized ranking plus row mapping, Debug); built once per render                                                                      |
 | Rendered Notes editor, 100,000 characters | 30 ms install and full restyle; 7.5, 5.9 and 3.3 ms per character typed at the end, middle and start (5.2, 3.1 and 0.6 ms with rendering off); 0.6 ms per caret move |
 | `count items of trash`                    | 5,000 ms against a cold Finder on an _empty_ Trash, 110 ms warm: why AppleScript is detached                                                                         |
 
