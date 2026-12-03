@@ -981,6 +981,17 @@ never shares with an installed copy.
 item, and Raycast keeps it encrypted, so extensions park session tokens there. `Cache` stays plaintext
 on purpose; Raycast treats it as non-secret and it can reach 10 MB.
 
+A `Cache` namespace holds at most `ExtensionStorage.cacheCapacity` (10 MB, Raycast's default) of
+UTF-8 keys and values. The runtime clamps a larger `capacity` to it and evicts least recently used
+entries before a write would pass it, sending the removals ahead of the write. Swift holds the same
+ceiling by dropping the oldest writes, and trims a file written before the cap when it loads. A
+`useCachedPromise` keyed by a search query adds an entry per query, so the cap is what bounds it.
+
+An extension's file is loaded on first use and let go by the `flush()` that ends a session, unless a
+write is still pending, so a command that ran once is not resident until quit. The next launch reads
+it back, at roughly 15 ms of decoding per MB of file. The 250 ms write-behind keeps the store, since
+its session is still running.
+
 An item that can't be read (a locked keychain, a denied access prompt) is never saved over.
 `ExtensionStorage` asks again on a later access, at most every 30 seconds. A Keychain prompt the user
 refuses is not shown again until the next launch. Edits made meanwhile, to
