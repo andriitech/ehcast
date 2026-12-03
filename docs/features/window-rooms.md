@@ -36,6 +36,13 @@ under its MIT licence; [NOTICE.md](../../NOTICE.md) lists the adapted files.
 - **One gap, one convention.** `RoomLayoutEngine.Area` sanitizes `windowGap` with
   `WindowPlacementEngine.sanitizedGap` and tiles inside `WindowPlacementEngine.canvas`, so a room
   and a snapped half sit on the same lines. Gap 0 tiles edge to edge.
+- **Entering and restoring sweep off main; quitting sweeps on main.** Every AX read blocks on
+  another app, and a launching or hung one costs its 0.2 s timeout on each, so `RoomRunner.enter`
+  and `restoreEverything` read the desk through `RoomWindowSweep.snapshotOffMain()`, a
+  `@concurrent` walk whose live handles cross back once, `sending`. Writes stay on main.
+  `returnParkedWindows` keeps the synchronous `snapshot()`, so quitting finishes before exit.
+  The walk never stops early on cancellation: a partial desk would park and hide the wrong set.
+  Its AX reads mirror `AXWindowAccess`'s, which is main-actor.
 - **Window work runs one at a time, in order.** `RoomCoordinator.inTurn` chains every enter and
   every restore: two passes at once would each hide what the other just showed.
 - **The runner never touches `WindowActionMemory`**, exactly as layouts do not.
@@ -57,7 +64,7 @@ under its MIT licence; [NOTICE.md](../../NOTICE.md) lists the adapted files.
 | `Model/RoomStore.swift`                                        | The library, as JSON in `UserDefaults` (`windowRooms`)                     |
 | `Model/RoomMinimumSizeStore.swift`                             | Minimum sizes learned by trying (`roomMinimumWindowSizes`)                 |
 | `Model/RoomParkingLedger.swift`                                | Parked windows' ways back, `room-parking.json` in Application Support      |
-| `Service/RoomWindowSweep.swift`                                | One AX sweep, minimized and hidden apps' windows included                  |
+| `Service/RoomWindowSweep.swift`                                | One AX sweep, minimized and hidden apps' windows included; off main or not |
 | `Service/RoomRunner.swift`                                     | Enters a room; returns parked windows                                      |
 | `Service/RoomSession.swift`                                    | The Rooms screens' state while open                                        |
 | `UI/RoomCoordinator.swift`                                     | The one funnel, the preview, the picker, the library, cleanup              |
@@ -193,7 +200,10 @@ plan's placements, parks and fallbacks, Tab's choices, the record's Codable, goi
 previous room, and all three stores on scratch defaults and a scratch
 directory.
 
-`RoomWindowSweep`, `RoomRunner` and the preview need the manual sweep in
+`RoomWindowSweepTests` pins that the walk needs no main actor and that both sweeps read the same
+displays. The AX reads themselves, `RoomRunner` and the preview need the manual sweep in
 [testing.md](../testing.md#manual-regression-sweep): make a room from the palette; Tab through its
 layouts and watch the cards glide; enter it and check other apps hide and extra windows park; quit,
 `kill -9` then relaunch, and turning the feature off must each bring every window home; repeat with gap 0 and 16, on two displays, and with Reduce Motion on.
+With one app stopped (`kill -STOP <pid>`) or one still launching, entering a room leaves Ehcast
+responsive (the palette summons, the preview fades) while it waits.
