@@ -86,6 +86,30 @@ over its stdin and stdout, so it cannot be launched on its own. Open Settings, t
 debugger to that process (Debug › Attach to Process, the `Tinycast Dev` entry whose arguments name the
 role). See [architecture.md](architecture.md#the-settings-process).
 
+## The hardened local build
+
+```sh
+./Scripts/build-hardened.sh [version]   # -> build/Hardened/Tinycast Hardened.app
+```
+
+A Release build for personal use, with `Config/Hardened.xcconfig` layered over it by `-xcconfig`. It
+is its own channel, so it runs beside any upstream Tinycast and never shares state with one:
+
+- **Bundle id `local.tinycast.hardened`.** Preferences, Application Support, Caches, Keychain items,
+  `~/.config/local.tinycast.hardened/settings.json`, the login item and the TCC grants are all its own.
+  `ReleaseChannel` maps any id it does not know to `.development`, so it **never checks for or
+  installs an update**: an upstream release can never replace it.
+- **Link scheme `tinycast-hardened://`**, and **no `raycast://` or `com.raycast:`**. Those two are
+  claimed only while `TINYCAST_CLAIMS_RAYCAST_SCHEME` is `YES`, the default for Debug and Release:
+  `Info.plist` is preprocessed, and an `#ifdef` on that setting's value wraps the two schemes. Raycast
+  links then keep opening Raycast, and no web page can reach an extension through them.
+- **Signed with `Tinycast Self-Signed`**, with no Team ID and no iCloud entitlement, and keeps
+  Release's hardened runtime. The embedded helpers are signed the same way and launch as usual.
+
+The script fails unless `codesign --verify --deep --strict` passes, the signature names the bundle id
+and carries the `runtime` flag, and the built `Info.plist` claims no Raycast scheme. It installs
+nothing: copy the app to `/Applications` yourself if you want it there.
+
 ## Editor
 
 Xcode works out of the box and needs nothing here. Everything below is optional, and which editor you

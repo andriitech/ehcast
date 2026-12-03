@@ -19,6 +19,8 @@ settings:
     SWIFT_STRICT_CONCURRENCY: complete
     TINYCAST_BUNDLE_IDENTIFIER: com.abueammar.tinycast
     TINYCAST_URL_SCHEME: tinycast
+    # NO leaves raycast:// and com.raycast: links to Raycast; Config/Hardened.xcconfig sets it.
+    TINYCAST_CLAIMS_RAYCAST_SCHEME: YES
     # iCloud needs a profile, so only a build that names one swaps in TinycastCloud.entitlements.
     TINYCAST_ENTITLEMENTS: Tinycast/Tinycast.entitlements
     TINYCAST_PROVISIONING_PROFILE: ""
@@ -104,6 +106,11 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "$(TINYCAST_BUNDLE_IDENTIFIER)"
         INFOPLIST_FILE: Tinycast/Info.plist
+        # Info.plist's `#ifdef` on this decides whether the Raycast schemes are claimed.
+        INFOPLIST_PREPROCESS: YES
+        INFOPLIST_PREPROCESSOR_DEFINITIONS: "TINYCAST_CLAIMS_RAYCAST_SCHEME_$(TINYCAST_CLAIMS_RAYCAST_SCHEME)"
+        # Traditional mode keeps `//` in a URL and lets an apostrophe stand alone in prose.
+        INFOPLIST_OTHER_PREPROCESSOR_FLAGS: "-traditional -Wno-invalid-pp-token"
         CODE_SIGN_ENTITLEMENTS: "$(TINYCAST_ENTITLEMENTS)"
         PROVISIONING_PROFILE_SPECIFIER: "$(TINYCAST_PROVISIONING_PROFILE)"
         ASSETCATALOG_COMPILER_APPICON_NAME: tinycast
