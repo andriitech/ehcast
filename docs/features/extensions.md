@@ -689,11 +689,17 @@ as `<extension>/<command>`; three-segment command links keep running even with t
 A command link from outside asks before it runs, through the same question a built-in's link asks
 (`DeepLinkCoordinator.runAfterConsent`), with or without input: the page picked third-party code.
 `AppCore.handleOpenURL` passes `source: .outside`, since every URL it gets came through
-LaunchServices. The question names the command and its extension, shows every part of the input
-labelled (`ExtensionDeepLink.consentParts`), and says when `launchType=background` will run it
-unseen. Always Allow stores `ExtensionDeepLink.consentKey(entryID:)`: the resolved command's row
-with its exact `arguments`, `context` as the link spelled it, `fallbackText` and launch type. A
-disabled feature or an unknown command is reported before any question. After the answer the link
+LaunchServices; a quicklink's own-scheme command link is routed in-process as `source: .quicklink`,
+so it asks in a quicklink's words and its grant never covers the link from outside. The question
+names the command and its extension, shows every part of the input labelled
+(`ExtensionDeepLink.consentParts`), and says when `launchType=background` will run it unseen. Always
+Allow stores `ExtensionDeepLink.consentKey(entryID:)`: the resolved command's row with its exact
+`arguments`, `context` as the link spelled it, `fallbackText` and launch type. Settings lists that
+grant by its command, whether it runs in the background or foreground (first, so a long input can't
+cut it off the one-line row), then its input as spelled
+(`DeepLinkConsentPolicy.extensionGrant(ofKey:)`), a nested `context` included; an uninstalled
+command's grant shows its raw key. A disabled feature or an unknown command is reported before any
+question. After the answer the link
 resolves again and runs only if it still names the same command.
 An extension's own `open("raycast://…")` resolves through the same
 `ExtensionManager.resolve(_:)` instead of launching Raycast, and never asks: it is already running

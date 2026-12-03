@@ -17,9 +17,10 @@ exact link, typed fields included, so nobody has to build one by hand.
 - `DeepLink`: the parsed link, and the URL builders (`Model/`).
 - `DeepLinkInput` (`fallbackText`, `arguments` and `context`): decoded, size-checked, encoded back
   (`Model/`).
-- `DeepLinkConsentPolicy`: which links ask, and the key Always Allow stores (`Model/`).
+- `DeepLinkConsentPolicy`: which links ask, which a source may run, and the key Always Allow
+  stores (`Model/`).
 - `DeepLinkConsentRequest`: the question a link asks, built-in or extension command (`Model/`).
-- `DeepLinkSource`: outside, or a quicklink of ours, and what each may run (`Model/`).
+- `DeepLinkSource`: outside, or a quicklink of ours; the policy says what each may run (`Model/`).
 - `CustomWindowSize+DeepLink`: a window size spelled out in a link (`Model/`).
 - `DeepLinkCoordinator`: on `AppCore`. It parses, gates, asks, and hands the target to its feature
   (`UI/`).
@@ -61,8 +62,8 @@ Settings shortcut field; only the Settings window sets it.
 - **A create link never saves on its own.** One object opens a filled-in editor; a list asks before
   it adds anything.
 - **A quicklink never opens a quicklink.** Its own-scheme link runs in-process and synchronously, so
-  a quicklink that reached itself would recurse forever. `QuicklinkCoordinator` refuses it before
-  handing the link over; `DeepLinkSource.mayRun(_:)` refuses it for `.tinycast`.
+  a quicklink that reached itself would recurse forever. `DeepLinkConsentPolicy.mayRun(_:from:)`
+  refuses a quicklink target for `source: .quicklink`, before any question.
 - **Consent never travels.** `allowedDeepLinks` is excluded from backups and from
   `settings.json`, since each entry lets any app or web page run a command unasked.
 
@@ -172,14 +173,21 @@ Always Allow stores `DeepLinkConsentPolicy.key(entryID:input:)`: the row alone, 
 exact input, the row's ID percent-encoded so a `?` in a snippet path cannot fake the split. A grant
 never covers different input, so a Karabiner key with fixed text asks once and an attacker's text
 still asks. A search link's row is `search`. A size spelled out in a link is one target,
-`window-size`, whatever the size.
+`window-size`, whatever the size. A grant holds for the source it was chosen at
+(`DeepLinkConsentPolicy.grantKey(_:from:)`): an outside grant is the key itself, a quicklink's is
+the key behind `quicklink|`, which no encoded row can spell. So the reader allowing their own
+quicklink never lets a web page run the same link unasked, nor the reverse. Settings names each
+grant's source next to its target.
 Destructive system actions still ask their own question after it. One question shows at a time: a
 link that arrives meanwhile is logged and dropped. The gate is checked again after the answer, so a
 feature turned off during the question still wins.
 
-A link Tinycast opens itself (a quicklink whose link is the channel's own scheme) runs in-process,
-never through LaunchServices, but with `source: .outside`: a create-quicklink link or iCloud sync may
-have written it, so it asks like any other link until the reader chooses Always Allow.
+A link Tinycast opens itself (a quicklink whose link is the channel's own scheme, an extension's
+included) runs in-process through `AppCore.openLink(_:source:)`, never through LaunchServices, with
+`source: .quicklink`. `DeepLinkConsentPolicy.asks` lets no source skip the question: a
+create-quicklink link or iCloud sync may have written it, so it asks like any other link until the
+reader chooses Always Allow. Its question opens "A quicklink asked Tinycast to run this" rather than
+naming an app or web page.
 
 ## Copy Deeplink
 

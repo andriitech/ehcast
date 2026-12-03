@@ -121,19 +121,31 @@ final class DeepLinkCoordinator {
         settings.allowedDeepLinks.removeAll { $0 == link.id }
     }
 
-    private func consentName(forKey key: String) -> String {
-        if key == DeepLink.windowSizeHost { return String(localized: "Custom Size") }
-        guard let parts = DeepLinkConsentPolicy.parts(ofKey: key),
-            let name = rowName(forEntryID: parts.entryID)
-        else { return key }
-        return parts.input.isEmpty ? name : name + " · " + parts.input.summary
+    /// An extension command's row is named only while it is installed; until then, the raw key.
+    private func consentName(forKey stored: String) -> String {
+        let grant = DeepLinkConsentPolicy.grant(stored)
+        guard var pieces = consentPieces(forKey: grant.key) else { return stored }
+        pieces.insert(grant.source.grantLabel, at: 1)
+        return pieces.joined(separator: " · ")
     }
 
-    /// An extension command's row is named only while it is installed; nil keeps the raw key.
+    /// The target's name first, then what the grant covers of it.
+    private func consentPieces(forKey key: String) -> [String]? {
+        if key == DeepLink.windowSizeHost { return [String(localized: "Custom Size")] }
+        if let grant = DeepLinkConsentPolicy.extensionGrant(ofKey: key) {
+            return hotKeys.displayName?(.extensionCommand(entryID: grant.entryID)).map {
+                [DeepLinkConsentRequest.visible($0)] + grant.details
+            }
+        }
+        guard let parts = DeepLinkConsentPolicy.parts(ofKey: key),
+            let name = rowName(forEntryID: parts.entryID)
+        else { return nil }
+        return parts.input.isEmpty ? [name] : [name, parts.input.summary]
+    }
+
     private func rowName(forEntryID entryID: String) -> String? {
         if entryID == DeepLink.searchHost { return hotKeys.displayName(of: .togglePalette) }
-        if let action = HotKeyAction(entryID: entryID) { return hotKeys.displayName(of: action) }
-        return hotKeys.displayName?(.extensionCommand(entryID: entryID))
+        return HotKeyAction(entryID: entryID).map { hotKeys.displayName(of: $0) }
     }
 
     // MARK: - Running
@@ -153,7 +165,7 @@ final class DeepLinkCoordinator {
     }
 
     private func run(_ action: HotKeyAction, input: DeepLinkInput, source: DeepLinkSource) {
-        guard source.mayRun(action) else {
+        guard DeepLinkConsentPolicy.mayRun(action, from: source) else {
             core.showMessage(
                 String(localized: "A quicklink can’t open another quicklink"), tone: .danger)
             return
@@ -227,15 +239,14 @@ final class DeepLinkCoordinator {
         }
         isAskingConsent = true
         Task {
-            let choice = await askConsent(request)
+            let choice = await askConsent(request, from: source)
             isAskingConsent = false
             switch choice {
             case .cancel, .copyInput:
                 return
             case .alwaysAllow:
-                if !settings.allowedDeepLinks.contains(request.key) {
-                    settings.allowedDeepLinks.append(request.key)
-                }
+                let key = DeepLinkConsentPolicy.grantKey(request.key, from: source)
+                if !settings.allowedDeepLinks.contains(key) { settings.allowedDeepLinks.append(key) }
             case .runOnce:
                 break
             }
@@ -244,12 +255,14 @@ final class DeepLinkCoordinator {
     }
 
     /// Cancel is the default: the panel takes key, and a stray Return must not run anything.
-    private func askConsent(_ request: DeepLinkConsentRequest) async -> ConsentChoice {
+    private func askConsent(
+        _ request: DeepLinkConsentRequest, from source: DeepLinkSource
+    ) async -> ConsentChoice {
         var choices: [ConsentChoice] = [.alwaysAllow, .runOnce, .cancel]
         if request.isAbridged { choices.insert(.copyInput, at: 2) }
         while true {
             let answer = await core.choose(
-                title: request.title, message: request.message, symbol: "link",
+                title: request.title, message: request.message(from: source), symbol: "link",
                 options: choices.map(\.action), defaultIndex: choices.count - 1)
             let choice = choices.indices.contains(answer) ? choices[answer] : .cancel
             guard choice == .copyInput else { return choice }
