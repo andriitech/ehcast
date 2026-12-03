@@ -65,6 +65,11 @@
 - **No HTML is ever imported in the app process.** `NSAttributedString`'s HTML importer loads WebKit
   for the rest of the process's life, so a copied HTML fragment goes down the helper's stdin in its
   `html` mode and only the plain text comes back.
+- **No copied image's bytes are ever read in the app process.** Reading a 5K TIFF screenshot off the
+  pasteboard costs about three copies of it, and AppKit caches one until the next copy: 170 MB at
+  peak and about 115 MB still in the footprint afterwards. The poll only checks that `.png` or
+  `.tiff` is present, and the helper's `pasteboard-image` mode reads that board, re-encodes a TIFF,
+  and answers with the PNG.
 
 ## Poll-based capture
 
@@ -83,6 +88,13 @@ well under a millisecond. HTML goes to `ClipboardTextHelper` through
 `ClipboardTextWorker.plainText(fromHTML:)`, whose result lands like an image's, only if no clear or
 store close has moved `captureGeneration` meanwhile. Fragments over 256 KB are still skipped, and a
 helper that runs past 15 seconds is terminated and records nothing.
+
+**An image is read by the helper, at the poll's own change count.**
+`ClipboardTextWorker.png(onPasteboard:changeCount:)` hands the helper the board's name and the count
+the poll saw. The helper refuses a board that has moved on, before or during its read, since those
+pixels belong to the next copy, which the next poll records. The PNG lands through
+`ClipboardStore.addImage`, which drops it if `captureGeneration` moved meanwhile. A helper that fails,
+or runs past 30 seconds, records nothing, and the copy does not fall through to rich text.
 
 `ClipboardManager.fileURLs(on:volatileRoots:)` takes both the pasteboard and the roots as
 parameters, so `PasteboardTests` can drive an `NSPasteboard.withUniqueName()` and its own scratch
@@ -133,8 +145,8 @@ nor a full disk, while the retention setting offers **Forever** and a pin is an 
 A database that won't open is deleted and recreated (worst case the store degrades to session-only
 in-memory history).
 
-Image capture (TIFF→PNG re-encode + blob write) runs off the main actor via detached tasks; row
-inserts, original-text search, and pruning stay on the main actor.
+Image capture (pasteboard read and TIFF→PNG re-encode in `ClipboardTextHelper`, blob write in a
+detached task) stays off the main actor; row inserts, original-text search, and pruning stay on it.
 Image copy uses Foundation’s `mappedIfSafe` hint before publishing the original PNG, its file URL
 and marker. The file URL is what a terminal pastes, as the path, since it ignores image data; there
 is deliberately no `.string`, which a rich text field would take over the image.

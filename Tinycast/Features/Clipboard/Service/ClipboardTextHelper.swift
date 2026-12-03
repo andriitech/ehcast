@@ -11,6 +11,9 @@ nonisolated enum ClipboardTextHelper {
         if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "html" {
             exit(writePlainTextFromHTML() ? 0 : 1)
         }
+        if CommandLine.arguments.count == 4, CommandLine.arguments[1] == "pasteboard-image" {
+            exit(writePasteboardImage() ? 0 : 1)
+        }
         guard CommandLine.arguments.count == 3,
             ["image", "pdf"].contains(CommandLine.arguments[1])
         else { exit(2) }
@@ -30,6 +33,22 @@ nonisolated enum ClipboardTextHelper {
             let text = NSAttributedString(html: html, documentAttributes: nil)?.string
         else { return false }
         return (try? FileHandle.standardOutput.write(contentsOf: Data(text.utf8))) != nil
+    }
+
+    /// `pasteboard-image <board> <changeCount>`: that copy's image as PNG on stdout. Reading a big
+    /// TIFF costs about three copies of it, and AppKit caches one, so only this process may read it.
+    private static func writePasteboardImage() -> Bool {
+        let board = NSPasteboard(name: NSPasteboard.Name(CommandLine.arguments[2]))
+        guard let changeCount = Int(CommandLine.arguments[3]), board.changeCount == changeCount,
+            let type = board.availableType(from: [.png, .tiff]),
+            let data = board.data(forType: type),
+            let png =
+                type == .png
+                ? data : NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]),
+            // A copy that landed mid-read would record its pixels under the earlier copy.
+            board.changeCount == changeCount
+        else { return false }
+        return (try? FileHandle.standardOutput.write(contentsOf: png)) != nil
     }
 
     /// `thumbnail <source> <copy> <edge>`: the full-size decode's memory leaves with this process.

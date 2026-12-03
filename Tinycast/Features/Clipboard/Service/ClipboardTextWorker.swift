@@ -6,7 +6,9 @@ nonisolated enum ClipboardTextWorker {
 
     /// Mirrors `ClipboardTextExtractor.maximumTextBytes`: the helper is not in the app's module.
     private static let maximumOutputBytes = 32_000
-    private static let readSize = 4096
+    /// A screenshot's PNG runs to tens of megabytes; past this the helper is stopped and nothing lands.
+    private static let maximumImageBytes = 256 * 1024 * 1024
+    private static let readSize = 64 * 1024
     /// The read loop and the exit wait block, so they stay off the cooperative pool.
     private static let queue = DispatchQueue(
         label: "com.tinycast.clipboard-text", qos: .background, attributes: .concurrent)
@@ -23,24 +25,42 @@ nonisolated enum ClipboardTextWorker {
     static func extract(
         at url: URL, isPDF: Bool, executable: URL, timeout: Duration = .seconds(60)
     ) async throws -> String {
-        try await run(
-            executable, arguments: [isPDF ? "pdf" : "image", url.path], input: nil,
-            outputLimit: maximumOutputBytes, timeout: timeout, priority: .background)
+        try text(
+            await run(
+                executable, arguments: [isPDF ? "pdf" : "image", url.path], input: nil,
+                outputLimit: maximumOutputBytes, timeout: timeout, priority: .background))
     }
 
     /// The HTML importer loads WebKit for the life of its process, so it only ever runs in a helper.
     static func plainText(
         fromHTML html: Data, executable: URL = executable, timeout: Duration = .seconds(15)
     ) async throws -> String {
+        try text(
+            await run(
+                executable, arguments: ["html"], input: html,
+                outputLimit: ClipboardStore.maxTextLength * 4, timeout: timeout, priority: .utility))
+    }
+
+    /// The copied image as PNG, or a throw if the board has moved past `changeCount`. A 5K TIFF read
+    /// here would leave about 115 MB of the app's footprint behind, cached or freed but not returned.
+    static func png(
+        onPasteboard board: String, changeCount: Int, executable: URL = executable,
+        timeout: Duration = .seconds(30)
+    ) async throws -> Data {
         try await run(
-            executable, arguments: ["html"], input: html,
-            outputLimit: ClipboardStore.maxTextLength * 4, timeout: timeout, priority: .utility)
+            executable, arguments: ["pasteboard-image", board, String(changeCount)], input: nil,
+            outputLimit: maximumImageBytes, timeout: timeout, priority: .utility)
+    }
+
+    private static func text(_ data: Data) throws(Failure) -> String {
+        guard let text = String(data: data, encoding: .utf8) else { throw .recognition }
+        return text
     }
 
     private static func run(
         _ executable: URL, arguments: [String], input: Data?, outputLimit: Int, timeout: Duration,
         priority: QualityOfService
-    ) async throws -> String {
+    ) async throws -> Data {
         try Task.checkCancellation()
         let process = Process()
         let output = Pipe()
@@ -86,7 +106,7 @@ nonisolated enum ClipboardTextWorker {
     /// Blocking throughout, and the only place a helper is reaped: every exit runs the `defer`.
     private static func collect(
         from process: Process, awaiting exit: ProcessExit, reading output: Pipe, limit: Int
-    ) -> Result<String, Failure> {
+    ) -> Result<Data, Failure> {
         let reader = output.fileHandleForReading
         defer {
             terminate(process)
@@ -103,10 +123,8 @@ nonisolated enum ClipboardTextWorker {
             return .failure(.recognition)
         }
         exit.wait()
-        guard process.terminationStatus == 0, let text = String(data: data, encoding: .utf8) else {
-            return .failure(.recognition)
-        }
-        return .success(text)
+        guard process.terminationStatus == 0 else { return .failure(.recognition) }
+        return .success(data)
     }
 
     /// `terminate()` traps on a process that never launched, so the state has to be asked first.
