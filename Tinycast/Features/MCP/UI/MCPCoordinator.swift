@@ -21,7 +21,7 @@ final class MCPCoordinator {
 
     init(
         settings: AppSettings, store: MCPSettingsStore, manager: MCPServerManager, core: AppCore,
-        toolGrants: MCPToolGrantStore = MCPToolGrantStore()
+        toolGrants: MCPToolGrantStore
     ) {
         self.settings = settings
         self.store = store

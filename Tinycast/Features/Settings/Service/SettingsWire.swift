@@ -55,6 +55,7 @@ enum MCPSettingsCall: Codable, Sendable {
     case test(MCPServer, MCPSecretStore.Secrets)
     case save(MCPServer, MCPSecretStore.Secrets)
     case remove(UUID)
+    case revokeToolGrant(UUID, tool: String)
 }
 
 enum BackupSettingsCall: Codable, Sendable {

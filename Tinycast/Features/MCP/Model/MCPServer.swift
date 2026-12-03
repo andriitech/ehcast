@@ -56,7 +56,7 @@ enum MCPTrust: String, CaseIterable, Codable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .ask: return String(localized: "Ask Each Chat")
-        case .always: return String(localized: "Always Allow")
+        case .always: return String(localized: "Always Allow Read-Only Tools")
         case .never: return String(localized: "Never Allow")
         }
     }
