@@ -7,6 +7,8 @@ import Foundation
 final class ExtensionNodeShims: @unchecked Sendable {
     private let fileManager = FileManager.default
     private var fileHandles: [Int32: FileHandle] = [:]
+    /// Tags this instance's children in the shared table, so a session end finds only its own.
+    private let childOwner = UUID()
 
     /// A lock flag like `O_EXLOCK` would block the JS queue with no way back.
     private static let openableFlags =
@@ -15,9 +17,16 @@ final class ExtensionNodeShims: @unchecked Sendable {
     /// Non-blocking, so probing a FIFO for its errno cannot hang the JS queue waiting on a writer.
     private static let probeFlags = O_RDONLY | O_NONBLOCK | O_CLOEXEC
 
+    deinit { ExtensionAsyncProcess.abandon(owner: childOwner) }
+
     func closeFiles() {
         for handle in fileHandles.values { try? handle.close() }
         fileHandles.removeAll()
+    }
+
+    /// A child still running when its context goes would otherwise hold its pipes until quit.
+    func endChildren() {
+        ExtensionAsyncProcess.abandon(owner: childOwner)
     }
 
     /// Returns the JSON envelope `{ok, value}` / `{ok:false, error, code}` the JS side unwraps.
@@ -86,9 +95,11 @@ final class ExtensionNodeShims: @unchecked Sendable {
             var statistics = vm_statistics64_data_t()
             var count = mach_msg_type_number_t(
                 MemoryLayout<vm_statistics64_data_t>.stride / MemoryLayout<integer_t>.stride)
+            let host = mach_host_self()
+            defer { mach_port_deallocate(mach_task_self_, host) }
             let result = withUnsafeMutablePointer(to: &statistics) { pointer in
                 pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                    host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
+                    host_statistics64(host, HOST_VM_INFO64, $0, &count)
                 }
             }
             guard result == KERN_SUCCESS else {
@@ -104,8 +115,10 @@ final class ExtensionNodeShims: @unchecked Sendable {
         var processorCount: natural_t = 0
         var processorInfo: processor_info_array_t?
         var processorInfoCount: mach_msg_type_number_t = 0
+        let host = mach_host_self()
+        defer { mach_port_deallocate(mach_task_self_, host) }
         let result = host_processor_info(
-            mach_host_self(), PROCESSOR_CPU_LOAD_INFO, &processorCount,
+            host, PROCESSOR_CPU_LOAD_INFO, &processorCount,
             &processorInfo, &processorInfoCount)
         guard result == KERN_SUCCESS, let processorInfo else {
             throw ShimError.failed("Could not read CPU load (Mach error \(result)).")
@@ -517,7 +530,7 @@ final class ExtensionNodeShims: @unchecked Sendable {
             let child = try launch(spec)
             // A detached child outlives its caller, so nothing ever waits on it.
             if spec["detached"] as? Bool != true {
-                ExtensionAsyncProcess.enqueue(child, timeout: timeout)
+                ExtensionAsyncProcess.enqueue(child, timeout: timeout, owner: childOwner)
             }
             return Int(child.task.processIdentifier)
         default:
