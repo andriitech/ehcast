@@ -27,9 +27,9 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
 openssl pkcs12 -export -inkey /tmp/tc-key.pem -in /tmp/tc-cert.pem \
   -name "Tinycast Self-Signed" -out /tmp/tc.p12 -passout pass:tinycast
 
-# Import into the login keychain so codesign can use it without prompting.
+# Import into the login keychain, trusting codesign alone (never -A, which trusts every app).
 security import /tmp/tc.p12 -k ~/Library/Keychains/login.keychain-db \
-  -P tinycast -A -T /usr/bin/codesign
+  -P tinycast -T /usr/bin/codesign
 
 rm -f /tmp/tc-key.pem /tmp/tc-cert.pem /tmp/tc.p12
 ```
@@ -41,6 +41,7 @@ security find-identity -p codesigning | grep "Tinycast Self-Signed"
 ```
 
 Now local builds (Xcode, VS Code F5, `xcodebuild`) sign with it, and you grant Accessibility once.
+The first build may ask to let `codesign` use the key; choose **Always Allow**.
 
 ## 2. The release secrets
 
@@ -72,6 +73,13 @@ gh secret set UPDATE_SIGNING_KEY --env release --repo abue-ammar/tinycast
 
 The password and the private key go in at `gh`'s prompt, never through `--body`, which would leave
 them in your shell history.
+
+Each secret reaches only the step that needs it. `Scripts/import-signing-identity.sh` imports the
+`.p12` into a throwaway keychain under `$RUNNER_TEMP`, trusting `codesign` alone with the key (no
+`-A`), and a `Delete the signing keychain` step running under `always()` removes it as soon as
+packaging ends, even when an earlier step failed. `UPDATE_SIGNING_KEY` is set only on the
+`Sign the updater zip` step, which runs `Scripts/sign-update.swift` after that deletion, so neither
+`package-release.sh` nor the notary tooling ever sees it.
 
 The release key is made once and never renewed. This prints its private half, then the public half
 that goes into `Info.plist` as `TinycastUpdatePublicKey`:

@@ -95,9 +95,18 @@ from `main` only ([signing.md](signing.md#2-the-release-secrets)). After `verify
 `Scripts/package-release.sh` packs and signs the DMG, submits it once with `notarytool --wait`, and
 staples the ticket to the DMG and to the app before zipping it, so the updater's zip is stapled too.
 Any status but `Accepted` prints Apple's log and stops the run before anything is published.
-`Scripts/sign-update.swift` then signs the zip, and fails the run if the built app trusts a different
-update key. `Scripts/check-update-path.sh` runs just before notarizing, and fails the run unless the
-last release on the channel would install this build ([signing.md](signing.md#update-trust)).
+The signing keychain is then deleted, and a separate step hands `UPDATE_SIGNING_KEY` to
+`Scripts/sign-update.swift` alone, which signs the zip and fails the run if the built app trusts a
+different update key. `Scripts/check-update-path.sh` runs just before notarizing, and fails the run
+unless the last release on the channel would install this build
+([signing.md](signing.md#update-trust)).
+
+The workflow grants no token permissions at the top level: `build` gets `contents: write` to create
+the release and `actions: write` to dispatch the Website workflow, `universal` only
+`contents: write`. Both checkouts set `persist-credentials: false`. The `channel` and `version`
+inputs reach shell only through `env:`, never as `${{ }}` inside a `run:` block, and the metadata
+step fails the run unless `version` is `MAJOR.MINOR.PATCH` and `channel` is `beta` or `stable`, so
+nothing else can reach a tag, a `gh` argument, the cask's `sed` or its Ruby.
 
 Before building, the job installs the channel's profile from `Config/Profiles/` and runs
 `Scripts/check-cloudkit-schema.sh`, which stops the run unless the channel's container has every
@@ -151,6 +160,8 @@ to homebrew/cask on `brew update`.
 
 The step needs a `HOMEBREW_TAP_TOKEN` repo secret: a fine-grained PAT with **Contents: read/write**
 on the tap repo. Without the secret the step logs a warning and skips; the release still publishes.
+The token travels as an `http.extraheader` set through `GIT_CONFIG_*` environment variables, never
+in the clone URL, so it lands in neither the tap's `.git/config` nor git's output.
 The `sed` is anchored to `^  version` / `^  sha256`, so a cask's two-space indent on those lines is
 load-bearing.
 
