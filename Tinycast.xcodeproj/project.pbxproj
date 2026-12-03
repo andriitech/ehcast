@@ -6565,6 +6565,9 @@
 					"\"$(BUILT_PRODUCTS_DIR)\"",
 				);
 				INFOPLIST_FILE = Tinycast/Info.plist;
+				INFOPLIST_OTHER_PREPROCESSOR_FLAGS = "-traditional -Wno-invalid-pp-token";
+				INFOPLIST_PREPROCESS = YES;
+				INFOPLIST_PREPROCESSOR_DEFINITIONS = "TINYCAST_CLAIMS_RAYCAST_SCHEME_$(TINYCAST_CLAIMS_RAYCAST_SCHEME)";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -6633,6 +6636,9 @@
 					"\"$(BUILT_PRODUCTS_DIR)\"",
 				);
 				INFOPLIST_FILE = Tinycast/Info.plist;
+				INFOPLIST_OTHER_PREPROCESSOR_FLAGS = "-traditional -Wno-invalid-pp-token";
+				INFOPLIST_PREPROCESS = YES;
+				INFOPLIST_PREPROCESSOR_DEFINITIONS = "TINYCAST_CLAIMS_RAYCAST_SCHEME_$(TINYCAST_CLAIMS_RAYCAST_SCHEME)";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -6715,6 +6721,7 @@
 				SWIFT_VERSION = 6.0;
 				TINYCAST_APS_ENVIRONMENT = development;
 				TINYCAST_BUNDLE_IDENTIFIER = com.abueammar.tinycast.dev;
+				TINYCAST_CLAIMS_RAYCAST_SCHEME = YES;
 				TINYCAST_CLOUDKIT_ENVIRONMENT = Development;
 				TINYCAST_ENTITLEMENTS = Tinycast/Tinycast.entitlements;
 				TINYCAST_PROVISIONING_PROFILE = "";
@@ -6857,6 +6864,7 @@
 				SWIFT_VERSION = 6.0;
 				TINYCAST_APS_ENVIRONMENT = production;
 				TINYCAST_BUNDLE_IDENTIFIER = com.abueammar.tinycast;
+				TINYCAST_CLAIMS_RAYCAST_SCHEME = YES;
 				TINYCAST_CLOUDKIT_ENVIRONMENT = Production;
 				TINYCAST_ENTITLEMENTS = Tinycast/Tinycast.entitlements;
 				TINYCAST_PROVISIONING_PROFILE = "";

@@ -29,9 +29,11 @@
 			<string>Raycast and Tinycast URL Scheme</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>raycast</string>
 				<string>$(TINYCAST_URL_SCHEME)</string>
+#ifdef TINYCAST_CLAIMS_RAYCAST_SCHEME_YES
+				<string>raycast</string>
 				<string>com.raycast</string>
+#endif
 			</array>
 		</dict>
 	</array>
