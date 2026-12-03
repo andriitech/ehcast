@@ -50,11 +50,13 @@ Services read), which is what keeps it pure and covered by `QuicklinkTests`. In 
 | anything else                                          | nothing; the link is rejected                                     |
 
 A `.deeplink` in Tinycast's own scheme never leaves the process: `QuicklinkCoordinator` hands it to
-`DeepLinkCoordinator` without activating Tinycast. It goes as `source: .outside`, so it asks exactly as
-a link from a web page would: a quicklink's link may have been written by a create-quicklink link or
-arrived by iCloud sync, so having it in the library is not consent. **Always Allow** silences a trusted
-one for that exact target and input, so a link with an `{argument}` asks again for each new value. A link to another quicklink is refused before that (`QuicklinkCoordinator.opensQuicklink(_:)`),
-since once allowed, one reaching itself would recurse forever. See [deeplinks.md](deeplinks.md).
+`DeepLinkCoordinator` without activating Tinycast. It goes as `source: .quicklink`, which asks exactly
+as a link from a web page would, its question saying a quicklink asked: a quicklink's link may have
+been written by a create-quicklink link or arrived by iCloud sync, so having it in the library is not
+consent. **Always Allow** silences a trusted one for that exact target and input, so a link with an
+`{argument}` asks again for each new value. A link to another quicklink is refused before that
+(`DeepLinkConsentPolicy.mayRun(_:from:)`), since once allowed, one reaching itself would recurse
+forever. See [deeplinks.md](deeplinks.md).
 
 Two false positives are excluded deliberately, because both are commoner than the schemes they would
 shadow: a one-letter "scheme" is a Windows drive letter, and a `scheme:` whose remainder is all

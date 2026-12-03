@@ -7,9 +7,19 @@ enum DeepLinkConsentPolicy {
         !input.isEmpty || requiresConsent(action)
     }
 
-    /// Only a link from outside asks, and never one whose exact key was granted Always Allow.
+    /// No source skips the question: a quicklink may have come from a page or by iCloud sync.
     static func asks(_ request: DeepLinkConsentRequest, source: DeepLinkSource, allowed: [String]) -> Bool {
-        request.asks && source == .outside && !allowed.contains(request.key)
+        switch source {
+        case .outside, .quicklink: request.asks && !allowed.contains(request.key)
+        }
+    }
+
+    /// A quicklink reaching a quicklink could reach itself, and once allowed that never unwinds.
+    static func mayRun(_ action: HotKeyAction, from source: DeepLinkSource) -> Bool {
+        switch (source, action) {
+        case (.quicklink, .quicklink): false
+        case (.outside, _), (.quicklink, _): true
+        }
     }
 
     /// The row alone, or the row with the exact input, so a grant never covers other input.

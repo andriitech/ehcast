@@ -153,7 +153,7 @@ final class DeepLinkCoordinator {
     }
 
     private func run(_ action: HotKeyAction, input: DeepLinkInput, source: DeepLinkSource) {
-        guard source.mayRun(action) else {
+        guard DeepLinkConsentPolicy.mayRun(action, from: source) else {
             core.showMessage(
                 String(localized: "A quicklink can’t open another quicklink"), tone: .danger)
             return
@@ -227,7 +227,7 @@ final class DeepLinkCoordinator {
         }
         isAskingConsent = true
         Task {
-            let choice = await askConsent(request)
+            let choice = await askConsent(request, from: source)
             isAskingConsent = false
             switch choice {
             case .cancel, .copyInput:
@@ -244,12 +244,14 @@ final class DeepLinkCoordinator {
     }
 
     /// Cancel is the default: the panel takes key, and a stray Return must not run anything.
-    private func askConsent(_ request: DeepLinkConsentRequest) async -> ConsentChoice {
+    private func askConsent(
+        _ request: DeepLinkConsentRequest, from source: DeepLinkSource
+    ) async -> ConsentChoice {
         var choices: [ConsentChoice] = [.alwaysAllow, .runOnce, .cancel]
         if request.isAbridged { choices.insert(.copyInput, at: 2) }
         while true {
             let answer = await core.choose(
-                title: request.title, message: request.message, symbol: "link",
+                title: request.title, message: request.message(from: source), symbol: "link",
                 options: choices.map(\.action), defaultIndex: choices.count - 1)
             let choice = choices.indices.contains(answer) ? choices[answer] : .cancel
             guard choice == .copyInput else { return choice }

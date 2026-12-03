@@ -40,12 +40,8 @@ struct DeepLinkConsentRequest: Equatable, Sendable {
 
     var title: String { String(localized: "Run “\(Self.visible(name))” from a link?") }
 
-    var message: String {
-        var lines = [
-            parts.isEmpty
-                ? String(localized: "An app or web page asked Tinycast to run this.")
-                : String(localized: "An app or web page asked Tinycast to run this with:")
-        ]
+    func message(from source: DeepLinkSource) -> String {
+        var lines = [opening(from: source)]
         lines += parts.map(\.excerptLine)
         if let extensionName = extensionName.map(Self.visible) {
             lines.append(String(localized: "Provided by the “\(extensionName)” extension."))
@@ -58,6 +54,15 @@ struct DeepLinkConsentRequest: Equatable, Sendable {
     }
 
     var isAbridged: Bool { parts.contains(where: \.isAbridged) }
+
+    private func opening(from source: DeepLinkSource) -> String {
+        switch (source, parts.isEmpty) {
+        case (.outside, true): String(localized: "An app or web page asked Tinycast to run this.")
+        case (.outside, false): String(localized: "An app or web page asked Tinycast to run this with:")
+        case (.quicklink, true): String(localized: "A quicklink asked Tinycast to run this.")
+        case (.quicklink, false): String(localized: "A quicklink asked Tinycast to run this with:")
+        }
+    }
 
     /// Every part whole, as the target reads it, for the reader to check before allowing it.
     var fullInput: String { parts.map(\.fullLine).joined(separator: "\n") }

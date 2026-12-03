@@ -179,9 +179,30 @@ struct DeepLinkTests {
 
     @Test func onlyALinkFromOutsideMayOpenAQuicklink() {
         let quicklink = HotKeyAction.quicklink(id: UUID())
-        #expect(DeepLinkSource.outside.mayRun(quicklink))
-        #expect(!DeepLinkSource.tinycast.mayRun(quicklink))
-        #expect(DeepLinkSource.tinycast.mayRun(.command(.searchFiles)))
+        #expect(DeepLinkConsentPolicy.mayRun(quicklink, from: .outside))
+        #expect(!DeepLinkConsentPolicy.mayRun(quicklink, from: .quicklink))
+        #expect(DeepLinkConsentPolicy.mayRun(.command(.searchFiles), from: .quicklink))
+    }
+
+    @Test(arguments: [DeepLinkSource.outside, .quicklink])
+    func everySourceAsksUntilItsExactKeyIsAllowed(_ source: DeepLinkSource) {
+        let request = DeepLinkConsentRequest(name: "Shut Down", key: "system-action/shut-down", asks: true)
+        #expect(DeepLinkConsentPolicy.asks(request, source: source, allowed: []))
+        #expect(DeepLinkConsentPolicy.asks(request, source: source, allowed: ["system-action/sleep"]))
+        #expect(!DeepLinkConsentPolicy.asks(request, source: source, allowed: [request.key]))
+        let harmless = DeepLinkConsentRequest(name: "Clipboard History", key: "command/x", asks: false)
+        #expect(!DeepLinkConsentPolicy.asks(harmless, source: source, allowed: []))
+    }
+
+    @Test func theQuestionSaysAQuicklinkAskedWhenOneDid() {
+        let plain = DeepLinkConsentRequest(name: "Shut Down", key: "system-action/shut-down", asks: true)
+        let typed = DeepLinkConsentRequest(
+            name: "Search Files", parts: [.init(label: .text, value: "~/Downloads")],
+            key: "command/search-files?fallbackText=~/Downloads", asks: true)
+        #expect(plain.message(from: .quicklink).hasPrefix("A quicklink asked Tinycast to run this.\n"))
+        #expect(typed.message(from: .quicklink).hasPrefix("A quicklink asked Tinycast to run this with:\n"))
+        #expect(plain.message(from: .outside).hasPrefix("An app or web page asked"))
+        #expect(!plain.message(from: .quicklink).contains("web page"))
     }
 
     // MARK: - Input

@@ -18225,6 +18225,110 @@
         }
       }
     },
+    "A quicklink asked Tinycast to run this with:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Quicklink hat Tinycast gebeten, dies hiermit auszuführen:"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un enlace rápido ha pedido a Tinycast que ejecute esto con:"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un lien rapide a demandé à Tinycast d’exécuter ceci avec :"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クイックリンクが Tinycast に次の内容でこの実行を求めました:"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "빠른 링크가 Tinycast에 다음 내용으로 이 항목의 실행을 요청했습니다:"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um link rápido pediu ao Tinycast para executar isto com:"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Быстрая ссылка попросила Tinycast выполнить это со следующими данными:"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "某个快速链接请求 Tinycast 以下列内容运行此项："
+          }
+        }
+      }
+    },
+    "A quicklink asked Tinycast to run this." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Quicklink hat Tinycast gebeten, dies auszuführen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un enlace rápido ha pedido a Tinycast que ejecute esto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un lien rapide a demandé à Tinycast d’exécuter ceci."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クイックリンクが Tinycast にこの実行を求めました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "빠른 링크가 Tinycast에 이 항목의 실행을 요청했습니다."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um link rápido pediu ao Tinycast para executar isto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Быстрая ссылка попросила Tinycast выполнить это."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "某个快速链接请求 Tinycast 运行此项。"
+          }
+        }
+      }
+    },
     "A quicklink can’t open another quicklink" : {
       "localizations" : {
         "de" : {

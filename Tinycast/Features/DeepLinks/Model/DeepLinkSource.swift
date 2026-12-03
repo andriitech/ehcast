@@ -1,13 +1,7 @@
 import Foundation
 
-/// Where a link came from. One Tinycast opened itself, from a quicklink, was chosen here.
+/// Where a link came from: outside Tinycast, or a quicklink whose link is Tinycast's own scheme.
 enum DeepLinkSource: Sendable {
     case outside
-    case tinycast
-
-    /// A quicklink reaching a quicklink could reach itself, and that loop never unwinds.
-    func mayRun(_ action: HotKeyAction) -> Bool {
-        guard self == .tinycast, case .quicklink = action else { return true }
-        return false
-    }
+    case quicklink
 }

@@ -38,18 +38,19 @@ struct ExtensionDeepLinkConsentTests {
         #expect(request.runsInBackground)
         #expect(DeepLinkConsentPolicy.asks(request, source: .outside, allowed: []))
         let foreground = try Self.request(Self.base + "?" + Self.arguments)
-        #expect(request.message != foreground.message)
+        #expect(request.message(from: .outside) != foreground.message(from: .outside))
     }
 
-    @Test func aLinkOpenedInsideTinycastNeverAsks() throws {
+    @Test func aLinkAQuicklinkOpensAsksAsOneFromOutside() throws {
         let request = try Self.request(Self.base + "?launchType=background&" + Self.arguments)
-        #expect(!DeepLinkConsentPolicy.asks(request, source: .tinycast, allowed: []))
+        #expect(DeepLinkConsentPolicy.asks(request, source: .quicklink, allowed: []))
+        #expect(!DeepLinkConsentPolicy.asks(request, source: .quicklink, allowed: [request.key]))
     }
 
     @Test func theQuestionNamesTheCommandAndItsExtension() throws {
         let request = try Self.request(Self.base)
         #expect(request.title.contains("Search Issues"))
-        #expect(request.message.contains("GitHub"))
+        #expect(request.message(from: .outside).contains("GitHub"))
     }
 
     // MARK: - Always Allow
@@ -143,10 +144,10 @@ struct ExtensionDeepLinkConsentTests {
     @Test func longFallbackTextNeverHidesTheArguments() throws {
         let text = String(repeating: "a", count: 1_000)
         let request = try Self.request(Self.base + "?fallbackText=\(text)&" + Self.arguments)
-        let lines = request.message.components(separatedBy: "\n")
+        let lines = request.message(from: .outside).components(separatedBy: "\n")
         #expect(lines.contains { $0.contains(#"{"q":"rust"}"#) })
-        #expect(request.message.contains("720"))
-        #expect(!request.message.contains(text))
+        #expect(request.message(from: .outside).contains("720"))
+        #expect(!request.message(from: .outside).contains(text))
         #expect(request.isAbridged)
         #expect(request.fullInput.contains(text))
         #expect(request.fullInput.contains(#"{"q":"rust"}"#))
@@ -157,14 +158,14 @@ struct ExtensionDeepLinkConsentTests {
             fallbackText: String(repeating: "b", count: 1_000), arguments: .named(["branch": "main"]))
         let request = DeepLinkConsentRequest(
             name: "Deploy", parts: input.consentParts, key: "custom-command:x", asks: true)
-        let lines = request.message.components(separatedBy: "\n")
+        let lines = request.message(from: .outside).components(separatedBy: "\n")
         #expect(lines[1].contains(#"{"branch":"main"}"#))
         #expect(lines[2].contains("720"))
     }
 
     @Test func shortInputIsShownWholeWithNoWayToCopy() throws {
         let request = try Self.request(Self.base + "?fallbackText=hello")
-        #expect(request.message.contains("hello"))
+        #expect(request.message(from: .outside).contains("hello"))
         #expect(!request.isAbridged)
     }
 
@@ -172,9 +173,9 @@ struct ExtensionDeepLinkConsentTests {
         let request = try Self.request(Self.base + "?fallbackText=hi%0AAllow%20only%20links")
         let plain = try Self.request(Self.base + "?fallbackText=hi")
         #expect(
-            request.message.components(separatedBy: "\n").count
-                == plain.message.components(separatedBy: "\n").count)
-        #expect(request.message.contains("hi⏎Allow"))
+            request.message(from: .outside).components(separatedBy: "\n").count
+                == plain.message(from: .outside).components(separatedBy: "\n").count)
+        #expect(request.message(from: .outside).contains("hi⏎Allow"))
     }
 
     @Test func aDirectionMarkIsShownNotObeyed() {

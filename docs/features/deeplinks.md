@@ -17,9 +17,10 @@ exact link, typed fields included, so nobody has to build one by hand.
 - `DeepLink`: the parsed link, and the URL builders (`Model/`).
 - `DeepLinkInput` (`fallbackText`, `arguments` and `context`): decoded, size-checked, encoded back
   (`Model/`).
-- `DeepLinkConsentPolicy`: which links ask, and the key Always Allow stores (`Model/`).
+- `DeepLinkConsentPolicy`: which links ask, which a source may run, and the key Always Allow
+  stores (`Model/`).
 - `DeepLinkConsentRequest`: the question a link asks, built-in or extension command (`Model/`).
-- `DeepLinkSource`: outside, or a quicklink of ours, and what each may run (`Model/`).
+- `DeepLinkSource`: outside, or a quicklink of ours; the policy says what each may run (`Model/`).
 - `CustomWindowSize+DeepLink`: a window size spelled out in a link (`Model/`).
 - `DeepLinkCoordinator`: on `AppCore`. It parses, gates, asks, and hands the target to its feature
   (`UI/`).
@@ -61,8 +62,8 @@ Settings shortcut field; only the Settings window sets it.
 - **A create link never saves on its own.** One object opens a filled-in editor; a list asks before
   it adds anything.
 - **A quicklink never opens a quicklink.** Its own-scheme link runs in-process and synchronously, so
-  a quicklink that reached itself would recurse forever. `QuicklinkCoordinator` refuses it before
-  handing the link over; `DeepLinkSource.mayRun(_:)` refuses it for `.tinycast`.
+  a quicklink that reached itself would recurse forever. `DeepLinkConsentPolicy.mayRun(_:from:)`
+  refuses a quicklink target for `source: .quicklink`, before any question.
 - **Consent never travels.** `allowedDeepLinks` is excluded from backups and from
   `settings.json`, since each entry lets any app or web page run a command unasked.
 
@@ -178,8 +179,10 @@ link that arrives meanwhile is logged and dropped. The gate is checked again aft
 feature turned off during the question still wins.
 
 A link Tinycast opens itself (a quicklink whose link is the channel's own scheme) runs in-process,
-never through LaunchServices, but with `source: .outside`: a create-quicklink link or iCloud sync may
-have written it, so it asks like any other link until the reader chooses Always Allow.
+never through LaunchServices, with `source: .quicklink`. `DeepLinkConsentPolicy.asks` lets no source
+skip the question: a create-quicklink link or iCloud sync may have written it, so it asks like any
+other link until the reader chooses Always Allow. Its question opens "A quicklink asked Tinycast to
+run this" rather than naming an app or web page.
 
 ## Copy Deeplink
 
