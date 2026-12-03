@@ -259,7 +259,13 @@ struct MCPServerEditor: View {
                     switch authenticationStatus {
                     case .signedIn: Button("Sign Out", action: signOut).disabled(operation != nil)
                     case .signingIn: Button("Cancel", action: cancelOperation)
-                    default: Button("Sign In", action: signIn).disabled(operation != nil)
+                    default:
+                        Button("Sign In", action: signIn)
+                            .disabled(operation != nil || target.server.isAwaitingApproval)
+                            .help(
+                                target.server.isAwaitingApproval
+                                    ? String(localized: "Approve this server before signing in to it.")
+                                    : "")
                     }
                     Text(authenticationStatus.label)
                         .font(.caption).foregroundStyle(.secondary)

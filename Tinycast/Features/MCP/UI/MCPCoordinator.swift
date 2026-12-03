@@ -155,14 +155,35 @@ final class MCPCoordinator {
 
     func signIn(_ server: MCPServer, credentials: MCPOAuth.Credentials) async throws {
         guard isActive else { throw MCPOAuth.Failure.signInRequired }
-        let isSavedEndpoint =
-            store.server(id: server.id).map {
-                $0.oauth == true && $0.transport == server.transport
-            } ?? false
-        if isSavedEndpoint { manager.disconnect(server.id) }
-        defer { if isSavedEndpoint { applyEnabled() } }
-        let credentials = resolvedSecrets(.init(oauth: credentials), for: server).oauth ?? credentials
-        try await core.mcpOAuth.signIn(server: server, credentials: credentials)
+        try await Self.signIn(server, stored: store.server(id: server.id)) {
+            let isSavedEndpoint =
+                store.server(id: server.id).map {
+                    $0.oauth == true && $0.transport == server.transport
+                } ?? false
+            if isSavedEndpoint { manager.disconnect(server.id) }
+            defer { if isSavedEndpoint { applyEnabled() } }
+            let credentials =
+                resolvedSecrets(.init(oauth: credentials), for: server).oauth ?? credentials
+            try await core.mcpOAuth.signIn(server: server, credentials: credentials)
+        }
+    }
+
+    /// Discovery and client registration reach the synced URL, so they wait for approval too.
+    static func signIn(
+        _ server: MCPServer, stored: MCPServer?, contact: () async throws -> Void
+    ) async throws {
+        guard !server.isAwaitingApproval, stored?.isAwaitingApproval != true else {
+            throw ApprovalRequired.beforeSignIn
+        }
+        try await contact()
+    }
+
+    enum ApprovalRequired: LocalizedError {
+        case beforeSignIn
+
+        var errorDescription: String? {
+            String(localized: "Approve this server before signing in to it.")
+        }
     }
 
     func signOut(_ id: UUID) throws {

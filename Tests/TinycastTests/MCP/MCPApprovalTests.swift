@@ -192,6 +192,28 @@ struct MCPApprovalTests {
         #expect(FileManager.default.fileExists(atPath: marker.path), "the same probe does run it")
     }
 
+    @Test func signingInToAServerAwaitingApprovalContactsNothing() async throws {
+        var oauth = MCPServer(
+            name: "Remote", slug: "remote",
+            transport: .http(url: "https://mcp.example/mcp", headerName: "Authorization"))
+        oauth.oauth = true
+        let synced = MCPApprovalPolicy.arriving(oauth, local: nil, twin: nil)
+        var draftWithoutTheFlag = synced
+        draftWithoutTheFlag.awaitsApproval = nil
+
+        var contacts = 0
+        for (draft, stored) in [(synced, synced), (draftWithoutTheFlag, synced), (synced, nil)] {
+            await #expect(throws: MCPCoordinator.ApprovalRequired.self) {
+                try await MCPCoordinator.signIn(draft, stored: stored) { contacts += 1 }
+            }
+        }
+        #expect(contacts == 0, "neither discovery nor registration reached the synced URL")
+
+        let approved = MCPApprovalPolicy.approved(synced)
+        try await MCPCoordinator.signIn(approved, stored: approved) { contacts += 1 }
+        #expect(contacts == 1, "the same gate lets an approved server through")
+    }
+
     // MARK: Sync
 
     @Test func neitherTrustNorApprovalLeavesThisMac() {
