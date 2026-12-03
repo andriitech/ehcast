@@ -1,5 +1,6 @@
 import Foundation
 import OSLog
+import Security
 
 /// One small JSON file per extension, `LocalStorage` sealed; secrets go to `ExtensionSecretStore`.
 @MainActor
@@ -83,10 +84,12 @@ final class ExtensionStorage {
     private let secretStore: ExtensionSecretStore
     private var stores: [String: Store] = [:]
     private var localStorages: [String: [String: StoredValue]] = [:]
-    /// Holds only items that were read: saving one that failed would erase every key it still holds.
+    /// Only items that were read: saving one that failed would erase every key it still holds.
     private var secrets: [String: ExtensionSecretStore.Secrets] = [:]
     /// When each unreadable item last failed, so a locked Keychain isn't asked on every read.
     private var failedReads: [String: ContinuousClock.Instant] = [:]
+    /// Turned down at a Keychain prompt: asked again only next launch, so the prompt can't nag.
+    private var refusedReads: Set<String> = []
     /// Edits made while the item couldn't be read, replayed onto it once a read succeeds.
     private var deferredSecretEdits: [String: [SecretsEdit]] = [:]
     private var deferredLocalStorageEdits: [String: [LocalStorageEdit]] = [:]
@@ -226,6 +229,7 @@ final class ExtensionStorage {
         localStorages.removeValue(forKey: name)
         secrets.removeValue(forKey: name)
         failedReads.removeValue(forKey: name)
+        refusedReads.remove(name)
         deferredSecretEdits.removeValue(forKey: name)
         deferredLocalStorageEdits.removeValue(forKey: name)
         dirty.remove(name)
@@ -306,6 +310,7 @@ final class ExtensionStorage {
     /// `nil` while the item can't be read; the first read that succeeds replays the held edits.
     private func readSecrets(for name: String) -> ExtensionSecretStore.Secrets? {
         if let existing = secrets[name] { return existing }
+        guard !refusedReads.contains(name) else { return nil }
         if let failed = failedReads[name], ContinuousClock.now < failed + readRetryInterval { return nil }
         do {
             var loaded = try secretStore.secrets(forFile: fileName(for: name))
@@ -319,6 +324,11 @@ final class ExtensionStorage {
             return loaded
         } catch {
             failedReads[name] = .now
+            if case KeychainSecretStore.StoreError.keychain(let status) = error,
+                status == errSecAuthFailed || status == errSecUserCanceled
+            {
+                refusedReads.insert(name)
+            }
             Self.logger.error("Reading \(name, privacy: .public)'s Keychain item failed: \(error)")
             return nil
         }

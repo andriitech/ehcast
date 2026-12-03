@@ -33,6 +33,12 @@ nonisolated enum ExtensionSecretsMigration {
     /// Hidden, so neither this listing nor `ExtensionCleanup` takes it for an extension's file.
     static let doneFileName = ".secrets-migrated.json"
 
+    /// A downgrade or a restore can put plaintext back, so a file that changed is read again.
+    struct Stamp: Codable, Equatable {
+        var size: UInt64
+        var modified: Date
+    }
+
     /// Off the main actor, and awaited before extensions start, so none reads an unmigrated file.
     @concurrent
     static func run(
@@ -40,19 +46,29 @@ nonisolated enum ExtensionSecretsMigration {
     ) async {
         let doneURL = directory.appending(path: doneFileName)
         let done = (try? Data(contentsOf: doneURL))
-            .flatMap { try? JSONDecoder().decode(Set<String>.self, from: $0) } ?? []
+            .flatMap { try? JSONDecoder().decode([String: Stamp].self, from: $0) } ?? [:]
         let files =
             (try? FileManager.default.contentsOfDirectory(
                 at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
-        var clean: Set<String> = []
+        var clean: [String: Stamp] = [:]
         for file in files where file.pathExtension == "json" {
             let name = file.deletingPathExtension().lastPathComponent
-            if done.contains(name) || migrate(file, named: name, secretStore: secretStore) {
-                clean.insert(name)
+            if let stamp = stamp(of: file), done[name] == stamp {
+                clean[name] = stamp
+            } else if migrate(file, named: name, secretStore: secretStore), let stamp = stamp(of: file) {
+                clean[name] = stamp
             }
         }
         guard clean != done, let encoded = try? JSONEncoder().encode(clean) else { return }
         try? encoded.write(to: doneURL, options: .atomic)
+    }
+
+    static func stamp(of file: URL) -> Stamp? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.path()),
+            let size = (attributes[.size] as? NSNumber)?.uint64Value,
+            let modified = attributes[.modificationDate] as? Date
+        else { return nil }
+        return Stamp(size: size, modified: modified)
     }
 
     /// True once nothing is left to move; false leaves the file to retry on the next launch.

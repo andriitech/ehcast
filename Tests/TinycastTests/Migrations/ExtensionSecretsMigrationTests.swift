@@ -53,7 +53,9 @@ final class ExtensionSecretsMigrationTests {
     private var doneURL: URL { scratch.url.appending(path: ExtensionSecretsMigration.doneFileName) }
 
     private func recordedDone() throws -> Set<String> {
-        try JSONDecoder().decode(Set<String>.self, from: Data(contentsOf: doneURL))
+        let record = try JSONDecoder().decode(
+            [String: ExtensionSecretsMigration.Stamp].self, from: Data(contentsOf: doneURL))
+        return Set(record.keys)
     }
 
     @Test func plaintextSecretsMoveToTheKeychain() async throws {
@@ -126,15 +128,24 @@ final class ExtensionSecretsMigrationTests {
         #expect(try secretStore.secrets(forFile: Self.file).isEmpty)
     }
 
-    @Test func aCheckedFileIsRecordedAndNotReadAgain() async throws {
+    @Test func anUnchangedCheckedFileIsNotReadAgain() async throws {
+        try writeLegacyFile(legacyWithSecrets())
+        let before = try Data(contentsOf: fileURL)
+        let stamp = try #require(ExtensionSecretsMigration.stamp(of: fileURL))
+        try JSONEncoder().encode([Self.file: stamp]).write(to: doneURL)
+        await migrate()
+        #expect(try Data(contentsOf: fileURL) == before, "a recorded, unchanged file is skipped unread")
+    }
+
+    @Test func aCheckedFileThatGainsPlaintextIsMigratedAgain() async throws {
         try writeLegacyFile(legacyWithSecrets())
         await migrate()
         #expect(try recordedDone() == [Self.file])
 
         try writeLegacyFile(legacyWithSecrets())
-        let rewritten = try Data(contentsOf: fileURL)
         await migrate()
-        #expect(try Data(contentsOf: fileURL) == rewritten, "a recorded file is skipped unread")
+        #expect(!(try String(contentsOf: fileURL, encoding: .utf8)).contains(Self.apiKey))
+        #expect(try recordedDone() == [Self.file])
     }
 
     @Test func aFileThatCouldNotMoveIsRetriedOnTheNextLaunch() async throws {

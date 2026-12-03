@@ -965,7 +965,8 @@ item, and Raycast keeps it encrypted, so extensions park session tokens there. `
 on purpose; Raycast treats it as non-secret and it can reach 10 MB.
 
 An item that can't be read (a locked keychain, a denied access prompt) is never saved over.
-`ExtensionStorage` asks again on a later access, at most every 30 seconds. Edits made meanwhile, to
+`ExtensionStorage` asks again on a later access, at most every 30 seconds. A Keychain prompt the user
+refuses is not shown again until the next launch. Edits made meanwhile, to
 secrets or `LocalStorage`, are held in memory, shown to the extension, and replayed onto the item once
 a read succeeds; only quitting first loses them. While any store extension with synced preferences is
 unreadable, `ExtensionSyncSource` returns no snapshot, since its preferences would sync as cleared.

@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import Testing
 
 @testable import Tinycast
@@ -229,6 +230,20 @@ final class ExtensionStorageTests {
         _ = storage.preference(extension: Self.name, key: "limit")
         #expect(!storage.canReadSecrets(extension: Self.name))
         #expect(items.reads == 1)
+    }
+
+    @Test func aRefusedPromptIsNotAskedAgainThisLaunch() {
+        let items = LockableSecretItems()
+        items.isLocked = true
+        items.failure = errSecUserCanceled
+        let storage = lockedStorage(items)
+
+        storage.setPreference(extension: Self.name, key: "limit", value: .number(25))
+        items.isLocked = false
+        #expect(!storage.canReadSecrets(extension: Self.name))
+        storage.flush()
+        #expect(items.reads == 1)
+        #expect(storage.preference(extension: Self.name, key: "limit") == .number(25))
     }
 
     @Test func everyExtensionHasItsOwnKeychainAccount() {
