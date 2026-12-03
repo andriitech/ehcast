@@ -238,6 +238,32 @@ struct PasteboardTests {
         }
     }
 
+    /// The helper takes a few hundred milliseconds, and a copy made meanwhile must not jump ahead.
+    @Test func aCopyMadeWhileHTMLConvertsLandsAfterIt() async throws {
+        let capture = try Capture(boards.text("before"), in: scratch)
+        capture.manager.start()
+        capture.writeHTML("<p>copied first</p>")
+        capture.pollNow()
+        capture.write("copied second")
+        capture.pollNow()
+        #expect(capture.manager.hasPendingCopies)
+        #expect(capture.store.items.isEmpty)
+        await capture.manager.landPendingCopies()
+        #expect(!capture.manager.hasPendingCopies)
+        #expect(capture.store.items.map(\.text) == ["copied second", "copied first\n"])
+    }
+
+    /// Paste Sequentially waits on this before it reads history, so the walk starts at the copy.
+    @Test func landingAfterADrainRecordsAnHTMLCopyMadeJustBefore() async throws {
+        let capture = try Capture(boards.text("before"), in: scratch)
+        capture.manager.start()
+        capture.writeHTML("<p>copied just before the press</p>")
+        capture.manager.prepareForTinycastPasteboardMutation()
+        capture.write("Ehcast's own paste")
+        await capture.manager.landPendingCopies()
+        #expect(capture.store.items.map(\.text) == ["copied just before the press\n"])
+    }
+
     @Test func rtfReadsAsItsText() {
         let source = NSAttributedString(string: "from rtf")
         let board = boards.make()
@@ -326,9 +352,8 @@ struct PasteboardTests {
         capture.manager.start()
         let png = try #require(Self.bitmap(width: 2, height: 2).representation(using: .png, properties: [:]))
         capture.writeImage(png, as: .png)
-        // Unlocking polls once, which hands the image to the helper.
-        capture.post(.screenIsLocked)
-        capture.post(.screenIsUnlocked)
+        // The poll hands the image to the helper.
+        capture.pollNow()
         capture.manager.prepareForTinycastPasteboardMutation()
         _ = try await Self.firstImage(in: capture.store)
         // The board never moved, so the helper's read succeeds: give it time to land a second row.
@@ -566,6 +591,17 @@ private final class Capture {
     func write(_ text: String) {
         board.declareTypes([.string], owner: nil)
         board.setString(text, forType: .string)
+    }
+
+    func writeHTML(_ markup: String) {
+        board.declareTypes([.html], owner: nil)
+        board.setString(markup, forType: .html)
+    }
+
+    /// Unlocking polls once, which stands in for the timer's next tick.
+    func pollNow() {
+        post(.screenIsLocked)
+        post(.screenIsUnlocked)
     }
 
     func writeImage(_ data: Data, as type: NSPasteboard.PasteboardType) {
