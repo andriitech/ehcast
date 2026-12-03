@@ -877,6 +877,8 @@ repeated `Set-Cookie` headers into one line, so the response splits it back into
 **WebSockets**: `WebSocket` is a global backed by `URLSessionWebSocketTask`. Swift owns the wire and
 the framing, and JS reads a socket by keeping one `receive` call outstanding, so an inbound message
 needs no push channel; sends are chained, because two host calls can otherwise settle out of order.
+When a command ends, its sockets close and the bridge invalidates its `URLSession`, which otherwise
+holds the bridge as its delegate; the next command's first `open` makes a fresh one.
 
 A bundled `ws` never looks at that global. It runs its handshake through `http.request` and waits for
 an `upgrade` carrying a raw socket it frames itself, so the shim answers with one that re-frames RFC

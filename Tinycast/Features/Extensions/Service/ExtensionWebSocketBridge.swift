@@ -47,15 +47,22 @@ final class ExtensionWebSocketBridge: NSObject, Sendable, URLSessionWebSocketDel
 
     /// The context is thrown away between commands, so nothing would read these again.
     func closeAll() {
-        let open = connections.withLock { state -> [Connection] in
-            let all = Array(state.values)
-            state.removeAll()
-            return all
+        let (session, open) = sessionBox.withLock { box -> (URLSession?, [Connection]) in
+            let open = connections.withLock { state -> [Connection] in
+                let all = Array(state.values)
+                state.removeAll()
+                return all
+            }
+            let session = box
+            box = nil
+            return (session, open)
         }
         for connection in open {
             connection.opening?.resume(throwing: SocketError.closed)
             connection.task.cancel(with: .goingAway, reason: nil)
         }
+        // A session holds its delegate strongly until it is invalidated.
+        session?.invalidateAndCancel()
     }
 
     // MARK: - Calls
@@ -74,10 +81,10 @@ final class ExtensionWebSocketBridge: NSObject, Sendable, URLSessionWebSocketDel
         if !protocols.isEmpty {
             request.setValue(protocols.joined(separator: ", "), forHTTPHeaderField: "Sec-WebSocket-Protocol")
         }
-        let task = session().webSocketTask(with: request)
-        let id = task.taskIdentifier
+        var id = 0
         let negotiated = try await withCheckedThrowingContinuation { continuation in
-            connections.withLock { $0[id] = Connection(task: task, opening: continuation) }
+            let task = makeTask(request, opening: continuation)
+            id = task.taskIdentifier
             task.resume()
         }
         return ["id": id, "protocol": negotiated]
@@ -92,7 +99,7 @@ final class ExtensionWebSocketBridge: NSObject, Sendable, URLSessionWebSocketDel
             @unknown default: return ["type": "text", "text": ""]
             }
         } catch {
-            connections.withLock { $0[id] = nil }
+            connections.withLock { if $0[id]?.task === task { $0[id] = nil } }
             let code = task.closeCode
             let clean = code != .invalid
             return [
@@ -133,17 +140,25 @@ final class ExtensionWebSocketBridge: NSObject, Sendable, URLSessionWebSocketDel
 
     // MARK: - Session
 
-    /// Private and ephemeral, like every other networked surface: no cookie jar, no shared cache.
-    private func session() -> URLSession {
+    /// Registered under the session lock, so `closeAll` never misses it or invalidates under it.
+    private func makeTask(
+        _ request: URLRequest, opening: CheckedContinuation<String, Error>
+    ) -> URLSessionWebSocketTask {
         sessionBox.withLock { box in
-            if let existing = box { return existing }
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.httpCookieStorage = nil
-            configuration.urlCache = nil
-            let created = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
-            box = created
-            return created
+            let session = box ?? makeSession()
+            box = session
+            let task = session.webSocketTask(with: request)
+            connections.withLock { $0[task.taskIdentifier] = Connection(task: task, opening: opening) }
+            return task
         }
+    }
+
+    /// Private and ephemeral, like every other networked surface: no cookie jar, no shared cache.
+    private func makeSession() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
     }
 
     // MARK: - URLSessionWebSocketDelegate
@@ -152,19 +167,19 @@ final class ExtensionWebSocketBridge: NSObject, Sendable, URLSessionWebSocketDel
         _ session: URLSession, webSocketTask: URLSessionWebSocketTask,
         didOpenWithProtocol protocolName: String?
     ) {
-        finishOpening(id: webSocketTask.taskIdentifier, result: .success(protocolName ?? ""))
+        finishOpening(webSocketTask, result: .success(protocolName ?? ""))
     }
 
     /// The only place a failed handshake surfaces: `receive` is never reached when one fails.
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        finishOpening(
-            id: task.taskIdentifier,
-            result: .failure(error ?? SocketError.closed))
+        finishOpening(task, result: .failure(error ?? SocketError.closed))
     }
 
-    private func finishOpening(id: Int, result: Result<String, Error>) {
+    /// Matched by task, not id: a new session numbers its tasks from the start again.
+    private func finishOpening(_ task: URLSessionTask, result: Result<String, Error>) {
+        let id = task.taskIdentifier
         let continuation = connections.withLock { state -> CheckedContinuation<String, Error>? in
-            guard let opening = state[id]?.opening else { return nil }
+            guard state[id]?.task === task, let opening = state[id]?.opening else { return nil }
             state[id]?.opening = nil
             if case .failure = result { state[id] = nil }
             return opening
