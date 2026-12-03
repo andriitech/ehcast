@@ -92,9 +92,10 @@ struct EmojiScreen: PaletteScreen {
         vm.emojiGridColumnsOverride = next == defaultColumns ? nil : next
     }
 
-    /// Blind to the filter and query, so only a use or a density change rewrites it.
-    var frequentlyUsed: [String] {
-        EmojiGrid.frequentlyUsed(frequent, in: index, columns: columns).map(\.glyph)
+    /// Blind to the filter and query; nil until the catalog loads, so its arrival moves no selection.
+    var frequentlyUsed: [String]? {
+        guard index.isLoaded else { return nil }
+        return EmojiGrid.frequentlyUsed(frequent, in: index, columns: columns).map(\.glyph)
     }
 
     func frequentlyUsedChanged(from old: [String], to new: [String]) {
@@ -135,6 +136,7 @@ struct EmojiScreen: PaletteScreen {
         let sections = sections
         if !index.isLoaded {
             EmptyResults(text: String(localized: "Loading emoji…"))
+                .task { await index.prepare() }
         } else if sections.isEmpty {
             EmptyResults(text: String(localized: "No emoji found"))
         } else {

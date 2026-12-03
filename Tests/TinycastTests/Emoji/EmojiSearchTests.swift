@@ -40,6 +40,18 @@ struct EmojiSearchTests {
         }
     }
 
+    @Test func theCatalogWaitsForTheFirstPrepareAndConcurrentCallersShareIt() async {
+        let index = EmojiIndex()
+        #expect(!index.isLoaded)
+        async let first: Void = index.prepare()
+        async let second: Void = index.prepare()
+        _ = await (first, second)
+        #expect(index.isLoaded)
+        let entries = index.entries
+        await index.prepare()
+        #expect(index.entries == entries)
+    }
+
     @Test(arguments: [
         ("pray", "🙏", 5), (":+1:", "👍", 1), (":-1:", "👎", 1), (":rocket:", "🚀", 1),
         ("hand waving", "👋", 1), ("face joy", "😂", 1), ("tears joy", "😂", 1), ("birthday", "🎂", 1),
