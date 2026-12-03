@@ -52,6 +52,15 @@ nonisolated enum ClipboardTextWorker {
             outputLimit: maximumImageBytes, timeout: timeout, priority: .utility)
     }
 
+    /// TIFF bytes a drain took off the board, re-encoded as PNG where the decode can't stay resident.
+    static func png(
+        fromTIFF tiff: Data, executable: URL = executable, timeout: Duration = .seconds(30)
+    ) async throws -> Data {
+        try await run(
+            executable, arguments: ["image-png"], input: tiff, outputLimit: maximumImageBytes,
+            timeout: timeout, priority: .utility)
+    }
+
     private static func text(_ data: Data) throws(Failure) -> String {
         guard let text = String(data: data, encoding: .utf8) else { throw .recognition }
         return text

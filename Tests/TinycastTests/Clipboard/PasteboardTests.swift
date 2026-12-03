@@ -308,6 +308,34 @@ struct PasteboardTests {
         }
     }
 
+    /// The reported loss: Ehcast's own write lands before any helper could read the copy.
+    @Test func anImageCopiedJustBeforeEhcastWritesStillReachesHistory() async throws {
+        let capture = try Capture(boards.text("before"), in: scratch)
+        capture.manager.start()
+        capture.writeImage(try #require(Self.bitmap(width: 5, height: 3).tiffRepresentation), as: .tiff)
+        capture.manager.prepareForTinycastPasteboardMutation()
+        capture.write("Ehcast's own paste")
+        let image = try await Self.firstImage(in: capture.store)
+        let decoded = try #require(NSBitmapImageRep(data: try Data(contentsOf: URL(filePath: image))))
+        #expect((decoded.pixelsWide, decoded.pixelsHigh) == (5, 3))
+    }
+
+    /// The poll's helper is still reading when the drain takes the bytes, so only one may record it.
+    @Test func aDrainOvertakingTheHelpersReadRecordsTheImageOnce() async throws {
+        let capture = try Capture(boards.text("before"), in: scratch)
+        capture.manager.start()
+        let png = try #require(Self.bitmap(width: 2, height: 2).representation(using: .png, properties: [:]))
+        capture.writeImage(png, as: .png)
+        // Unlocking polls once, which hands the image to the helper.
+        capture.post(.screenIsLocked)
+        capture.post(.screenIsUnlocked)
+        capture.manager.prepareForTinycastPasteboardMutation()
+        _ = try await Self.firstImage(in: capture.store)
+        // The board never moved, so the helper's read succeeds: give it time to land a second row.
+        try await Task.sleep(for: .seconds(3))
+        #expect(capture.store.items.count(where: { $0.imagePath != nil }) == 1)
+    }
+
     // MARK: Writing entries back
 
     @Test func aFileEntryWritesBackAsTheFileAndItsPath() throws {
@@ -436,6 +464,16 @@ struct PasteboardTests {
         return rep
     }
 
+    /// Images land after a detached blob write, so a suite has to wait for the row.
+    private static func firstImage(in store: ClipboardStore) async throws -> String {
+        for _ in 0..<200 {
+            if let path = store.items.lazy.compactMap(\.imagePath).first { return path }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        Issue.record("no image reached history in 10 s")
+        throw CancellationError()
+    }
+
     private static func loadedWebKitImages() -> Int {
         (0..<_dyld_image_count()).count(where: { index in
             _dyld_get_image_name(index).map { String(cString: $0).contains("/WebKit.framework/") } ?? false
@@ -528,6 +566,11 @@ private final class Capture {
     func write(_ text: String) {
         board.declareTypes([.string], owner: nil)
         board.setString(text, forType: .string)
+    }
+
+    func writeImage(_ data: Data, as type: NSPasteboard.PasteboardType) {
+        board.declareTypes([type], owner: nil)
+        board.setData(data, forType: type)
     }
 
     func post(_ name: Notification.Name) {

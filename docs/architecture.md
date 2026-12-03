@@ -132,7 +132,8 @@ Its `html` mode reads a copied HTML fragment from stdin and answers with its pla
 which the HTML importer loads for good, never enters the app. Its `pasteboard-image` mode is the one
 that reads the clipboard: handed a board's name and the change count the poll saw, it answers with
 that copy's image as PNG, so a screenshot's TIFF bytes, which the pasteboard copies three times and
-caches, never enter the app.
+caches, never enter the app on a poll. Its `image-png` mode re-encodes TIFF bytes from stdin, for the
+one copy a drain had to take off the board before Ehcast overwrote it.
 
 Dictation similarly runs its model adapters in a bundled helper, with bounded in-memory audio and
 text over pipes. The coordinator keeps microphone capture, UI and insertion in Ehcast; the model
