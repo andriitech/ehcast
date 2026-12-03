@@ -237,8 +237,8 @@ enum ExtensionCatalog {
         for file in files where isSymbolicLink(source.appendingPathComponent(file)) {
             throw InstallError.unsafeLink(file)
         }
-        for folder in ["assets", "node_modules"] {
-            try rejectEscapingLinks(in: source.appendingPathComponent(folder), within: source)
+        for item in files + ["assets", "node_modules"] {
+            try rejectEscapingLinks(in: source.appendingPathComponent(item), within: source)
         }
 
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -321,16 +321,22 @@ enum ExtensionCatalog {
             throw InstallError.unsafeLink(shown)
         }
         var folded = relative.dropLast()
+        var descended = false
         for component in target.split(separator: "/") where component != "." {
             guard component == ".." else {
                 folded.append(String(component))
+                descended = true
                 continue
             }
-            guard !folded.isEmpty else { throw InstallError.unsafeLink(shown) }
+            // `link/..` climbs from wherever that link lands, which no lexical fold can follow.
+            guard !descended, !folded.isEmpty else { throw InstallError.unsafeLink(shown) }
             folded.removeLast()
         }
-        // The lexical fold can't see a link it passes through; the real chain must agree.
-        guard canonicalComponents(of: item).starts(with: base) else { throw InstallError.unsafeLink(shown) }
+        // A live target must resolve inside too; a dangling one can't, so the fold alone decides.
+        let isLive = FileManager.default.fileExists(atPath: item.path)
+        guard !isLive || canonicalComponents(of: item).starts(with: base) else {
+            throw InstallError.unsafeLink(shown)
+        }
     }
 
     /// `lstat`, never `stat`, so a link to something missing still counts as a link.

@@ -65,7 +65,7 @@ struct ExtensionInstallPathTests {
         #expect(try snapshot() == before)
     }
 
-    @Test(arguments: [LinkCase.absolute, .relativeEscape, .deepRelativeEscape, .assetsFolder])
+    @Test(arguments: LinkCase.allCases)
     func installRefusesALinkOutOfThePackage(_ link: LinkCase) throws {
         try writePackage(name: "linker")
         try link.plant(in: source, outside: outside)
@@ -159,7 +159,7 @@ struct ExtensionInstallPathTests {
         #expect(try snapshot() == before)
     }
 
-    @Test(arguments: [LinkCase.absolute, .relativeEscape, .deepRelativeEscape, .assetsFolder])
+    @Test(arguments: LinkCase.allCases)
     func anExtractedArchiveWithALinkOutIsRefused(_ link: LinkCase) throws {
         try writePackage(name: "archived")
         try link.plant(in: source, outside: outside)
@@ -177,10 +177,19 @@ struct ExtensionInstallPathTests {
         try ExtensionCatalog.rejectEscapingLinks(in: source, within: source)
     }
 
+    @Test func aDanglingLinkThatStaysInsideIsAccepted() throws {
+        try writePackage(name: "archived")
+        let bin = source.appending(path: "node_modules/.bin", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            atPath: bin.appending(path: "gone").path, withDestinationPath: "../gone/cli.js")
+        try ExtensionCatalog.rejectEscapingLinks(in: source, within: source)
+    }
+
     // MARK: - Fixtures
 
     enum LinkCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
-        case absolute, relativeEscape, deepRelativeEscape, assetsFolder
+        case absolute, relativeEscape, deepRelativeEscape, assetsFolder, climbThroughLink, commandFolder
 
         var testDescription: String { rawValue }
 
@@ -206,6 +215,18 @@ struct ExtensionInstallPathTests {
                     withDestinationPath: "../../../../outside")
             case .assetsFolder:
                 try fm.createSymbolicLink(atPath: assets.path, withDestinationPath: "../outside")
+            case .climbThroughLink:
+                try fm.createDirectory(at: assets, withIntermediateDirectories: true)
+                try fm.createSymbolicLink(atPath: assets.appending(path: "up").path, withDestinationPath: "..")
+                try fm.createSymbolicLink(
+                    atPath: assets.appending(path: "secret").path, withDestinationPath: "up/../../missing/key")
+            case .commandFolder:
+                let command = source.appending(path: "index.js", directoryHint: .isDirectory)
+                try fm.removeItem(at: command)
+                try fm.createDirectory(at: command, withIntermediateDirectories: true)
+                try fm.createSymbolicLink(
+                    atPath: command.appending(path: "secret").path,
+                    withDestinationPath: outside.appending(path: "sentinel.txt").path)
             }
         }
     }
