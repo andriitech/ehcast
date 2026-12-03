@@ -203,11 +203,43 @@ struct UpdatesTests {
         #expect(release.signatureURL == nil)
     }
 
-    @Test func theDeveloperIDRequirementCompiles() {
-        var requirement: SecRequirement?
-        let status = SecRequirementCreateWithString(BundleSignature.developerID as CFString, [], &requirement)
-        #expect(status == errSecSuccess)
-        #expect(requirement != nil)
+    @Test func aReleaseRequirementPinsItsTeamAsAConjunct() throws {
+        let text = try #require(BundleSignature.developerID(teams: ["ABCDE12345"]))
+        let canonical = try canonicalRequirement(text)
+        #expect(canonical.hasPrefix("anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6]"))
+        #expect(canonical.hasSuffix(" exists */ and certificate leaf[subject.OU] = ABCDE12345"))
+    }
+
+    @Test func anotherTeamIsNotAcceptedEvenWithTheReleaseKey() throws {
+        let text = try #require(BundleSignature.developerID(teams: ["ABCDE12345"]))
+        let canonical = try canonicalRequirement(text)
+        #expect(!canonical.contains("ZYXWV98765"))
+        #expect(canonical.components(separatedBy: "subject.OU").count == 2)
+    }
+
+    @Test func aPlannedSuccessorTeamIsAcceptedAlongsideTheCurrentOne() throws {
+        let text = try #require(BundleSignature.developerID(teams: ["ZYXWV98765", "ABCDE12345", "ABCDE12345"]))
+        let canonical = try canonicalRequirement(text)
+        #expect(canonical.hasSuffix(
+            " and (certificate leaf[subject.OU] = ABCDE12345 or certificate leaf[subject.OU] = ZYXWV98765)"))
+    }
+
+    @Test(arguments: [
+        [String](), ["ABCDE1234"], ["abcde12345"], ["ABCDE123456"],
+        [#"A" or anchor apple generic or "B"#], ["ABCDE 2345"]
+    ])
+    func noUsableTeamTrustsNothingThroughTheReleaseKey(_ teams: [String]) {
+        #expect(BundleSignature.developerID(teams: teams) == nil)
+    }
+
+    @Test func aMalformedTeamIsDroppedRatherThanSpliced() throws {
+        let text = try #require(BundleSignature.developerID(teams: [#"X" or anchor trusted"#, "ABCDE12345"]))
+        #expect(!text.contains("anchor trusted"))
+        #expect(try canonicalRequirement(text).hasSuffix(" and certificate leaf[subject.OU] = ABCDE12345"))
+    }
+
+    @Test func successorTeamsAreWellFormed() {
+        #expect(BundleSignature.successorTeams.allSatisfy(BundleSignature.isTeamIdentifier))
     }
 
     @Test(arguments: [true, false])
@@ -324,5 +356,13 @@ struct UpdatesTests {
 
     private func feedWithAssets(_ assets: [String], tag: String = "v0.3.0") throws -> Data {
         try JSONEncoder().encode([Release(tag: tag, assets: assets)])
+    }
+
+    private func canonicalRequirement(_ text: String) throws -> String {
+        var requirement: SecRequirement?
+        try #require(SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess)
+        var canonical: CFString?
+        try #require(SecRequirementCopyString(try #require(requirement), [], &canonical) == errSecSuccess)
+        return try #require(canonical) as String
     }
 }
