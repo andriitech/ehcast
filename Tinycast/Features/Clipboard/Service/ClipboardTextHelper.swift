@@ -14,6 +14,9 @@ nonisolated enum ClipboardTextHelper {
         if CommandLine.arguments.count == 4, CommandLine.arguments[1] == "pasteboard-image" {
             exit(writePasteboardImage() ? 0 : 1)
         }
+        if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "image-png" {
+            exit(writePNGFromInput() ? 0 : 1)
+        }
         guard CommandLine.arguments.count == 3,
             ["image", "pdf"].contains(CommandLine.arguments[1])
         else { exit(2) }
@@ -47,6 +50,14 @@ nonisolated enum ClipboardTextHelper {
                 ? data : NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]),
             // A copy that landed mid-read would record its pixels under the earlier copy.
             board.changeCount == changeCount
+        else { return false }
+        return (try? FileHandle.standardOutput.write(contentsOf: png)) != nil
+    }
+
+    /// `image-png`: TIFF bytes on stdin, the same pixels as PNG on stdout.
+    private static func writePNGFromInput() -> Bool {
+        guard let data = try? FileHandle.standardInput.readToEnd(),
+            let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
         else { return false }
         return (try? FileHandle.standardOutput.write(contentsOf: png)) != nil
     }

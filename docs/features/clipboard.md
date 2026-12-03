@@ -71,11 +71,14 @@
 - **No HTML is ever imported in the app process.** `NSAttributedString`'s HTML importer loads WebKit
   for the rest of the process's life, so a copied HTML fragment goes down the helper's stdin in its
   `html` mode and only the plain text comes back.
-- **No copied image's bytes are ever read in the app process.** Reading a 5K TIFF screenshot off the
+- **A polled image's bytes are never read in the app process.** Reading a 5K TIFF screenshot off the
   pasteboard costs about three copies of it, and AppKit caches one until the next copy: 170 MB at
   peak and about 115 MB still in the footprint afterwards. The poll only checks that `.png` or
   `.tiff` is present, and the helper's `pasteboard-image` mode reads that board, re-encodes a TIFF,
-  and answers with the PNG.
+  and answers with the PNG. The one exception is a drain before Ehcast writes the pasteboard: the
+  helper refuses a board that has moved on, so the drain takes the copy's raw bytes itself (one
+  copy, freed after the write) and hands a TIFF to the helper's `image-png` mode to re-encode. It
+  also claims any read a helper still has in flight, so that copy is recorded once.
 
 ## Poll-based capture
 
@@ -593,7 +596,8 @@ writes nothing, so the same press moves on to the next entry.
 
 **A press drains the poller before it writes**, through `prepareForTinycastPasteboardMutation`. A
 copy made inside the 0.5s poll interval would otherwise be overwritten unrecorded, and the walk
-would start one entry too old.
+would start one entry too old. An image copy is taken off the board in that drain rather than left
+to the helper, which would find the press's own write there instead.
 
 **What keeps a walk going is the pasteboard count its own write left.** Any other count means the
 user copied since, and a pause of `PasteSequence.idleTimeout` (60s) since the last paste does the

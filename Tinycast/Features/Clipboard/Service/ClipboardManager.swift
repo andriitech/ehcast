@@ -34,6 +34,13 @@ final class ClipboardManager: PasteboardCaptureControlling {
     private var lastChangeCount = 0
     private var isCapturing = false
     private var isCapturePaused = false
+    /// Image copies a helper is still reading, by change count; whoever removes one records it.
+    private var pendingImages: [Int: PendingImage] = [:]
+
+    private struct PendingImage {
+        let sourceBundleID: String?
+        let capture: UUID
+    }
 
     init(
         store: ClipboardStore, settings: AppSettings, pasteboard: NSPasteboard = .general,
@@ -145,7 +152,26 @@ final class ClipboardManager: PasteboardCaptureControlling {
     // Drain first: the real copy must reach history before we overwrite the pasteboard.
     func prepareForTinycastPasteboardMutation() {
         guard isCapturing else { return }
-        poll()
+        poll(readingImagesInHelper: false)
+        takePendingImage()
+    }
+
+    /// The helper reads by change count and our write moves it, so the bytes are taken off the board
+    /// here. Only a drain pays for the read in-app; the TIFF decode still happens in the helper.
+    private func takePendingImage() {
+        guard let pending = pendingImages.removeValue(forKey: pasteboard.changeCount),
+            let type = pasteboard.availableType(from: [.png, .tiff]),
+            let data = pasteboard.data(forType: type)
+        else { return }
+        let store = store
+        guard type == .tiff else {
+            store.addImage(data, sourceBundleID: pending.sourceBundleID, capture: pending.capture)
+            return
+        }
+        Task {
+            guard let png = try? await ClipboardTextWorker.png(fromTIFF: data) else { return }
+            store.addImage(png, sourceBundleID: pending.sourceBundleID, capture: pending.capture)
+        }
     }
 
     /// For a ⌘C Ehcast sends itself, whose copy is read and restored but never recorded.
@@ -203,7 +229,7 @@ final class ClipboardManager: PasteboardCaptureControlling {
         return !roots.contains { path.hasPrefix($0) }
     }
 
-    private func poll() {
+    private func poll(readingImagesInHelper: Bool = true) {
         let pb = pasteboard
         guard !isCapturePaused, pb.changeCount != lastChangeCount else { return }
         lastChangeCount = pb.changeCount
@@ -234,17 +260,10 @@ final class ClipboardManager: PasteboardCaptureControlling {
 
         // Never read here: the pixels and any TIFF→PNG re-encode stay in `ClipboardTextHelper`.
         if pb.availableType(from: [.png, .tiff]) != nil {
-            let store = store
-            let capture = store.captureGeneration
-            let board = pb.name.rawValue
             let changeCount = lastChangeCount
-            Task {
-                guard
-                    let png = try? await ClipboardTextWorker.png(
-                        onPasteboard: board, changeCount: changeCount)
-                else { return }
-                store.addImage(png, sourceBundleID: sourceBundleID, capture: capture)
-            }
+            pendingImages[changeCount] = PendingImage(
+                sourceBundleID: sourceBundleID, capture: store.captureGeneration)
+            if readingImagesInHelper { readPendingImage(changeCount, onPasteboard: pb.name.rawValue) }
             return
         }
 
@@ -259,6 +278,17 @@ final class ClipboardManager: PasteboardCaptureControlling {
                 addRichText(text, sourceBundleID: sourceBundleID)
             }
         case nil: return
+        }
+    }
+
+    private func readPendingImage(_ changeCount: Int, onPasteboard board: String) {
+        let store = store
+        Task { [weak self] in
+            let png = try? await ClipboardTextWorker.png(onPasteboard: board, changeCount: changeCount)
+            // Gone means a drain took this copy's bytes first and has recorded it already.
+            guard let pending = self?.pendingImages.removeValue(forKey: changeCount), let png
+            else { return }
+            store.addImage(png, sourceBundleID: pending.sourceBundleID, capture: pending.capture)
         }
     }
 
