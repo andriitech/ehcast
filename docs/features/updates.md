@@ -24,11 +24,19 @@ uninstall` and `brew list` keep working unchanged.
 - **Two independent trust roots, either of which may change alone.** A downloaded bundle is trusted
   when its seal passes strict validation, nested helpers included, _and_ either its zip carries a
   valid Ed25519 signature from the release key in `TinycastUpdatePublicKey` and the bundle is
-  Developer ID signed by any team, or it satisfies the running copy's own designated requirement.
-  Nothing is pinned: a new Apple team still updates through the key, and a new key through an
-  unchanged identity. Changing both in one release strands everyone. `notarized` is deliberately not
-  checked: it resolves the ticket through `syspolicyd` or the network, so an offline Mac would
-  refuse a bundle the signature already proves is ours.
+  Developer ID signed by a pinned team, or it satisfies the running copy's own designated
+  requirement. The key alone never moves a build to another team, so a leaked key plus any paid
+  Developer ID account installs nothing. A new key still updates through an unchanged identity.
+  Changing both in one release strands everyone. `notarized` is deliberately not checked: it
+  resolves the ticket through `syspolicyd` or the network, so an offline Mac would refuse a bundle
+  the signature already proves is ours.
+- **The pinned teams are the running copy's own and `BundleSignature.successorTeams`.** The running
+  team comes from its signature, so a fork signed with its own Developer ID needs no edit. To move
+  to a new Apple team, add its Team ID to `successorTeams` in a release the current team signs, wait
+  for that release to spread, and only then sign with the new team; a copy that skipped the
+  announcing release falls back to the designated-requirement path, which a new team also fails, so
+  it needs a manual install. A running copy with no Team ID, like a self-signed build, trusts
+  nothing through the key.
 - **A build only ever updates within its own channel.** The channels are separate bundle ids installed
   side by side; crossing would mean installing a different app. `com.abueammar.tinycast.dev` never updates
   at all, and does not advertise the command.
