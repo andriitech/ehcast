@@ -1,0 +1,74 @@
+import Foundation
+
+/// Moves the secrets older releases kept in plaintext `extension-data/` into the Keychain.
+enum ExtensionSecretsMigration {
+    /// Each key on its own, so one garbled section can't take the others' values with it.
+    private struct Legacy: Decodable {
+        var preferences: [String: ExtensionStorage.StoredValue] = [:]
+        var oauthTokens: [String: String] = [:]
+        var formValues: [String: [String: String]] = [:]
+        var localStorage: [String: ExtensionStorage.StoredValue] = [:]
+        var sealedLocalStorage: Data?
+
+        enum CodingKeys: String, CodingKey {
+            case preferences, oauthTokens, formValues, localStorage, sealedLocalStorage
+        }
+
+        init(from decoder: Decoder) throws {
+            let file = try decoder.container(keyedBy: CodingKeys.self)
+            func section<T: Decodable>(_ key: CodingKeys) -> T? {
+                try? file.decodeIfPresent(T.self, forKey: key)
+            }
+            preferences = section(.preferences) ?? [:]
+            oauthTokens = section(.oauthTokens) ?? [:]
+            formValues = section(.formValues) ?? [:]
+            localStorage = section(.localStorage) ?? [:]
+            sealedLocalStorage = section(.sealedLocalStorage)
+        }
+    }
+
+    private static let movedKeys = ["preferences", "oauthTokens", "formValues", "localStorage"]
+    /// A byte scan first, so a launch after the move never parses a `Cache` of up to 10 MB.
+    private static let markers = movedKeys.map { Data("\"\($0)\"".utf8) }
+
+    static func run(
+        directory: URL = ExtensionCatalog.storageDirectory(),
+        secretStore: ExtensionSecretStore = .keychain
+    ) {
+        let files =
+            (try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        for file in files where file.pathExtension == "json" {
+            migrate(file, secretStore: secretStore)
+        }
+    }
+
+    /// Rewritten only once the Keychain holds its secrets, so a failure retries on the next launch.
+    private static func migrate(_ file: URL, secretStore: ExtensionSecretStore) {
+        guard let data = try? Data(contentsOf: file),
+            markers.contains(where: { data.range(of: $0) != nil }),
+            var json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+            movedKeys.contains(where: { json[$0] != nil })
+        else { return }
+        let name = file.deletingPathExtension().lastPathComponent
+        guard var secrets = try? secretStore.secrets(forFile: name) else { return }
+        let legacy = try? JSONDecoder().decode(Legacy.self, from: data)
+        secrets.preferences.merge(legacy?.preferences ?? [:]) { current, _ in current }
+        secrets.oauthTokens.merge(legacy?.oauthTokens ?? [:]) { current, _ in current }
+        secrets.formValues.merge(legacy?.formValues ?? [:]) { current, old in
+            current.merging(old) { kept, _ in kept }
+        }
+        var sealed: Data?
+        if let plaintext = legacy?.localStorage, !plaintext.isEmpty {
+            let current = legacy?.sealedLocalStorage.flatMap(secrets.openLocalStorage) ?? [:]
+            guard let bytes = try? secrets.sealLocalStorage(current.merging(plaintext) { kept, _ in kept })
+            else { return }
+            sealed = bytes
+        }
+        guard (try? secretStore.save(secrets, forFile: name)) != nil else { return }
+        for key in movedKeys { json.removeValue(forKey: key) }
+        if let sealed { json["sealedLocalStorage"] = sealed.base64EncodedString() }
+        guard let rewritten = try? JSONSerialization.data(withJSONObject: json) else { return }
+        try? rewritten.write(to: file, options: .atomic)
+    }
+}

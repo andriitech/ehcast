@@ -133,7 +133,8 @@ than shared-memory coordination. If native shared buffers are available, both gl
 | `Service/ExtensionFetcher.swift`              | HTTP over `URLSession` or a Unix socket, plus async `exec` collection and the shared PATH resolver         |
 | `Service/ExtensionWebSocketBridge.swift`      | `URLSessionWebSocketTask` connections, opened and read from JS                                             |
 | `Service/ExtensionNameResolver.swift`         | `getaddrinfo`, which is how a `.local` name resolves                                                       |
-| `Service/ExtensionStorage.swift`              | per-extension `LocalStorage`, `Cache` and preference values (one JSON file each)                           |
+| `Service/ExtensionStorage.swift`              | per-extension `LocalStorage` (sealed), `Cache` and dropdown state in one JSON file; secrets via the next row |
+| `Service/ExtensionSecretStore.swift`          | one Keychain item per extension: preferences, OAuth tokens, stored form fields and the `LocalStorage` key  |
 | `Service/ExtensionCommandMetadataStore.swift` | every command's subtitle override, refresh bookkeeping and menu-bar state, in one small file               |
 | `Service/ExtensionCatalog.swift`              | discovery on disk, install, uninstall, import-from-Raycast                                                 |
 | `Service/ExtensionCleanup.swift`              | the build workspace's name, the launch sweep, and reclaiming orphans                                       |
@@ -309,7 +310,8 @@ screens hold (see [palette.md](palette.md)).
 - **Form**: label-left/control-right rows. Field values live in the extension (React owns them); every
   edit dispatches `onTinycastChange` and the resulting re-render is what updates the control, so
   `defaultValue`, a controlled `value`, and `ref.reset()` all behave. `Action.SubmitForm` saves each
-  `storeValue` field to `ExtensionStorage.formValues`, keyed by command and field id, and the launch
+  `storeValue` field to the extension's Keychain item, keyed by command and field id (the runtime
+  can't tell a `Form.PasswordField` from the rest, so every field goes there), and the launch
   context hands them back so the field starts from the saved value on its first render; a controlled
   `value` always wins. **A form takes the whole
   keyboard**: its fields _are_ the palette's rows, so the search field is hidden and the header left
@@ -480,7 +482,7 @@ mirrors in `MainAppStatus`. Every change is the main app's: installs, imports, u
 `ExtensionCall`s the pane awaits, with progress on the way, and appearance, background, menu-bar and
 preference edits are `SettingsAction`s. Settings' process never writes extension storage, so a
 running command's own writes cannot be overwritten; it asks the questions (consent, uninstall,
-cleanup) and clears build leftovers itself, since those are files only. A later extensions process
+cleanup) and clears leftovers itself, since no installed extension owns one. A later extensions process
 sits behind the same calls, with no change to the pane.
 
 ## Installing extensions
@@ -925,7 +927,8 @@ never shares with an installed copy.
 | What                                               | Where                                                 | Gone on uninstall |
 | -------------------------------------------------- | ----------------------------------------------------- | ----------------- |
 | The extension                                      | `extensions/<name>/`                                  | yes               |
-| `LocalStorage`, `Cache`, preferences, OAuth tokens | `extension-data/<safe name>.json`                     | yes               |
+| `LocalStorage` (AES-GCM), `Cache`, dropdown state  | `extension-data/<safe name>.json`                     | yes               |
+| Preferences, OAuth tokens, form fields             | Keychain → `<bundle id>.extension-secrets`            | yes               |
 | Command subtitle, refresh state                    | `extension-commands.json`                             | yes               |
 | Installed store version                            | `extension-versions.json`                             | yes               |
 | `environment.supportPath`                          | `extension-support/<safe name>/`                      | yes               |
@@ -936,6 +939,10 @@ never shares with an installed copy.
 | User alias                                         | `UserDefaults` → `launcherAliases`                    | yes               |
 | Launch ranking                                     | `launcher-ranking.json`                               | yes               |
 
+`LocalStorage` is sealed with AES-GCM under a key kept in that same Keychain item: it can outgrow an
+item, and Raycast keeps it encrypted, so extensions park session tokens there. `Cache` stays plaintext
+on purpose; Raycast treats it as non-secret and it can reach 10 MB.
+
 `ExtensionCatalog.safeName` maps an npm-style name onto one path segment, and is the **only** copy of
 that mapping: a second one that drifts orphans every file the first one wrote.
 
@@ -943,6 +950,12 @@ The last four rows are pruned by `ExtensionCoordinator.removeExtensionReferences
 `ExtensionManager.onDidUninstall`. An extension's `preferenceKey` is its entry id, because it has no
 bundle id, so `extension:<name>/<command>` is what those stores are keyed by. `CustomCommandCoordinator`
 and `QuicklinkCoordinator` prune the same stores the same way; extensions are not a special case.
+
+Settings → Extensions → **Clean Up…** (`ExtensionCleanup.clean`) removes what an uninstall that never
+ran left behind: `extension-support/` directories and `extension-data/` files no installed extension
+names, and every `extension-secrets` Keychain item no installed extension's
+`ExtensionSecretStore.account(forFile:)` hashes to. The Keychain side lists that one service's accounts
+rather than following the data files, because an extension that only set preferences never wrote one.
 
 **Builds happen in `$TMPDIR/tinycast-install-<UUID>/`**, named by `ExtensionCleanup.workspace` so the
 sweep below cannot disagree about what a workspace is called. A `defer` removes it on every exit an

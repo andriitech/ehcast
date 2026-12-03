@@ -62,6 +62,22 @@ struct KeychainSecretStore: Sendable {
         }
     }
 
+    /// Attributes only, never `kSecReturnData`, so listing the scope reads no secret.
+    func accounts() throws -> [UUID] {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+            kSecReturnAttributes as String: true
+        ]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return [] }
+        guard status == errSecSuccess else { throw StoreError.keychain(status) }
+        let items = result as? [[String: Any]] ?? []
+        return items.compactMap { ($0[kSecAttrAccount as String] as? String).flatMap { UUID(uuidString: $0) } }
+    }
+
     /// One JSON item per account; a failed read throws, a garbled item reads as none.
     func values(for account: UUID) throws -> [String: String] {
         guard let stored = try secret(for: account) else { return [:] }

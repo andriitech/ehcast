@@ -349,6 +349,7 @@ final class AppCore {
             }
 
             clipboardCoordinator.applyEnabled()
+            ExtensionSecretsMigration.run()
             extensions.start(appIndex: appIndex, coordinator: extensionCoordinator)
             extensionCoordinator.applyEnabled()
             fileSearchCoordinator.applyEnabled()
