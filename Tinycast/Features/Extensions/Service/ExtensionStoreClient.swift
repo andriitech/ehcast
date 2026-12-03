@@ -64,14 +64,17 @@ struct ExtensionStoreClient: Sendable {
                 String(localized: "\(source.summary) is too large to download."))
         }
 
+        // Every path is checked before the first write, so a refused tree leaves nothing behind.
+        let files = try tree.tree.filter(\.isFile).map { entry in
+            (entry, try Self.checkoutTarget(of: entry.path, in: destination, source: source))
+        }
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
-        for entry in tree.tree where entry.isFile {
+        for (entry, target) in files {
             let components = entry.path.split(separator: "/").map(String.init)
             guard !components.contains(where: Self.skippedDirectories.contains),
                 let raw = source.rawURL(for: entry.path)
             else { continue }
-            let target = components.reduce(destination) { $0.appendingPathComponent($1) }
             try fileManager.createDirectory(
                 at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             try await get(raw).write(to: target, options: .atomic)
@@ -79,6 +82,27 @@ struct ExtensionStoreClient: Sendable {
                 try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path)
             }
         }
+    }
+
+    /// GitHub's fsck refuses such names, but the response is still untrusted: refuse the download.
+    static func checkoutTarget(
+        of path: String, in destination: URL, source: ExtensionGitHubSource
+    ) throws -> URL {
+        let components = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        let root = destination.standardizedFileURL.pathComponents
+        let target = components.reduce(destination) { $0.appendingPathComponent($1) }
+        guard !path.hasPrefix("/"), !components.contains(where: { ["", ".", ".."].contains($0) }),
+            !path.contains("\0"), target.standardizedFileURL.pathComponents.starts(with: root),
+            target.standardizedFileURL.pathComponents.count > root.count
+        else {
+            throw ExtensionStoreError.rejected(
+                String(
+                    localized: """
+                        \(source.summary) contains a file path outside its own folder, so it wasn't \
+                        downloaded.
+                        """))
+        }
+        return target
     }
 
     /// Walks a path to the tree it names: the trees API takes a sha, and a ref only for the root.

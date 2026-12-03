@@ -550,7 +550,10 @@ budget of 60 an hour per IP. Color Picker has 17 directories, so an install used
 three of them exhausted the hour. Walking `<path>` to its sha and asking for that tree with
 `recursive=1` costs one call per path segment plus one, whatever the folder holds, and the file bodies
 come from `raw.githubusercontent.com`, which the API budget does not count. A `truncated` listing is a
-prefix, so it throws rather than install part of an extension. A 404 from the API is reported as a
+prefix, so it throws rather than install part of an extension. **Every tree path must be plain
+relative segments that stay in the checkout**: one with `..`, `.`, an empty segment or a leading `/`
+refuses the whole download before any file is written. GitHub should never serve such a path, but the
+response is untrusted. A 404 from the API is reported as a
 missing repository or branch: anonymous requests cannot tell a private repository from no repository.
 
 Installing runs `<package manager> install --ignore-scripts`, then

@@ -1195,6 +1195,58 @@
         }
       }
     },
+    "%@ contains a file path outside its own folder, so it wasn't downloaded." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ enthält einen Dateipfad außerhalb des eigenen Ordners und wurde daher nicht geladen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ contiene una ruta de archivo fuera de su propia carpeta, así que no se descargó."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ contient un chemin de fichier hors de son propre dossier, il n’a donc pas été téléchargé."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@には自身のフォルダ外を指すファイルパスが含まれているため、ダウンロードされませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 자체 폴더 밖을 가리키는 파일 경로가 있어 다운로드하지 않았습니다."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ contém um caminho de arquivo fora da própria pasta, por isso não foi baixado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ содержит путь к файлу за пределами своей папки, поэтому загрузка отменена."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 包含指向其自身文件夹之外的文件路径，因此未下载。"
+          }
+        }
+      }
+    },
     "%@ could not finish the response." : {
       "localizations" : {
         "de" : {
