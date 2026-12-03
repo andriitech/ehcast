@@ -7,7 +7,7 @@ import Testing
 
 @MainActor
 struct BackupArchiveTests {
-    private let scratch: ScratchDirectory
+    let scratch: ScratchDirectory
     private let date = Date(timeIntervalSince1970: 1_700_000_000)
     private var root: URL { scratch.url }
 

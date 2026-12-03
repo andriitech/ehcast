@@ -85,6 +85,25 @@ enum BackupActions {
         }.value
     }
 
+    /// Settings holds only the preview's counts, so it reads the commands itself for the dialog.
+    static func readCustomCommands(
+        at file: URL, expecting preview: BackupPreview
+    ) async throws -> SettingsBackup? {
+        let slice = try await Task.detached(priority: .userInitiated) {
+            let staging = try BackupStaging()
+            defer { staging.discard() }
+            try BackupArchive.open(
+                file: file, into: staging.root,
+                only: [BackupCategory.customCommands.descriptor.subpath])
+            return SettingsBackup.read(.customCommands, from: staging.bundle)
+        }.value
+        // The main app applies its own staged copy, so the dialog must describe that same file.
+        guard (slice?.customCommands?.count ?? 0) == preview.customCommands,
+            (slice?.hotkeys?.customCommands?.count ?? 0) == preview.globalShortcuts
+        else { throw BackupArchive.ArchiveError.cannotRead }
+        return slice
+    }
+
     static func runExportCommand(core: AppCore) async {
         guard let destination = chooseSaveLocation(named: "Tinycast", type: .tinycastBackup) else { return }
         do {
@@ -105,10 +124,10 @@ enum BackupActions {
         do {
             let (staging, preview) = try await openBackup(at: file)
             defer { staging.discard() }
-            guard
-                await confirmExecutableImport(
-                    core: core, commands: preview.customCommands, shortcuts: preview.globalShortcuts)
-            else { return }
+            let commands =
+                preview.manifest.categories.contains(.customCommands)
+                ? SettingsBackup.read(.customCommands, from: staging.bundle) : nil
+            guard await confirmExecutableImport(core: core, commands: commands) else { return }
             let summary = await BackupApplier.apply(
                 preview.manifest.categories, from: staging.bundle, to: core)
             await present(
@@ -337,22 +356,36 @@ enum BackupActions {
         AppLauncher.showInFinder(AppPaths.settingsFile())
     }
 
-    static func confirmExecutableImport(
-        core: AppCore, commands: Int, shortcuts: Int
-    ) async
-        -> Bool
-    {
-        guard commands > 0 || shortcuts > 0 else { return true }
+    /// Names each command with its code, so trusting the file is a choice made after reading it.
+    static func confirmExecutableImport(core: AppCore, commands slice: SettingsBackup?) async -> Bool {
+        let commands = slice?.customCommands ?? []
+        let shortcuts = slice?.hotkeys?.customCommands?.count ?? 0
+        guard !commands.isEmpty || shortcuts > 0 else { return true }
+        var paragraphs = [
+            String(
+                localized: """
+                    This backup contains \(commands.count) custom commands and \(shortcuts) global \
+                    shortcuts. Custom commands can run arbitrary shell code. Only import files you trust.
+                    """),
+            gatedText
+        ]
+        let listing = SettingsBackup.commandListing(commands)
+        if !listing.lines.isEmpty { paragraphs.append(listing.lines.joined(separator: "\n")) }
+        if listing.remaining > 0 {
+            paragraphs.append(String(localized: "And \(listing.remaining) more commands."))
+        }
         // Red glyph for a real warning, plain button: importing destroys nothing.
         return await core.confirm(
             title: String(localized: "Import executable commands?"),
-            message: String(
-                localized: """
-                    This backup contains \(commands) custom commands and \(shortcuts) global shortcuts. \
-                    Custom commands can run arbitrary shell code. Only import files you trust.
-                    """),
+            message: paragraphs.joined(separator: "\n\n"),
             symbol: importSymbol, confirmTitle: String(localized: "Import"), confirmRole: .standard)
     }
+
+    private static let gatedText = String(
+        localized: """
+            Commands that are new or changed will ask before every run, and arrive without their \
+            shortcuts or aliases.
+            """)
 
     private static func dateStamp() -> String {
         let formatter = DateFormatter()

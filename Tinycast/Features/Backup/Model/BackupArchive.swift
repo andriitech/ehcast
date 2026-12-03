@@ -49,7 +49,8 @@ enum BackupArchive {
         sealed = true
     }
 
-    static func open(file: URL, into directory: URL) throws {
+    /// `only` names the root-level files to extract, so a dialog can read one without the rest.
+    static func open(file: URL, into directory: URL, only names: Set<String>? = nil) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         guard
             let source = ArchiveByteStream.fileStream(
@@ -66,7 +67,11 @@ enum BackupArchive {
         defer { try? decoder.close() }
         do {
             try ArchiveStream.withExtractStream(
-                extractingTo: FilePath(directory.path), selectUsing: containedEntry
+                extractingTo: FilePath(directory.path),
+                selectUsing: { message, path, data in
+                    if let names, !names.contains(path.string) { return .skip }
+                    return containedEntry(message, path, data)
+                }
             ) { extractor in
                 _ = try ArchiveStream.process(readingFrom: decoder, writingTo: extractor)
             }
