@@ -498,7 +498,11 @@ Settings → Extensions offers four routes, under **Install New**:
 1. **Search extensions**: searches the Raycast Store and installs the bundle it already built. Nothing
    is compiled, so no Node or package manager is involved. The search is
    `raycast.com/frontend_api/extensions/search`, the endpoint the store's own site uses; it is
-   unofficial, so Install from GitHub is the way in when it changes.
+   unofficial, so Install from GitHub is the way in when it changes. TLS to that API is all that
+   vouches for a listing, so its `download_url` must be `https` on the store's own release host
+   (`ExtensionStoreResponse.downloadHosts`), with no credentials or other port, and a redirect off it
+   is refused; anything else fails the install with `ExtensionStoreError.untrustedDownload`. The API
+   publishes no checksum of the zip (`commit_sha` is the source commit), so there is none to verify.
 2. **Install from GitHub**: builds one extension from its source on this Mac. See below.
 3. **Import from Raycast**: copies the already-built bundles out of a local Raycast. Nothing is
    compiled, so no Node, npm or network is involved. The pane also scans whenever it opens, and says

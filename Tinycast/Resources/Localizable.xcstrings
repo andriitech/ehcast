@@ -134403,6 +134403,58 @@
         }
       }
     },
+    "This extension's download isn't served by the Raycast Store, so it wasn't installed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Download dieser Erweiterung stammt nicht aus dem Raycast Store, daher wurde sie nicht installiert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La descarga de esta extensión no procede de la Raycast Store, así que no se ha instalado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le téléchargement de cette extension ne provient pas du Raycast Store, elle n’a donc pas été installée."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この拡張機能のダウンロード元が Raycast Store ではないため、インストールしませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 확장 프로그램의 다운로드가 Raycast Store에서 제공된 것이 아니어서 설치하지 않았습니다."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O download desta extensão não é fornecido pela Raycast Store, por isso ela não foi instalada."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузка этого расширения идёт не из Raycast Store, поэтому оно не установлено."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此扩展的下载并非来自 Raycast Store，因此未安装。"
+          }
+        }
+      }
+    },
     "This file contains no quicklinks." : {
       "localizations" : {
         "de" : {

@@ -21,6 +21,19 @@ enum ExtensionStoreResponse {
             .appending(path: name)
     }
 
+    /// The store's own release host: TLS to its API is all that vouches for a listing.
+    static let downloadHosts: Set<String> = ["extensions.raycast-releases.com"]
+
+    static func isStoreDownload(_ url: URL) -> Bool {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+            components.scheme?.lowercased() == "https",
+            components.user == nil, components.password == nil,
+            components.port == nil || components.port == 443,
+            let host = components.host?.lowercased()
+        else { return false }
+        return downloadHosts.contains(host)
+    }
+
     private struct StorePayload: Decodable {
         let data: [StoreEntry]
     }
@@ -95,9 +108,13 @@ enum ExtensionStoreError: LocalizedError {
     case noNode
     case buildFailed(String)
     case notAnExtension
+    case untrustedDownload
 
     var errorDescription: String? {
         switch self {
+        case .untrustedDownload:
+            return String(
+                localized: "This extension's download isn't served by the Raycast Store, so it wasn't installed.")
         case .malformedResponse:
             return String(localized: "The server answered with something this version doesn't understand.")
         case .rejected(let message):
