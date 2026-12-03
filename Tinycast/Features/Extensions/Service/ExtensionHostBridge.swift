@@ -605,23 +605,31 @@ final class ExtensionHostBridge: ExtensionHostAPI {
         return text
     }
 
-    /// Joined on a linefeed, which Finder forbids in a name; a comma would split paths.
+    /// A list, never joined text: a file name may carry a linefeed, which would split its path.
     private func finderSelection() throws -> [[String: String]] {
         let script = """
-            set AppleScript's text item delimiters to linefeed
             tell application "Finder" to set chosen to (get selection as alias list)
             set paths to {}
             repeat with one in chosen
                 set end of paths to POSIX path of one
             end repeat
-            return paths as text
+            return paths
             """
         guard let apple = NSAppleScript(source: script) else { return [] }
         var error: NSDictionary?
         let result = apple.executeAndReturnError(&error)
         guard error == nil else { return [] }
-        return result.stringValue?
-            .split(separator: "\n")
-            .map { ["path": String($0)] } ?? []
+        return Self.finderSelectionPaths(from: result).map { ["path": $0] }
+    }
+
+    /// Each list item is one whole path; anything but a list is no selection.
+    static func finderSelectionPaths(from descriptor: NSAppleEventDescriptor) -> [String] {
+        guard descriptor.descriptorType == typeAEList else { return [] }
+        return (0..<descriptor.numberOfItems).compactMap { offset in
+            guard let path = descriptor.atIndex(offset + 1)?.stringValue, !path.isEmpty else {
+                return nil
+            }
+            return path
+        }
     }
 }
