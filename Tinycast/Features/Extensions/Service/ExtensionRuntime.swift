@@ -339,6 +339,7 @@ final class ExtensionRuntime: @unchecked Sendable {
             self.generation = UUID()
             self.context = nil
             self.nodeShims.closeFiles()
+            self.nodeShims.endChildren()
         }
     }
 
