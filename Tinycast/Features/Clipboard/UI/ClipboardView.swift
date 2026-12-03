@@ -32,16 +32,27 @@ struct ClipboardList: View {
         selectedID != nil && selectedID == results.first?.id
     }
 
+    /// Which header an item sits under; compared per item instead of its localized title.
+    private enum Heading: Equatable {
+        case pinned
+        case date(DateBucket)
+    }
+
     /// Pins share one header; the rest are newest-first, a header per date bucket.
     private var rows: [Row] {
+        // Built once per render: per item, the bucket is then a few date comparisons.
+        let boundaries = DateBucket.Boundaries()
         var rows: [Row] = []
-        var currentTitle: String?
+        var currentHeading: Heading?
         var pinnedSlot = 0
         for item in results {
-            let title = item.isPinned ? String(localized: "Pinned") : DateBucket(for: item.createdAt).title
-            if title != currentTitle {
-                rows.append(.header(title))
-                currentTitle = title
+            let heading: Heading = item.isPinned ? .pinned : .date(boundaries.bucket(for: item.createdAt))
+            if heading != currentHeading {
+                switch heading {
+                case .pinned: rows.append(.header(String(localized: "Pinned")))
+                case .date(let bucket): rows.append(.header(bucket.title))
+                }
+                currentHeading = heading
             }
             let slot = item.isPinned ? FavoriteSlots.digit(at: pinnedSlot) : nil
             if item.isPinned { pinnedSlot += 1 }
@@ -109,6 +120,7 @@ enum DateBucket: Int {
         }
     }
 
+    /// For a single date; a list builds one `Boundaries`, whose spans cost more than this once.
     init(for date: Date, now: Date = Date(), calendar: Calendar = .current) {
         if calendar.isDateInToday(date) {
             self = .today
@@ -120,6 +132,43 @@ enum DateBucket: Int {
             self = .thisMonth
         } else {
             self = .earlier
+        }
+    }
+
+    /// Each bucket's span around one `now`, matching `init(for:)`; per item, a few comparisons.
+    struct Boundaries {
+        private let today: Range<Date>?
+        private let yesterday: Range<Date>?
+        private let week: Range<Date>?
+        private let month: Range<Date>?
+
+        init(now: Date = Date(), calendar: Calendar = .current) {
+            today = Self.span(of: .day, for: now, in: calendar)
+            yesterday = calendar.date(byAdding: .day, value: -1, to: now).flatMap {
+                Self.span(of: .day, for: $0, in: calendar)
+            }
+            week = Self.span(of: .weekOfYear, for: now, in: calendar)
+            month = Self.span(of: .month, for: now, in: calendar)
+        }
+
+        /// The first span holding `date` wins, so yesterday stays Yesterday across a week's start.
+        func bucket(for date: Date) -> DateBucket {
+            if today?.contains(date) == true { return .today }
+            if yesterday?.contains(date) == true { return .yesterday }
+            if week?.contains(date) == true { return .thisWeek }
+            if month?.contains(date) == true { return .thisMonth }
+            return .earlier
+        }
+
+        /// Up to the next unit's start: `dateInterval`'s own end overshoots a skipped day (Samoa, 2011).
+        private static func span(
+            of unit: Calendar.Component, for date: Date, in calendar: Calendar
+        ) -> Range<Date>? {
+            guard let start = calendar.dateInterval(of: unit, for: date)?.start,
+                let later = calendar.date(byAdding: unit, value: 1, to: start),
+                let end = calendar.dateInterval(of: unit, for: later)?.start, start < end
+            else { return nil }
+            return start..<end
         }
     }
 }
