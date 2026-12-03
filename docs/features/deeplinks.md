@@ -184,10 +184,10 @@ feature turned off during the question still wins.
 
 A link Tinycast opens itself (a quicklink whose link is the channel's own scheme, an extension's
 included) runs in-process through `AppCore.openLink(_:source:)`, never through LaunchServices, with
-`source: .quicklink`. `DeepLinkConsentPolicy.asks` lets no source
-skip the question: a create-quicklink link or iCloud sync may have written it, so it asks like any
-other link until the reader chooses Always Allow. Its question opens "A quicklink asked Tinycast to
-run this" rather than naming an app or web page.
+`source: .quicklink`. `DeepLinkConsentPolicy.asks` lets no source skip the question: a
+create-quicklink link or iCloud sync may have written it, so it asks like any other link until the
+reader chooses Always Allow. Its question opens "A quicklink asked Tinycast to run this" rather than
+naming an app or web page.
 
 ## Copy Deeplink
 
