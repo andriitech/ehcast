@@ -125,6 +125,11 @@ struct MCPTests {
         #expect(MCPToolName.resolve("other__read_file", among: tools) == .missing)
     }
 
+    @Test func aWireNameTwoListedToolsShareIsNeverOffered() {
+        let tools = [Self.tool("files.read"), Self.tool("files_read"), Self.tool("write_file")]
+        #expect(MCPToolName.offerable(tools).map(\.name) == ["write_file"])
+    }
+
     private static func tool(_ name: String, slug: String = "fs") -> MCPTool {
         MCPTool(
             serverID: UUID(), serverSlug: slug, serverTitle: slug, name: name, description: "",

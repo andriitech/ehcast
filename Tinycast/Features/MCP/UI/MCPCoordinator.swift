@@ -84,14 +84,13 @@ final class MCPCoordinator {
     /// What this turn may reach: everything enabled, or one server when `@slug` named it.
     func tools(scopedTo slug: String?) -> [AITool] {
         guard isActive else { return [] }
-        return manager.tools
-            .filter { tool in
-                guard slug == nil || tool.serverSlug == slug,
-                    let server = store.server(id: tool.serverID)
-                else { return false }
-                return server.trust != .never && !server.isAwaitingApproval
-            }
-            .map(\.aiTool)
+        let reachable = manager.tools.filter { tool in
+            guard slug == nil || tool.serverSlug == slug,
+                let server = store.server(id: tool.serverID)
+            else { return false }
+            return server.trust != .never && !server.isAwaitingApproval
+        }
+        return MCPToolName.offerable(reachable).map(\.aiTool)
     }
 
     /// The same list for a CLI route; it starts its own copies, so Tinycast's need not be ready.
