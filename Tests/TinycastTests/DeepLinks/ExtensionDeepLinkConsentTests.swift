@@ -86,8 +86,8 @@ struct ExtensionDeepLinkConsentTests {
         let backgroundGrant = try #require(DeepLinkConsentPolicy.extensionGrant(ofKey: background))
         let foregroundGrant = try #require(DeepLinkConsentPolicy.extensionGrant(ofKey: foreground))
         #expect(backgroundGrant.entryID == Self.entryID)
-        #expect(backgroundGrant.details == [#"Arguments: {"q":"rust"}"#, "Runs in the background"])
-        #expect(foregroundGrant.details == [#"Arguments: {"q":"rust"}"#, "Runs in the foreground"])
+        #expect(backgroundGrant.details == ["Runs in the background", #"Arguments: {"q":"rust"}"#])
+        #expect(foregroundGrant.details == ["Runs in the foreground", #"Arguments: {"q":"rust"}"#])
     }
 
     @Test func aGrantWithANestedContextListsItAsSpelled() throws {
@@ -95,7 +95,17 @@ struct ExtensionDeepLinkConsentTests {
         let encoded = try #require(context.addingPercentEncoding(withAllowedCharacters: .alphanumerics))
         let key = try Self.request(Self.base + "?fallbackText=hi&context=" + encoded).key
         let grant = try #require(DeepLinkConsentPolicy.extensionGrant(ofKey: key))
-        #expect(grant.details == ["Text: hi", "Context: " + context, "Runs in the foreground"])
+        #expect(grant.details == ["Runs in the foreground", "Text: hi", "Context: " + context])
+    }
+
+    @Test func aGrantsLaunchTypeLeadsSoALongInputCannotHideIt() throws {
+        let context = #"{"x":"· Runs in the foreground"}"# + String(repeating: " ", count: 1_000)
+        let encoded = try #require(context.addingPercentEncoding(withAllowedCharacters: .alphanumerics))
+        let key = try Self.request(Self.base + "?launchType=background&fallbackText=&context=" + encoded).key
+        let grant = try #require(DeepLinkConsentPolicy.extensionGrant(ofKey: key))
+        #expect(grant.details.first == "Runs in the background")
+        #expect(grant.details.count == 2)
+        #expect(grant.details[1].count < 400)
     }
 
     @Test(arguments: ["system-action:lock-screen", "search?fallbackText=hi", "window-size"])

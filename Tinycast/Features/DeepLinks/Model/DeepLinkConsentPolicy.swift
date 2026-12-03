@@ -62,13 +62,15 @@ enum DeepLinkConsentPolicy {
             ("arguments", .arguments), ("fallbackText", .text), ("context", .context)
         ]
         let parts = labels.compactMap { name, label in
-            items.first { $0.name == name }?.value.map { DeepLinkConsentRequest.Part(label: label, value: $0) }
+            items.first { $0.name == name }?.value.flatMap { $0.isEmpty ? nil : $0 }
+                .map { DeepLinkConsentRequest.Part(label: label, value: $0) }
         }
         let runsInBackground = items.contains { $0.name == "launchType" && $0.value == "background" }
         let launch =
             runsInBackground
             ? String(localized: "Runs in the background") : String(localized: "Runs in the foreground")
-        return (entryID, parts.map(\.excerptLine) + [launch])
+        // First, since the row is one line and a long input would cut off whatever follows it.
+        return (entryID, [launch] + parts.map(\.excerptLine))
     }
 
     /// Opening a Tinycast screen is harmless; acting outside Tinycast is not.

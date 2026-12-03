@@ -128,7 +128,7 @@ final class DeepLinkCoordinator {
             guard let name = hotKeys.displayName?(.extensionCommand(entryID: grant.entryID)) else {
                 return key
             }
-            return ([name] + grant.details).joined(separator: " · ")
+            return ([DeepLinkConsentRequest.visible(name)] + grant.details).joined(separator: " · ")
         }
         guard let parts = DeepLinkConsentPolicy.parts(ofKey: key),
             let name = rowName(forEntryID: parts.entryID)
