@@ -9,8 +9,17 @@ final class DeepLinkCoordinator {
         let name: String
     }
 
-    private enum ConsentChoice: Int {
-        case alwaysAllow, runOnce, cancel
+    private enum ConsentChoice {
+        case alwaysAllow, runOnce, copyInput, cancel
+
+        var action: DialogAction {
+            switch self {
+            case .alwaysAllow: DialogAction(title: String(localized: "Always Allow"))
+            case .runOnce: DialogAction(title: String(localized: "Run Once"))
+            case .copyInput: DialogAction(title: String(localized: "Copy Full Input"))
+            case .cancel: DialogAction(title: String(localized: "Cancel"), role: .cancel)
+            }
+        }
     }
 
     private static let logger = Logger(subsystem: "com.tinycast", category: "DeepLinks")
@@ -115,11 +124,16 @@ final class DeepLinkCoordinator {
     private func consentName(forKey key: String) -> String {
         if key == DeepLink.windowSizeHost { return String(localized: "Custom Size") }
         guard let parts = DeepLinkConsentPolicy.parts(ofKey: key),
-            let action = parts.entryID == DeepLink.searchHost
-                ? .togglePalette : HotKeyAction(entryID: parts.entryID)
+            let name = rowName(forEntryID: parts.entryID)
         else { return key }
-        let name = hotKeys.displayName(of: action)
         return parts.input.isEmpty ? name : name + " · " + parts.input.summary
+    }
+
+    /// An extension command's row is named only while it is installed; nil keeps the raw key.
+    private func rowName(forEntryID entryID: String) -> String? {
+        if entryID == DeepLink.searchHost { return hotKeys.displayName(of: .togglePalette) }
+        if let action = HotKeyAction(entryID: entryID) { return hotKeys.displayName(of: action) }
+        return hotKeys.displayName?(.extensionCommand(entryID: entryID))
     }
 
     // MARK: - Running
@@ -149,11 +163,11 @@ final class DeepLinkCoordinator {
         // Before any question: asking about a row that isn't there only teaches a page what is.
         guard exists(action), accepts(input, for: action) else { return reportUnknownLink() }
         guard isAllowed(action) else { return }
-        runAfterConsent(
-            name: hotKeys.displayName(of: action), input: input,
+        let request = DeepLinkConsentRequest(
+            name: hotKeys.displayName(of: action), parts: input.consentParts,
             key: DeepLinkConsentPolicy.key(entryID: entryID, input: input),
-            asks: DeepLinkConsentPolicy.requiresConsent(action, input: input), source: source
-        ) { [weak self] in
+            asks: DeepLinkConsentPolicy.requiresConsent(action, input: input))
+        runAfterConsent(request, source: source) { [weak self] in
             // The question was a wait, and a feature switched off meanwhile must still win.
             guard let self, core.allowsHotKeyAction(action) else { return }
             dispatch(action, input: input)
@@ -181,11 +195,10 @@ final class DeepLinkCoordinator {
             return paletteCoordinator.showPalette(mode: .launcher, restoreAnyMode: true)
         }
         let input = DeepLinkInput(fallbackText: text)
-        runAfterConsent(
-            name: hotKeys.displayName(of: .togglePalette), input: input,
-            key: DeepLinkConsentPolicy.key(entryID: DeepLink.searchHost, input: input), asks: true,
-            source: source
-        ) { [weak self] in
+        let request = DeepLinkConsentRequest(
+            name: hotKeys.displayName(of: .togglePalette), parts: input.consentParts,
+            key: DeepLinkConsentPolicy.key(entryID: DeepLink.searchHost, input: input), asks: true)
+        runAfterConsent(request, source: source) { [weak self] in
             self?.paletteCoordinator.showPalette(mode: .launcher, restoreAnyMode: false, seeding: text)
         }
     }
@@ -196,58 +209,58 @@ final class DeepLinkCoordinator {
             core.showMessage(String(localized: "“\(name)” is turned off"), tone: .danger)
             return
         }
-        runAfterConsent(
-            name: name, input: .none, key: DeepLink.windowSizeHost, asks: true, source: source
-        ) { [weak self] in
+        let request = DeepLinkConsentRequest(name: name, key: DeepLink.windowSizeHost, asks: true)
+        runAfterConsent(request, source: source) { [weak self] in
             self?.core.windowCommandCoordinator.runWindowSize(size)
         }
     }
 
-    /// One question at a time; a link arriving meanwhile is dropped, since nobody saw it.
-    private func runAfterConsent(
-        name: String, input: DeepLinkInput, key: String, asks: Bool, source: DeepLinkSource,
-        _ body: @escaping @MainActor () -> Void
+    /// Extension commands ask here too. One question at a time; a link arriving meanwhile is dropped.
+    func runAfterConsent(
+        _ request: DeepLinkConsentRequest, source: DeepLinkSource, _ body: @escaping @MainActor () -> Void
     ) {
-        guard asks, source == .outside, !settings.allowedDeepLinks.contains(key) else {
-            return body()
-        }
+        guard DeepLinkConsentPolicy.asks(request, source: source, allowed: settings.allowedDeepLinks)
+        else { return body() }
         guard !isAskingConsent else {
             Self.logger.notice("Dropped a link that arrived while another awaited consent")
             return
         }
         isAskingConsent = true
         Task {
-            let choice = await askConsent(name: name, input: input)
+            let choice = await askConsent(request)
             isAskingConsent = false
-            guard choice != .cancel else { return }
-            if choice == .alwaysAllow, !settings.allowedDeepLinks.contains(key) {
-                settings.allowedDeepLinks.append(key)
+            switch choice {
+            case .cancel, .copyInput:
+                return
+            case .alwaysAllow:
+                if !settings.allowedDeepLinks.contains(request.key) {
+                    settings.allowedDeepLinks.append(request.key)
+                }
+            case .runOnce:
+                break
             }
             body()
         }
     }
 
     /// Cancel is the default: the panel takes key, and a stray Return must not run anything.
-    private func askConsent(name: String, input: DeepLinkInput) async -> ConsentChoice {
-        let message =
-            input.isEmpty
-            ? String(localized: "An app or web page asked Tinycast to run this. Allow only links you trust.")
-            : String(
-                localized: """
-                    An app or web page asked Tinycast to run this with “\(input.summary)”. \
-                    Allow only links you trust.
-                    """)
-        let answer = await core.choose(
-            title: String(localized: "Run “\(name)” from a link?"),
-            message: message,
-            symbol: "link",
-            options: [
-                DialogAction(title: String(localized: "Always Allow")),
-                DialogAction(title: String(localized: "Run Once")),
-                DialogAction(title: String(localized: "Cancel"), role: .cancel)
-            ],
-            defaultIndex: ConsentChoice.cancel.rawValue)
-        return ConsentChoice(rawValue: answer) ?? .cancel
+    private func askConsent(_ request: DeepLinkConsentRequest) async -> ConsentChoice {
+        var choices: [ConsentChoice] = [.alwaysAllow, .runOnce, .cancel]
+        if request.isAbridged { choices.insert(.copyInput, at: 2) }
+        while true {
+            let answer = await core.choose(
+                title: request.title, message: request.message, symbol: "link",
+                options: choices.map(\.action), defaultIndex: choices.count - 1)
+            let choice = choices.indices.contains(answer) ? choices[answer] : .cancel
+            guard choice == .copyInput else { return choice }
+            // The dialog can't scroll, so the whole input is read wherever the reader pastes it.
+            if Paster.copyPlainText(request.fullInput) {
+                core.showMessage(String(localized: "Input copied"))
+            } else {
+                core.showMessage(String(localized: "Couldn’t copy input"), tone: .danger)
+                return .cancel
+            }
+        }
     }
 
     /// Input reaches the targets that take it; everything else runs as its hotkey would.

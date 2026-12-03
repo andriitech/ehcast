@@ -7,11 +7,21 @@ enum DeepLinkConsentPolicy {
         !input.isEmpty || requiresConsent(action)
     }
 
+    /// Only a link from outside asks, and never one whose exact key was granted Always Allow.
+    static func asks(_ request: DeepLinkConsentRequest, source: DeepLinkSource, allowed: [String]) -> Bool {
+        request.asks && source == .outside && !allowed.contains(request.key)
+    }
+
     /// The row alone, or the row with the exact input, so a grant never covers other input.
     static func key(entryID: String, input: DeepLinkInput) -> String {
+        key(entryID: entryID, percentEncodedQueryItems: input.percentEncodedQueryItems)
+    }
+
+    /// The same shape for an extension command, whose input a `DeepLinkInput` can't hold.
+    static func key(entryID: String, percentEncodedQueryItems items: [URLQueryItem]) -> String {
         // A snippet's ID is a path and may hold a `?`; encoded, the first `?` is always the split.
         let row = entryID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? entryID
-        let query = input.percentEncodedQueryItems.map { "\($0.name)=\($0.value ?? "")" }
+        let query = items.map { "\($0.name)=\($0.value ?? "")" }
         return query.isEmpty ? row : row + "?" + query.joined(separator: "&")
     }
 

@@ -297,13 +297,20 @@ struct DeepLinkTests {
     }
 
     @Test func aSummaryShowsTheInputAsItWasSent() {
-        #expect(DeepLinkInput(arguments: .named(["q": "rust"])).summary == #"{"q":"rust"}"#)
+        #expect(DeepLinkInput(arguments: .named(["q": "rust"])).summary.hasSuffix(#"{"q":"rust"}"#))
     }
 
-    @Test func aLongSummaryIsCut() {
-        let summary = DeepLinkInput(fallbackText: String(repeating: "x", count: 500)).summary
-        #expect(summary.count == 161)
-        #expect(summary.hasSuffix("…"))
+    @Test func aLongSummarySaysHowMuchItCut() {
+        let text = String(repeating: "x", count: 500)
+        let summary = DeepLinkInput(fallbackText: text).summary
+        #expect(!summary.contains(text))
+        #expect(summary.contains(String(repeating: "x", count: DeepLinkConsentRequest.excerptLength)))
+        #expect(summary.contains("220"))
+    }
+
+    @Test func argumentsComeBeforeTheTextThatCouldHideThem() {
+        let input = DeepLinkInput(fallbackText: "t", arguments: .positional(["a"]), context: .fields([:]))
+        #expect(input.consentParts.map(\.label) == [.arguments, .text, .context])
     }
 
     // MARK: - Window size

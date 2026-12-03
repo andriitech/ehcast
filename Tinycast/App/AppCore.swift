@@ -594,14 +594,15 @@ final class AppCore {
             deepLinkCoordinator.open(url)
             return
         }
-        guard ExtensionDeepLink.claims(url) else { return }
-        guard let route = ExtensionDeepLink.route(url: url) else {
+        guard ExtensionDeepLink.claims(url, scheme: AppURLScheme.current) else { return }
+        guard let route = ExtensionDeepLink.route(url: url, scheme: AppURLScheme.current) else {
             paletteCoordinator.showPalette(mode: .launcher, restoreAnyMode: true)
             return
         }
         switch route {
         case .command(let link):
-            extensionCoordinator.runDeepLink(link)
+            // Every URL that reaches here came through LaunchServices; in-app opens never do.
+            extensionCoordinator.runDeepLink(link, source: .outside)
         case .storeInstall(let install):
             extensionCoordinator.showStoreInstall(install)
         }
