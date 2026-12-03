@@ -1,5 +1,6 @@
 import CoreFoundation
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Tinycast
@@ -225,6 +226,49 @@ struct AppInstallationTests {
         for kind in AppEntry.Kind.allCases {
             #expect(kind.rankPriority == kind.descriptor.rankPriority, "\(kind)")
         }
+    }
+
+    @Test(arguments: ["apps", "matches", "results"])
+    func theFirstReadAfterSliceEditsSeesEveryEdit(_ read: String) throws {
+        let launcher = try Launcher()
+        let index = launcher.index
+        let link = Self.burst(into: index)
+        let found: [AppEntry] =
+            switch read {
+            case "apps": index.apps
+            case "matches": index.matches("Burst Fixture Link")
+            default: launcher.results("Burst Fixture Link").entries
+            }
+        #expect(found.contains { $0.id == link.entryID })
+        #expect(index.apps.contains { $0.kind == .windowCommand })
+        #expect(!index.apps.contains { $0.id == CommandID.aiChat.rawValue })
+    }
+
+    @Test func aBurstOfSliceEditsPublishesOnceTheTurnEnds() async throws {
+        let launcher = try Launcher()
+        let index = launcher.index
+        let changes = Mutex(0)
+        func track() {
+            withObservationTracking { _ = index.apps } onChange: { changes.withLock { $0 += 1 } }
+        }
+        track()
+        let link = Self.burst(into: index)
+        #expect(changes.withLock { $0 } == 0)
+        for _ in 0..<100 where changes.withLock({ $0 }) == 0 { await Task.yield() }
+        #expect(changes.withLock { $0 } == 1)
+        track()
+        for _ in 0..<20 { await Task.yield() }
+        #expect(changes.withLock { $0 } == 1)
+        #expect(index.apps.contains { $0.id == link.entryID })
+    }
+
+    /// Three slice edits in one turn, the way launch sets them.
+    private static func burst(into index: AppIndex) -> Quicklink {
+        let link = Quicklink(name: "Burst Fixture Link", link: "https://example.com/burst")
+        index.setQuicklinks([link])
+        index.setWindowCommandsVisible(true)
+        index.setCommandsVisible([.aiChat], false)
+        return link
     }
 
     @Test func theShippedIndexBoostsQuickAIForAIAndAIChatForChat() async throws {

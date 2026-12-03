@@ -46,7 +46,9 @@ names. Launching, quitting and restarting a chosen copy is checked by hand, in t
 - **`EntryNaming.profile` runs over every kind, once per index change**, so a naming rule can never
   apply to applications and quietly skip snippets, and nothing is built per keystroke. `AppIndex.scan`
   names the app slice on its own, off-main: transliterating a CJK index is ICU work, and
-  `publishEntries` runs on the main actor whenever any unrelated slice changes.
+  `publishEntries` runs on the main actor whenever any unrelated slice changes. Slice edits in one
+  main-actor turn publish once, at the turn's end or at the first read (`apps`, `matches`,
+  `orderedResults`), whichever comes first, so launch's burst of setters costs one publish.
 - **Ehcast never translates a name it did not write.** Apps, panes, quicklinks, snippets and
   extensions read the way their source names them. A built-in command shows its translated name and
   keeps its English source as an alternate title, so `clipboard` finds it in every language.
