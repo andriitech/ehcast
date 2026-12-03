@@ -8,12 +8,24 @@ enum ExtensionIconCache {
     /// `NSCache` is thread-safe but not `Sendable`, so assert the guarantee once here.
     private final class Cache: NSCache<NSString, NSImage>, @unchecked Sendable {}
 
-    /// Its own budget: Detail markdown caches images far larger than a row icon.
-    private static let cache: Cache = {
+    /// Fetched row icons, fitted to the 96px canvas: about 230 of them, kept while the app runs.
+    private static let icons: Cache = {
+        let cache = Cache()
+        cache.totalCostLimit = 8 * 1024 * 1024
+        return cache
+    }()
+
+    /// Unfitted originals and Detail markdown images, each up to several MB: dropped when idle.
+    private static let images: Cache = {
         let cache = Cache()
         cache.totalCostLimit = 16 * 1024 * 1024
         return cache
     }()
+
+    /// Only a screen of the extension shows these, and it is gone once the palette pops to root.
+    static func purgeImages() {
+        images.removeAllObjects()
+    }
 
     /// A freshly-decoded, thereafter-immutable `NSImage` is safe to move across the actor boundary.
     private struct Decoded: @unchecked Sendable {
@@ -45,12 +57,12 @@ enum ExtensionIconCache {
     /// Never rasterized: fitting flattens a GIF to its first frame.
     static func loadOriginalAsync(atPath path: String) async -> NSImage? {
         let key = originalKey(path)
-        if let cached = cache.object(forKey: key) { return cached }
+        if let cached = images.object(forKey: key) { return cached }
         let decoded = await Task.detached(priority: .userInitiated) {
             Decoded(image: NSImage(contentsOfFile: path))
         }.value
         guard let image = decoded.image else { return nil }
-        cache.setObject(image, forKey: key, cost: Int(image.size.width * image.size.height * 4))
+        images.setObject(image, forKey: key, cost: Int(image.size.width * image.size.height * 4))
         return image
     }
 
@@ -116,6 +128,7 @@ enum ExtensionIconCache {
     /// A failure caches nothing, so a transient error retries; `asIcon` is off for markdown images.
     static func loadRemoteAsync(_ url: URL, asIcon: Bool = true) async -> NSImage? {
         let key = remoteKey(url, asIcon: asIcon)
+        let cache = asIcon ? icons : images
         if let cached = cache.object(forKey: key) { return cached }
         guard let (data, _) = try? await session.data(from: url) else { return nil }
         let decoded = await Task.detached(priority: .userInitiated) {

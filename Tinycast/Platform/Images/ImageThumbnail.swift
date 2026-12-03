@@ -11,6 +11,10 @@ enum ImageThumbnail {
         cache.purgePreviews()
     }
 
+    static func purgeRows() {
+        cache.purgeRows()
+    }
+
     /// Cache-only, never touching disk, so a warm thumbnail renders on the same frame.
     static func cached(_ url: URL, maxPixel: CGFloat) -> NSImage? {
         cache.cached(url, maxPixel: maxPixel)
