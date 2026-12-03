@@ -73,12 +73,24 @@ final class EmojiIndex {
 
     /// Plain files let search follow macOS languages independently of the app's UI language.
     private nonisolated static func keywordPacks(for languages: [String], in bundle: Bundle) -> [String] {
-        let urls = bundle.urls(forResourcesWithExtension: "txt", subdirectory: "EmojiKeywords") ?? []
         let byLanguage = Dictionary(
-            urls.map { ($0.deletingPathExtension().lastPathComponent, $0) },
+            keywordPackURLs(in: bundle).map { ($0.deletingPathExtension().lastPathComponent, $0) },
             uniquingKeysWith: { first, _ in first })
         return EmojiCatalog.keywordLanguages(available: byLanguage.keys.sorted(), preferred: languages)
-            .compactMap { byLanguage[$0].flatMap { try? String(contentsOf: $0, encoding: .utf8) } }
+            .compactMap { byLanguage[$0].flatMap(keywordPack(at:)) }
+    }
+
+    /// One zlib-compressed `<language>.zlib` per language, as `Scripts/gen-emoji.js` writes them.
+    nonisolated static func keywordPackURLs(in bundle: Bundle) -> [URL] {
+        bundle.urls(forResourcesWithExtension: "zlib", subdirectory: "EmojiKeywords") ?? []
+    }
+
+    /// The pack's `glyph|terms` lines, or nil when the file is unreadable or not a zlib stream.
+    nonisolated static func keywordPack(at url: URL) -> String? {
+        guard let compressed = try? Data(contentsOf: url),
+            let text = try? Zlib.inflate(compressed)
+        else { return nil }
+        return String(data: text, encoding: .utf8)
     }
 
     func entry(for glyph: String) -> EmojiEntry? { byGlyph[glyph] }
