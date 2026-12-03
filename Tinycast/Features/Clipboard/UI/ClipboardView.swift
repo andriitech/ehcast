@@ -289,7 +289,8 @@ struct ClipboardPreview: View {
     @Environment(ClipboardStore.self) private var store
 
     var body: some View {
-        if let item {
+        // A long text's preview is a row's worth; the pane shows and counts the whole of it.
+        if let item = item.map({ store.resolved($0) ?? $0 }) {
             VStack(alignment: .leading, spacing: 0) {
                 content(for: item)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

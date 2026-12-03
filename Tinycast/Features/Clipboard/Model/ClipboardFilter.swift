@@ -75,15 +75,17 @@ extension ClipboardItem {
         case email
     }
 
+    /// A truncated entry is past every colour's length, though its preview alone may not be.
     var colorValue: ColorValue? {
-        guard kind == .text, let text else { return nil }
+        guard kind == .text, !isTruncated, let text else { return nil }
         return ColorValue.parse(text)
     }
 
     /// Derived and never persisted, so reclassifying is a code change rather than a migration.
     var textForm: TextForm? {
         guard kind == .text, let text else { return nil }
-        return Self.classify(text)
+        // Past `detectionLimit` by `previewBytes`, which is what `classify` would answer.
+        return isTruncated ? .plain : Self.classify(text)
     }
 
     /// A link or an address is one short token, so anything longer is prose by definition.

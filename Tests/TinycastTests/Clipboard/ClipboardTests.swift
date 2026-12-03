@@ -36,7 +36,7 @@ struct ClipboardTests {
         }
 
         func row(_ text: String) throws -> ClipboardItem {
-            try #require(store.items.first { $0.text == text })
+            try #require(store.items.first { store.fullText(of: $0) == text })
         }
 
         func pin(_ strings: String...) throws {
@@ -538,6 +538,93 @@ struct ClipboardTests {
         #expect(history.store.items.allSatisfy { $0.imagePath == nil })
     }
 
+    @Test func aLongTextIsResidentOnlyAsItsPreviewAndReadsBackWhole() throws {
+        let history = try History()
+        let now = Date()
+        let texts = (0..<1000).map { longText(tail: "tail \($0)") }
+        history.store.importEntries(texts.enumerated().map { textEntry($1, at: now + Double($0 - 1000)) })
+        try history.pin(texts[0])
+        let store = history.reopen()
+        store.load()
+
+        #expect(store.items.count == 1000)
+        #expect(store.items.allSatisfy { $0.isTruncated })
+        #expect(store.items.map { $0.text?.utf8.count ?? 0 }.max() == ClipboardItem.previewBytes)
+        #expect(store.items.compactMap(store.fullText(of:)).sorted() == texts.sorted())
+        let pinned = try #require(store.items.first { $0.isPinned })
+        #expect(store.resolved(pinned)?.text == texts[0])
+        #expect(store.resolved(pinned)?.isTruncated == false)
+    }
+
+    @Test func pasteDragAndPlainTextHandOverTheWholeOfALongEntry() throws {
+        let history = try History()
+        let long = longText(tail: "the very end")
+        history.add(long)
+        let item = try #require(history.store.items.first)
+        #expect(item.isTruncated)
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+
+        #expect(Paster.write(item, store: history.store, to: board))
+
+        #expect(board.string(forType: .string) == long)
+        #expect(history.store.resolved(item)?.dragPayload == .text(long))
+    }
+
+    @Test func searchMatchesTheTailOfALongEntryInEveryPath() throws {
+        let history = try History()
+        history.add(longText(tail: "pinned-needle ű"), longText(tail: "loose-needle ő"))
+        try history.pin(longText(tail: "pinned-needle ű"))
+        let store = history.store
+
+        #expect(store.search("pinned-needle", filter: .all).map(\.isPinned) == [true])
+        #expect(store.search("loose-needle", filter: .all).map(\.isPinned) == [false])
+        #expect(store.search("ű", filter: .all).map(\.isPinned) == [true])
+        #expect(store.search("ő", filter: .all).map(\.isPinned) == [false])
+        #expect(store.search("", filter: .text).count == 2)
+    }
+
+    @Test func aRepeatedLongCopyIsSkippedAndOneDifferingPastThePreviewIsKept() throws {
+        let history = try History()
+        history.add(longText(tail: "one"), longText(tail: "one"))
+        #expect(history.store.items.count == 1)
+
+        history.add(longText(tail: "two"))
+
+        #expect(history.store.items.count == 2)
+        #expect(history.store.items.allSatisfy { $0.isTruncated })
+    }
+
+    @Test func pinningPromotingAndEditingKeepALongEntryAsItsPreview() throws {
+        let history = try History()
+        let store = history.store
+        history.add(longText(tail: "kept"), "short")
+        let long = try history.row(longText(tail: "kept"))
+        store.togglePinned(long)
+        store.togglePinned(try history.row(longText(tail: "kept")))
+        store.promote(try history.row("short"))
+        let short = try history.row("short")
+        let edited = try #require(try store.updateText(longText(tail: "edited"), of: short))
+
+        #expect(store.items.allSatisfy { ($0.text?.utf8.count ?? 0) <= ClipboardItem.previewBytes })
+        #expect(edited.isTruncated)
+        #expect(store.fullText(of: edited) == longText(tail: "edited"))
+        #expect(store.fullText(of: try history.row(longText(tail: "kept"))) == longText(tail: "kept"))
+    }
+
+    @Test func aPreviewEndsOnAScalarAndClassifiesAsTheWholeText() throws {
+        let link = "https://apple.co/" + String(repeating: "é", count: 1500)
+        let item = ClipboardItem(text: link, sourceBundleID: nil).previewed
+        let preview = try #require(item.text)
+
+        #expect(item.isTruncated)
+        #expect(preview.utf8.count == ClipboardItem.previewBytes - 1)
+        #expect(link.hasPrefix(preview))
+        #expect(item.textForm == .plain)
+        #expect(item.colorValue == nil)
+        #expect(ClipboardItem(text: "#FF5733", sourceBundleID: nil).previewed.isTruncated == false)
+    }
+
     private func typedHistory() throws -> History {
         let history = try History()
         history.add(
@@ -547,7 +634,12 @@ struct ClipboardTests {
     }
 
     private func texts(in store: ClipboardStore, filter: ClipboardFilter = .all) -> [String] {
-        store.search("", filter: filter).compactMap(\.text)
+        store.search("", filter: filter).compactMap(store.fullText(of:))
+    }
+
+    /// Past the preview, so only its stored text holds `tail`.
+    private func longText(tail: String) -> String {
+        String(repeating: "lorem ipsum ", count: 400) + tail
     }
 
     private func numberedEntries(count: Int) -> [ClipboardItem] {

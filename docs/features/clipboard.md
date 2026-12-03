@@ -138,6 +138,19 @@ again), so a reader who turns the feature off can still erase what it kept.
 blobs as loose PNG files, all under `~/Library/Application Support/<bundle-id>/`. The newest 1000 rows
 are mirrored in the observable `items` window; FTS search reaches older rows.
 
+**A long text is resident only as its preview.** `items` and every search answer hold at most
+`ClipboardItem.previewBytes` (2,048) of an entry's UTF-8, cut on a scalar boundary and marked
+`isTruncated`; the load query decodes only that much, so the rest never becomes a `String`. Without
+it a window of 32,000-character copies kept about 32 MB on the heap for the life of the app; with it
+the same window holds 2 MB. Anything that hands over or shows the text reads the whole back by id with
+`ClipboardStore.fullText(of:)` or `resolved(_:)`: `Paster` for paste, copy and plain text, the preview
+pane and its counts, Edit Entry, a row drag, and the snippet `{clipboard}` history. In-memory matching
+(pins, and queries under three characters) reads a truncated entry's whole text too, never trusting
+its preview. 2,048 is the length `textForm` and `colorValue` stop scanning at, so a truncated entry is
+always plain prose and needs no reclassifying. A copy that repeats the newest entry compares previews
+first and reads the stored text back only when they agree. `item(id:)` and `forEachStoredItem` always
+return whole rows.
+
 **Application Support, not Caches.** `~/Library/Caches` is excluded from Time Machine and the system
 may reclaim it at any time without telling the app, so a history kept there survives neither a restore
 nor a full disk, while the retention setting offers **Forever** and a pin is an explicit act.
@@ -423,7 +436,8 @@ Pins change five things:
   it. Original text on pinned rows is matched **in memory**
   rather than taken from the FTS result, since the statement's `LIMIT` could otherwise drop one out
   of a busy query's matches, which holds because every pinned row is resident in `items`, however
-  old (`load` fetches them all, and neither the window trim nor pruning drops one). OCR metadata
+  old (`load` fetches them all, and neither the window trim nor pruning drops one), a long one
+  matched against its stored text rather than its preview. OCR metadata
   for matching pins is queried separately off-main without the unpinned result limit.
 - **Unpinning re-recencies.** An unpinned row rejoins the history as its _newest_ entry rather than
   dropping back into the date bucket it came from, which would scroll the list out from under the
