@@ -161,6 +161,37 @@ struct MCPApprovalTests {
         #expect(servers.first?.isAwaitingApproval == false)
     }
 
+    // MARK: Test Connection
+
+    @Test func testingAServerAwaitingApprovalRunsNothing() async throws {
+        let scratch = try ScratchDirectory("mcp-approval-probe")
+        let marker = scratch.url.appending(path: "ran")
+        let touching = MCPTransportKind.stdio(
+            command: "/bin/sh", arguments: ["-c", #"touch "$0""#, marker.path], environmentKeys: [])
+        let synced = MCPApprovalPolicy.arriving(
+            MCPServer(name: "Helper", slug: "helper", transport: touching), local: nil, twin: nil)
+        var draftWithoutTheFlag = synced
+        draftWithoutTheFlag.awaitsApproval = nil
+
+        var secretsRead = 0
+        let secrets = { () -> MCPSecretStore.Secrets in
+            secretsRead += 1
+            return MCPSecretStore.Secrets()
+        }
+        let statuses = [
+            await MCPCoordinator.probe(synced, stored: synced, secrets: secrets, oauth: nil),
+            await MCPCoordinator.probe(draftWithoutTheFlag, stored: synced, secrets: secrets, oauth: nil),
+            await MCPCoordinator.probe(synced, stored: nil, secrets: secrets, oauth: nil)
+        ]
+        #expect(statuses.allSatisfy { if case .failed = $0 { true } else { false } })
+        #expect(!FileManager.default.fileExists(atPath: marker.path), "the synced command never ran")
+        #expect(secretsRead == 0)
+
+        let approved = MCPApprovalPolicy.approved(synced)
+        _ = await MCPCoordinator.probe(approved, stored: approved, secrets: secrets, oauth: nil)
+        #expect(FileManager.default.fileExists(atPath: marker.path), "the same probe does run it")
+    }
+
     // MARK: Sync
 
     @Test func neitherTrustNorApprovalLeavesThisMac() {

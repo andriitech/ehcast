@@ -186,8 +186,13 @@ struct MCPServerEditor: View {
                         .labelsHidden()
                     }
                     HStack(spacing: Theme.Spacing.lg) {
+                        // A handshake runs the synced command, which the reader has not approved yet.
                         Button("Test Connection", action: checkConnection)
-                            .disabled(operation != nil)
+                            .disabled(operation != nil || target.server.isAwaitingApproval)
+                            .help(
+                                target.server.isAwaitingApproval
+                                    ? String(localized: "Approve this server before testing its connection.")
+                                    : "")
                         probeLabel
                     }
                     if target.server.isAwaitingApproval {

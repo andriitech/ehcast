@@ -216,9 +216,22 @@ final class MCPCoordinator {
     }
 
     func test(_ server: MCPServer, secrets: MCPSecretStore.Secrets) async -> MCPServerStatus {
-        let resolved = resolvedSecrets(secrets, for: server)
+        await Self.probe(
+            server, stored: store.server(id: server.id),
+            secrets: { resolvedSecrets(secrets, for: server) }, oauth: core.mcpOAuth)
+    }
+
+    /// The stored record decides too, so a draft that dropped the flag cannot run a synced command.
+    static func probe(
+        _ server: MCPServer, stored: MCPServer?, secrets: () -> MCPSecretStore.Secrets,
+        oauth: MCPOAuthManager?
+    ) async -> MCPServerStatus {
+        guard !server.isAwaitingApproval, stored?.isAwaitingApproval != true else {
+            return .failed(String(localized: "Approve this server before testing its connection."))
+        }
+        let resolved = secrets()
         if server.oauth == true, resolved.oauth?.token == nil { return .signInRequired }
-        let connection = MCPServerConnection(server: server, secrets: resolved, oauth: core.mcpOAuth)
+        let connection = MCPServerConnection(server: server, secrets: resolved, oauth: oauth)
         defer { connection.stop() }
         await connection.start()
         return connection.status

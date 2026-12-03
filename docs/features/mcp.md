@@ -32,7 +32,9 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
   trust drops to Ask Each Chat, never out of Never Allow; a dialog still open for it refuses.
   Settings shows the row as **Needs Approval** with the whole command line, untruncated, each
   argument quoted and each invisible character spelled out; **Approve**, or saving it from the
-  editor, approves exactly what it shows. A rename keeps this Mac's approval and trust, and so does
+  editor, approves exactly what it shows. Until then Test Connection is disabled in the editor and
+  `MCPCoordinator.probe` refuses it, by the draft's flag or the stored record's, since a handshake
+  runs the command. A rename keeps this Mac's approval and trust, and so does
   an arrival that replaces the same server set up here, whose credentials it also takes over. Adding
   or editing a server here is the approval, and a server stored before the flag existed reads as
   approved, since it already ran. `MCPApprovalTests` pins the policy.
@@ -369,7 +371,7 @@ transport. `MCPServerEditor` reaches `MCPCoordinator` through its environment. T
 HTTP or command, Header or OAuth authentication, optional client ID/secret, one Sign In / Cancel / Sign Out button and live
 sign-in status, enabled, trust, and a Test Connection button that runs a real handshake so a typo is
 caught there rather than in the middle of a conversation. A server awaiting approval says so in the
-editor too, because saving it there approves it.
+editor too, because saving it there approves it, and cannot be tested until it is approved.
 
 ## Manual sweep
 
