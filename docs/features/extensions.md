@@ -631,9 +631,11 @@ global Show in launcher switch, or this extension's) because the ranker never se
 ## Deeplinks
 
 Tinycast registers `raycast`, `com.raycast` and its own scheme to receive extension links. The own
-scheme is `tinycast`, or `tinycast-dev` in Debug; `ExtensionDeepLink.claims` accepts both, and Copy
-Deeplink builds an extension row's link in the running channel's scheme. An installed Raycast
-competes for its schemes, and macOS chooses which app receives a link.
+scheme is `tinycast`, `tinycast-dev` in Debug, or whatever `TINYCAST_URL_SCHEME` names in another
+build (`tinycast-hardened`). `ExtensionDeepLink.claims` accepts the Raycast schemes and the running
+channel's own scheme, passed in from `AppURLScheme`, never another channel's; Copy Deeplink builds an
+extension row's link in that same scheme. An installed Raycast competes for its schemes, and macOS
+chooses which app receives a link.
 
 `raycast://extensions/<owner>/<extension>?source=webstore`, used by the Store website's Install
 buttons, opens Settings → Extensions and looks up that exact listing to offer the existing Install

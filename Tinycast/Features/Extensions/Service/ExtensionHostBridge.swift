@@ -539,7 +539,7 @@ final class ExtensionHostBridge: ExtensionHostAPI {
     private func open(target: String, application: String?) {
         let url = targetURL(for: target)
         // Extensions address Raycast by scheme; handing that to the workspace would launch Raycast.
-        if ExtensionDeepLink.claims(url) {
+        if ExtensionDeepLink.claims(url, scheme: AppURLScheme.current) {
             openRaycastURL(url)
             return
         }
@@ -562,7 +562,9 @@ final class ExtensionHostBridge: ExtensionHostAPI {
 
     /// A command URL runs it when installed; every other Raycast URL just brings the palette back.
     private func openRaycastURL(_ url: URL) {
-        if let link = ExtensionDeepLink.parse(url: url), (try? context?.launch(link)) != nil {
+        if let link = ExtensionDeepLink.parse(url: url, scheme: AppURLScheme.current),
+            (try? context?.launch(link)) != nil
+        {
             return
         }
         context?.reopenPalette()

@@ -594,8 +594,8 @@ final class AppCore {
             deepLinkCoordinator.open(url)
             return
         }
-        guard ExtensionDeepLink.claims(url) else { return }
-        guard let route = ExtensionDeepLink.route(url: url) else {
+        guard ExtensionDeepLink.claims(url, scheme: AppURLScheme.current) else { return }
+        guard let route = ExtensionDeepLink.route(url: url, scheme: AppURLScheme.current) else {
             paletteCoordinator.showPalette(mode: .launcher, restoreAnyMode: true)
             return
         }

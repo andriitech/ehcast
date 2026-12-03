@@ -66,12 +66,16 @@ struct ExtensionDeepLink: Sendable, Equatable {
         return manifestName.split(separator: "/").last?.lowercased() == extensionName.lowercased()
     }
 
-    static func claims(_ url: URL) -> Bool {
-        guard let scheme = url.scheme?.lowercased() else { return false }
-        return ["raycast", "tinycast", "tinycast-dev", "com.raycast", "raycastinternal"].contains(scheme)
+    /// Every channel answers Raycast's schemes; registering them with macOS is the build's choice.
+    static let raycastSchemes: Set<String> = ["raycast", "com.raycast", "raycastinternal"]
+
+    /// `scheme` is the running channel's own, so a fork's or the hardened build's links route too.
+    static func claims(_ url: URL, scheme: String) -> Bool {
+        guard let linkScheme = url.scheme?.lowercased() else { return false }
+        return linkScheme == scheme.lowercased() || raycastSchemes.contains(linkScheme)
     }
 
-    /// Reads back through `route(url:)`, owner-scoped names included; `scheme` is the channel's.
+    /// Reads back through `route`, owner-scoped names included; `scheme` is the channel's.
     static func url(
         extensionName: String, commandName: String, arguments: [String: String], scheme: String
     ) -> URL? {
@@ -99,14 +103,14 @@ struct ExtensionDeepLink: Sendable, Equatable {
         return value.addingPercentEncoding(withAllowedCharacters: unreserved)
     }
 
-    static func parse(url: URL) -> ExtensionDeepLink? {
-        guard case .command(let link)? = route(url: url) else { return nil }
+    static func parse(url: URL, scheme: String) -> ExtensionDeepLink? {
+        guard case .command(let link)? = route(url: url, scheme: scheme) else { return nil }
         return link
     }
 
     /// Host and first path segment unify `raycast://extensions/…` and `com.raycast:/extensions/…`.
-    static func route(url: URL) -> Route? {
-        guard claims(url) else { return nil }
+    static func route(url: URL, scheme: String) -> Route? {
+        guard claims(url, scheme: scheme) else { return nil }
         var segments: [String] = []
         if let host = url.host, !host.isEmpty { segments.append(host) }
         segments += url.pathComponents.filter { $0 != "/" }
