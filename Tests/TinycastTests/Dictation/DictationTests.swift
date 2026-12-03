@@ -82,6 +82,19 @@ struct DictationTests {
     }
 
     @Test(arguments: DictationModel.allCases)
+    func everyRequiredFileIsPinnedToAHash(_ model: DictationModel) {
+        let files = model.pinnedFiles
+        let roots = Set(files.map { String($0.path.split(separator: "/")[0]) })
+        #expect(roots == model.requiredFiles)
+        #expect(Set(files.map(\.path)).count == files.count)
+        #expect(files.allSatisfy { $0.revision.count == 40 && $0.size > 0 })
+        #expect(files.allSatisfy { $0.sha256.count == 64 && $0.sha256.allSatisfy(\.isHexDigit) })
+        #expect(files.allSatisfy { $0.sha256 == $0.sha256.lowercased() })
+        #expect(files.allSatisfy { !$0.path.split(separator: "/").contains { $0 == "." || $0 == ".." } })
+        #expect(files.filter { $0.repository == model.repository }.allSatisfy { $0.revision == model.revision })
+    }
+
+    @Test(arguments: DictationModel.allCases)
     func parakeetDownloadAndInferenceAgree(_ model: DictationModel) throws {
         guard !model.isQwen else {
             #expect(model.parakeetConfiguration == nil)
