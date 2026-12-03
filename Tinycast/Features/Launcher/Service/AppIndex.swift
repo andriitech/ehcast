@@ -343,8 +343,16 @@ extension AppEntry.Kind {
 @MainActor
 @Observable
 final class AppIndex {
-    private(set) var apps: [AppEntry] = []
+    /// One representative per bundle ID; reading it publishes any slice edit still pending.
+    var apps: [AppEntry] {
+        publishIfNeeded()
+        return primaryEntries
+    }
+
+    private var primaryEntries: [AppEntry] = []
     private var searchEntries: [AppEntry] = []
+    /// Launch sets about 15 slices back to back; they publish once, at the next read or turn.
+    @ObservationIgnored private var needsPublish = false
 
     private var snippetEntries: [AppEntry] = []
 
@@ -453,7 +461,7 @@ final class AppIndex {
         let updated = visible ? hiddenCommands.subtracting(commands) : hiddenCommands.union(commands)
         guard updated != hiddenCommands else { return }
         hiddenCommands = updated
-        publishEntries()
+        setNeedsPublish()
     }
 
     /// Settings' process starts no feature, so it takes the main app's verdicts whole.
@@ -461,7 +469,7 @@ final class AppIndex {
         guard hidden != hiddenCommands || unlisted != unlistedCommands else { return }
         hiddenCommands = hidden
         unlistedCommands = unlisted
-        publishEntries()
+        setNeedsPublish()
     }
 
     func setCommandsListed(_ commands: Set<CommandID>, _ listed: Bool) {
@@ -469,7 +477,7 @@ final class AppIndex {
             listed ? unlistedCommands.subtracting(commands) : unlistedCommands.union(commands)
         guard updated != unlistedCommands else { return }
         unlistedCommands = updated
-        publishEntries()
+        setNeedsPublish()
     }
 
     /// Replaces the command slice without rescanning, so Settings edits land at once.
@@ -478,7 +486,7 @@ final class AppIndex {
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         guard entries != customCommandEntries else { return }
         customCommandEntries = entries
-        publishEntries()
+        setNeedsPublish()
     }
 
     /// Replaces the custom Quick Action slice, which shares its section with the shipped four.
@@ -486,7 +494,7 @@ final class AppIndex {
         let entries = actions.sorted(by: CustomQuickAction.precedes).map(AppEntry.init)
         guard entries != customQuickActionEntries else { return }
         customQuickActionEntries = entries
-        publishEntries()
+        setNeedsPublish()
     }
 
     /// Replaces the quicklink slice; a toggle can't split its entries from their section.
@@ -498,34 +506,34 @@ final class AppIndex {
             .map(AppEntry.init)
         guard entries != quicklinkEntries else { return }
         quicklinkEntries = entries
-        publishEntries()
+        setNeedsPublish()
     }
 
     /// Discovered from the Shortcuts app, so it arrives already built and sorted.
     func setAppleShortcuts(_ entries: [AppEntry]) {
         guard entries != appleShortcutEntries else { return }
         appleShortcutEntries = entries
-        publishEntries()
+        setNeedsPublish()
     }
 
     /// Events move on their own, so this comes from the store's change hook, not an edit.
     func setMeetings(_ entries: [AppEntry]) {
         guard entries != meetingEntries else { return }
         meetingEntries = entries
-        publishEntries()
+        setNeedsPublish()
     }
 
     func setExtensionCommands(_ entries: [AppEntry]) {
         guard entries != extensionEntries else { return }
         extensionEntries = entries
-        publishEntries()
+        setNeedsPublish()
     }
 
     func setWindowCommandsVisible(_ visible: Bool) {
         let entries = visible ? Self.allWindowCommandEntries : []
         guard entries != windowCommandEntries else { return }
         windowCommandEntries = entries
-        publishEntries()
+        setNeedsPublish()
     }
 
     /// Replaces the custom-size slice, which shares its section with the window commands.
@@ -533,7 +541,7 @@ final class AppIndex {
         let entries = sizes.sorted(by: CustomWindowSize.precedes).map(AppEntry.init)
         guard entries != customWindowSizeEntries else { return }
         customWindowSizeEntries = entries
-        publishEntries()
+        setNeedsPublish()
     }
 
     /// Replaces the layout slice; a toggle can't split its entries from their section.
@@ -541,7 +549,7 @@ final class AppIndex {
         let entries = layouts.sorted(by: WindowLayout.precedes).map(AppEntry.init)
         guard entries != windowLayoutEntries else { return }
         windowLayoutEntries = entries
-        publishEntries()
+        setNeedsPublish()
     }
 
     /// Replaces the room slice, which publishes between the layouts and the window commands.
@@ -549,7 +557,7 @@ final class AppIndex {
         let entries = rooms.sorted(by: Room.precedes).map(AppEntry.init)
         guard entries != windowRoomEntries else { return }
         windowRoomEntries = entries
-        publishEntries()
+        setNeedsPublish()
     }
 
     func updateSnippets(_ records: [StoredSnippet]) {
@@ -568,7 +576,7 @@ final class AppIndex {
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         guard entries != snippetEntries else { return }
         snippetEntries = entries
-        publishEntries()
+        setNeedsPublish()
     }
 
     /// Wires the scopes, re-indexing on edit rather than waiting for the next open.
@@ -612,7 +620,7 @@ final class AppIndex {
             paneCache = panes
             guard found != discoveredEntries else { continue }
             discoveredEntries = found
-            publishEntries()
+            setNeedsPublish()
         } while refreshPending
         onScan?()
     }
@@ -702,6 +710,19 @@ final class AppIndex {
         }
     }
 
+    private func setNeedsPublish() {
+        guard !needsPublish else { return }
+        needsPublish = true
+        Task { [weak self] in self?.publishIfNeeded() }
+    }
+
+    /// Every read of the published entries comes through here, so no read sees a stale slice.
+    private func publishIfNeeded() {
+        guard needsPublish else { return }
+        needsPublish = false
+        publishEntries()
+    }
+
     private func publishEntries() {
         // Each slice arrives in its own display order; the slice order is the section order.
         let updated =
@@ -714,14 +735,14 @@ final class AppIndex {
                     + commandEntries)
         guard updated != searchEntries else { return }
         searchEntries = updated
-        apps = updated.filter(\.isPrimaryInstallation)
+        primaryEntries = updated.filter(\.isPrimaryInstallation)
         entriesRevision &+= 1
     }
 
     func matches(_ query: String, limit: Int = 200) -> [AppEntry] {
         let matched = searchResults(query, limit: limit).entries
         guard matched.contains(where: { !$0.isPrimaryInstallation }) else { return matched }
-        let primary = Dictionary(uniqueKeysWithValues: apps.map { ($0.id, $0) })
+        let primary = Dictionary(uniqueKeysWithValues: primaryEntries.map { ($0.id, $0) })
         var seen = Set<String>()
         return matched.compactMap { entry in
             let representative = entry.primaryInstallationID.flatMap { primary[$0] } ?? entry
@@ -731,6 +752,7 @@ final class AppIndex {
 
     /// Ranked matches lead so Return still opens the best one; a started category only appends.
     private func searchResults(_ query: String, limit: Int = 200) -> Results {
+        publishIfNeeded()
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return Results(entries: searchEntries) }
         return matchMemo.value(for: matchKey(q, limit: limit)) {
@@ -764,6 +786,7 @@ final class AppIndex {
     func orderedResults(
         query: String, visibility: VisibilityStore, favorites: FavoritesStore, hotKeys: HotKeyManager
     ) -> Results {
+        publishIfNeeded()
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let showsSuggestions = settings?.launcherShowsSuggestions ?? true
         let usage = ranking.snapshot()
