@@ -481,7 +481,7 @@ mirrors in `MainAppStatus`. Every change is the main app's: installs, imports, u
 `ExtensionCall`s the pane awaits, with progress on the way, and appearance, background, menu-bar and
 preference edits are `SettingsAction`s. Settings' process never writes extension storage, so a
 running command's own writes cannot be overwritten; it asks the questions (consent, uninstall,
-cleanup) and clears build leftovers itself, since those are files only. A later extensions process
+cleanup) and clears leftovers itself, since no installed extension owns one. A later extensions process
 sits behind the same calls, with no change to the pane.
 
 ## Installing extensions
@@ -933,6 +933,12 @@ The last four rows are pruned by `ExtensionCoordinator.removeExtensionReferences
 `ExtensionManager.onDidUninstall`. An extension's `preferenceKey` is its entry id, because it has no
 bundle id, so `extension:<name>/<command>` is what those stores are keyed by. `CustomCommandCoordinator`
 and `QuicklinkCoordinator` prune the same stores the same way; extensions are not a special case.
+
+Settings → Extensions → **Clean Up…** (`ExtensionCleanup.clean`) removes what an uninstall that never
+ran left behind: `extension-support/` directories and `extension-data/` files no installed extension
+names, and every `extension-secrets` Keychain item no installed extension's
+`ExtensionSecretStore.account(forFile:)` hashes to. The Keychain side lists that one service's accounts
+rather than following the data files, because an extension that only set preferences never wrote one.
 
 **Builds happen in `$TMPDIR/tinycast-install-<UUID>/`**, named by `ExtensionCleanup.workspace` so the
 sweep below cannot disagree about what a workspace is called. A `defer` removes it on every exit an

@@ -40,6 +40,15 @@ struct ExtensionSecretStore: Sendable {
         try keychain.removeSecret(for: Self.account(forFile: file))
     }
 
+    /// Every item there is; `account(forFile:)` is one-way, so a stray is found by elimination.
+    func accounts() throws -> Set<UUID> {
+        Set(try keychain.accounts())
+    }
+
+    func remove(account: UUID) throws {
+        try keychain.removeSecret(for: account)
+    }
+
     /// Hashed from the storage file's name, so the item and `extension-data/<file>.json` pair up.
     static func account(forFile file: String) -> UUID {
         var bytes = Array(SHA256.hash(data: Data("extension-data/\(file)".utf8)).prefix(16))
