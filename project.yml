@@ -129,6 +129,9 @@ targets:
         # Debug is its own channel, so a local build never corrupts the installed app's state.
         Debug:
           PRODUCT_NAME: Ehcast Dev
+        # 2.5 MB less binary for palette hot paths 4–14% slower, under 0.2 ms a keystroke.
+        Release:
+          SWIFT_OPTIMIZATION_LEVEL: -Osize
 
   TinycastTests:
     type: bundle.unit-test
@@ -193,6 +196,7 @@ targets:
         EXECUTABLE_NAME: FileIndexHelper
         PRODUCT_MODULE_NAME: FileIndexHelper
         SKIP_INSTALL: YES
+        # Not the app's -Osize: the crawl and the index write are throughput work.
         SWIFT_OPTIMIZATION_LEVEL: -O
 
   DictationHelper:
@@ -221,4 +225,5 @@ targets:
         PRODUCT_MODULE_NAME: DictationHelper
         PRODUCT_BUNDLE_IDENTIFIER: "$(TINYCAST_BUNDLE_IDENTIFIER).dictation"
         SKIP_INSTALL: YES
+        # Not the app's -Osize: mel and tensor math is the speed of a transcription.
         SWIFT_OPTIMIZATION_LEVEL: -O
