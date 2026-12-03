@@ -495,7 +495,15 @@ thing that renders a _content_ thumbnail for any type (a video's poster frame, a
 and with `representationTypes: .all` it falls back to the type icon itself, so every file paints
 something through one path. It copies `ImageThumbnail`'s shape exactly: two byte-bounded caches
 split at 128px, cost measured as the real bitmap footprint, and `purgePreviews()` called from
-`PaletteWindowController.hide()` beside the other two.
+`PaletteWindowController.hide()` beside the other two. QuickLook answers a type icon (an app, a
+folder, a text file) at twice the asked size and often at 16 bits per channel, 256–512 KB for a
+64pt row tile, so `fitting(_:within:)` redraws anything larger than the request into the asked box
+at 8 bits (64 KB); a content thumbnail already comes back at the asked size and is left alone.
+
+Both thumbnail caches keep their row tiles across a quick re-open, but not forever: two minutes
+after the palette hides (past the longest Pop to Root Search delay), `PaletteWindowController`
+calls `purgeRows()` on both, so an idle app does not hold up to 16 MB of tiles for a list nobody
+has open. The first open of the history after that redraws its visible tiles, as after a launch.
 
 **The player's teardown is the part with a lifetime to get wrong.** `orderOut` leaves the SwiftUI
 tree mounted, so `onDisappear` never fires on hide, which is exactly why `hide()` already has to

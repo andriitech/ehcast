@@ -168,6 +168,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         ImageThumbnail.purgePreviews()
         FilePreviewThumbnail.purgePreviews()
         IconCache.purgeFitted()
+        scheduleIdleTrim()
         schedulePopToRoot()
         guard restoreFocus else { return }
         // Our own window first: it is still open, and activating another app would bury it.
@@ -176,6 +177,33 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         } else {
             previousApp?.activate()
         }
+    }
+
+    /// Past the longest Pop to Root Search delay (90 s), so only a closed screen loses its bitmaps.
+    static let idleTrimDelay: TimeInterval = 120
+    private var idleTrimTimer: Timer?
+
+    /// Each hide restarts the wait. `IconCache` stays: the launcher's rows paint from it on summon.
+    private func scheduleIdleTrim() {
+        idleTrimTimer?.invalidate()
+        let timer = Timer(timeInterval: Self.idleTrimDelay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.idleTrimTimer = nil
+                guard !self.isVisible else { return }
+                Self.trimIdleImageCaches()
+            }
+        }
+        timer.tolerance = 10
+        RunLoop.main.add(timer, forMode: .common)
+        idleTrimTimer = timer
+    }
+
+    /// Clipboard row tiles and extension full-size images: the root screen shows neither.
+    static func trimIdleImageCaches() {
+        ImageThumbnail.purgeRows()
+        FilePreviewThumbnail.purgeRows()
+        ExtensionIconCache.purgeImages()
     }
 
     private func schedulePopToRoot() {

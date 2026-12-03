@@ -36,4 +36,9 @@ final class ThumbnailCache: @unchecked Sendable {
     func purgePreviews() {
         previews.removeAllObjects()
     }
+
+    /// Frees the row tiles once the palette has stayed hidden past any re-open of their list.
+    func purgeRows() {
+        rows.removeAllObjects()
+    }
 }

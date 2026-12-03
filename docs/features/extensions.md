@@ -1046,6 +1046,11 @@ living in `IconCache`. That split is the point: `IconCache` stays the app-and-sy
 nothing about extensions. It lends out only the pixel work (`displayPixel`, `artworkExtent`,
 `paintedExtent`, `rasterized`), so there is one definition of how an icon is measured and drawn.
 
+It holds two tiers. Fetched row icons, fitted to the 96px canvas at about 36 KB each, live in an
+8 MB cache for the life of the app. Unfitted originals (an animated GIF) and Detail markdown images,
+each up to several MB, live in a 16 MB cache that `purgeImages()` empties two minutes after the
+palette hides, once no extension screen can still be on show. Only `PaletteWindowController` calls it.
+
 `ExtensionIconCache.extent` fits that artwork to **0.76** of the canvas, where an app icon and a
 symbol tile both sit at `IconCache.artworkExtent` **0.83**. The gap is deliberate and optical, not a
 size correction: measured, all three paths already produce an identical 40pt box.
