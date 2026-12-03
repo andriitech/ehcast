@@ -1,3 +1,4 @@
+import AppKit
 import Testing
 
 @testable import Tinycast
@@ -70,6 +71,101 @@ struct WindowSwitchTests {
     func resultLimitAppliesEvenWhenEveryWindowMatches(_ query: String) {
         let entries = (0..<(WindowSwitchQuery.resultLimit + 50)).map { window($0, title: "Tab \($0)") }
         #expect(WindowSwitchQuery.rank(entries, for: query).count == WindowSwitchQuery.resultLimit)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aSweepReadsUntilItsRowsLandUnderTheQueryTypedMeanwhile() async {
+        let sweeper = Sweeper(results: [searchableWindows])
+        let session = WindowSwitchSession(sweepOperation: sweeper.sweep)
+        var landings = 0
+        session.startSweep(of: [], ranks: [:]) { landings += 1 }
+        #expect(session.isReading)
+        #expect(session.filtered.isEmpty)
+        session.filter("Inbox")
+        await landed(session)
+        #expect(session.snapshot.count == 3)
+        #expect(session.filtered.map(\.handle) == [1, 2])
+        #expect(landings == 1)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aNewSweepSupersedesTheOneInFlight() async {
+        let started = AsyncStream<Void>.makeStream()
+        let release = AsyncStream<Void>.makeStream()
+        let sweeper = Sweeper(
+            results: [[window(0, title: "Stale")], [window(0, title: "Fresh")]],
+            firstStarted: started.continuation, firstRelease: release.stream)
+        let session = WindowSwitchSession(sweepOperation: sweeper.sweep)
+        defer { release.continuation.finish() }
+        var staleLandings = 0
+        session.startSweep(of: [], ranks: [:]) { staleLandings += 1 }
+        var iterator = started.stream.makeAsyncIterator()
+        _ = await iterator.next()
+
+        session.startSweep(of: [], ranks: [:])
+        await landed(session)
+        #expect(session.snapshot.map(\.title) == ["Fresh"])
+        #expect(staleLandings == 0)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func resetEndsTheReadAndClearsTheRows() async {
+        let started = AsyncStream<Void>.makeStream()
+        let release = AsyncStream<Void>.makeStream()
+        let sweeper = Sweeper(
+            results: [[window(0)], searchableWindows], firstStarted: started.continuation,
+            firstRelease: release.stream)
+        let session = WindowSwitchSession(sweepOperation: sweeper.sweep)
+        defer { release.continuation.finish() }
+        session.startSweep(of: [], ranks: [:])
+        var iterator = started.stream.makeAsyncIterator()
+        _ = await iterator.next()
+
+        session.filter("Inbox")
+        session.reset()
+        #expect(!session.isReading)
+        #expect(session.snapshot.isEmpty)
+        session.startSweep(of: [], ranks: [:])
+        await landed(session)
+        #expect(session.filtered.count == 3)
+    }
+
+    private func landed(_ session: WindowSwitchSession) async {
+        for await reading in Observations({ @MainActor in session.isReading }) where !reading {
+            break
+        }
+    }
+
+    /// The first sweep can be held open, so a test can supersede or reset it mid-read.
+    private actor Sweeper {
+        /// One list per call, in order.
+        private let results: [[WindowSwitchEntry]]
+        private let firstStarted: AsyncStream<Void>.Continuation?
+        private let firstRelease: AsyncStream<Void>?
+        private var calls = 0
+
+        init(
+            results: [[WindowSwitchEntry]], firstStarted: AsyncStream<Void>.Continuation? = nil,
+            firstRelease: AsyncStream<Void>? = nil
+        ) {
+            self.results = results
+            self.firstStarted = firstStarted
+            self.firstRelease = firstRelease
+        }
+
+        func sweep(
+            _ apps: [NSRunningApplication], _ ranks: [pid_t: Int]
+        ) async -> sending WindowSwitchSweep.Snapshot {
+            calls += 1
+            let invocation = calls
+            if invocation == 1, let firstRelease {
+                firstStarted?.yield()
+                firstStarted?.finish()
+                var iterator = firstRelease.makeAsyncIterator()
+                _ = await iterator.next()
+            }
+            return WindowSwitchSweep.Snapshot(entries: results[invocation - 1], elements: [:])
+        }
     }
 
     private var searchableWindows: [WindowSwitchEntry] {

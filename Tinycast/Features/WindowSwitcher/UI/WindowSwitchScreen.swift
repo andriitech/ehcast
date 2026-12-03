@@ -74,7 +74,9 @@ struct WindowSwitchScreen: PaletteScreen {
 
     @ViewBuilder
     private func content(selection: Int, scroll: ScrollIntent) -> some View {
-        if rows.isEmpty {
+        if session.isReading {
+            EmptyResults(text: String(localized: "Reading windows…"))
+        } else if rows.isEmpty {
             EmptyResults(
                 text: session.snapshot.isEmpty
                     ? String(localized: "No open windows") : String(localized: "No windows found"))
