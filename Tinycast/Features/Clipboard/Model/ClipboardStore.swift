@@ -942,6 +942,16 @@ final class ClipboardStore {
         return true
     }
 
+    /// For quitting, which closes nothing: the queue lives only in memory, so this waits out another
+    /// connection's lock as long as a close would. False if the lock outlasted that wait.
+    @discardableResult
+    func landPendingWritesBeforeExit() -> Bool {
+        guard !pendingWrites.isEmpty, let db else { return true }
+        sqlite3_busy_timeout(db, Self.busyTimeout)
+        defer { sqlite3_busy_timeout(db, Self.mainBusyTimeout) }
+        return flushPendingWrites()
+    }
+
     private func scheduleWriteRetry() {
         guard writeRetryTask == nil else { return }
         writeRetryTask = Task { [weak self] in
@@ -1234,10 +1244,7 @@ final class ClipboardStore {
         writeRetryTask = nil
         reloadAfterWrites = false
         // Closing drops the queue, so the last try waits as long as an off-main writer would.
-        if !pendingWrites.isEmpty, let db {
-            sqlite3_busy_timeout(db, Self.busyTimeout)
-            flushPendingWrites()
-        }
+        landPendingWritesBeforeExit()
         pendingWrites = []
         [
             insertStmt, loadStmt, windowFloorStmt, searchStmt, deleteByIDStmt, pinStmt,
