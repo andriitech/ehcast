@@ -71,7 +71,7 @@ enum MCPTrustPolicy {
     }
 }
 
-/// What the reader chose in the dialog, for the one tool it named. Only Settings withholds a server.
+/// What the reader chose in the dialog for the one tool it named. Only Settings withholds a server.
 enum MCPTrustChoice: Equatable, Sendable {
     case always
     case thisChat

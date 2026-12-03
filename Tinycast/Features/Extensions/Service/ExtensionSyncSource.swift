@@ -13,7 +13,7 @@ protocol ExtensionSyncHost: AnyObject {
 
 extension ExtensionManager: ExtensionSyncHost {}
 
-/// Store extensions and plain preferences; an arrival waits for approval on this Mac, never installs.
+/// Store extensions and plain preferences; an arrival waits for approval here and never installs.
 @MainActor
 final class ExtensionSyncSource: SyncSource {
     private struct Payload: Codable {

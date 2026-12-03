@@ -8,7 +8,7 @@ final class ExtensionStorage {
     private struct Store: Codable {
         /// AES-GCM under the key in the extension's Keychain item.
         var sealedLocalStorage: Data?
-        /// An older build's plaintext copy, kept until it is sealed so a Keychain failure loses nothing.
+        /// An older build's plaintext copy, kept until sealed so a Keychain failure loses nothing.
         var plaintextLocalStorage: [String: StoredValue]?
         /// Raycast's `Cache` is not secret and can reach 10 MB, so it stays plaintext.
         var caches: [String: [String: String]] = [:]

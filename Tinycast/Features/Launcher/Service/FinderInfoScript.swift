@@ -12,7 +12,7 @@ enum FinderInfoScript {
         end showInfo
         """
 
-    /// AppleScript folds identifiers to lower case, and a subroutine event must name the folded form.
+    /// AppleScript folds identifiers to lowercase, so a subroutine event must name the folded form.
     static let handlerName = "showinfo"
 
     /// Runs `handlerName` in `source` with `argument`; nil when compiling or running fails.

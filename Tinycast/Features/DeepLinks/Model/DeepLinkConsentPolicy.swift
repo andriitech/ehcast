@@ -62,7 +62,7 @@ enum DeepLinkConsentPolicy {
         return (entryID, input)
     }
 
-    /// An extension grant as Settings lists it; nil for a built-in row, which `parts(ofKey:)` reads.
+    /// An extension grant as Settings lists it; nil for a built-in row, read by `parts(ofKey:)`.
     static func extensionGrant(ofKey key: String) -> (entryID: String, details: [String])? {
         let split = key.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
         guard let entryID = split.first.flatMap({ String($0).removingPercentEncoding }),

@@ -351,7 +351,7 @@ enum ExtensionCatalog {
         return resolved.count > base.count && resolved.starts(with: base)
     }
 
-    /// A relative link that stays inside survives a copy, as `node_modules/.bin` needs; nothing else.
+    /// Only a relative link that stays inside survives a copy, as `node_modules/.bin` needs.
     nonisolated static func rejectEscapingLinks(in item: URL, within root: URL) throws {
         let base = canonicalComponents(of: root)
         try rejectIfEscaping(item, base: base)

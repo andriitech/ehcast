@@ -288,7 +288,7 @@ private final class HeldDownload {
 }
 
 private final class DownloadFixture: URLProtocol {
-    /// `forged` serves bytes of each file's real pinned size, so only the embedded hash can catch them.
+    /// `forged` serves bytes of each file's pinned size, so only the embedded hash catches them.
     enum Mode: String {
         case plain, hold, corrupt, forged
     }

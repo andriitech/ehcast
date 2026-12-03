@@ -133,7 +133,7 @@ final class ExtensionLibrary {
         }
     }
 
-    /// No installed extension owns a leftover, so this process clears them against the disk's catalog.
+    /// No installed extension owns a leftover; this process clears them against the disk's catalog.
     func cleanUp() async -> ExtensionCleanup.Report {
         let installed = Set(installed.map(\.manifest.name))
         let roots = ExtensionCleanup.defaultRoots()

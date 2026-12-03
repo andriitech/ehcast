@@ -227,7 +227,7 @@ final class DeepLinkCoordinator {
         }
     }
 
-    /// Extension commands ask here too. One question at a time; a link arriving meanwhile is dropped.
+    /// Extension commands ask here too. One question at a time; a link arriving then is dropped.
     func runAfterConsent(
         _ request: DeepLinkConsentRequest, source: DeepLinkSource, _ body: @escaping @MainActor () -> Void
     ) {

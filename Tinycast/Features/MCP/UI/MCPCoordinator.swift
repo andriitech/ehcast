@@ -314,7 +314,7 @@ final class MCPCoordinator {
         chatGrants = chatGrants.mapValues { $0.filter { $0.server != id } }
     }
 
-    /// Escape refuses this one call: a dialog can grant a tool, only Settings can withhold a server.
+    /// Escape refuses this one call: a dialog can grant a tool; only Settings withholds a server.
     private func ask(
         _ server: MCPServer, tool: String, access: MCPToolAccess, arguments: MCPToolCallPreview?
     ) async -> MCPTrustChoice {

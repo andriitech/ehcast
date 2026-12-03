@@ -95,7 +95,7 @@ final class ExtensionSecretsMigrationTests {
         #expect(try secretStore.secrets(forFile: Self.file) == secretsAfterFirst)
     }
 
-    /// The Keychain copy is the newer one: a launch that saved it may have failed to rewrite the file.
+    /// The Keychain copy is newer: a launch that saved it may have failed to rewrite the file.
     @Test func aValueTheKeychainAlreadyHoldsWins() async throws {
         var current = ExtensionSecretStore.Secrets()
         current.preferences["apiKey"] = .string("sk-CURRENT")

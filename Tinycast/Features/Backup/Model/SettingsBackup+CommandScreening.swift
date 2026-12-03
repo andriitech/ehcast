@@ -8,7 +8,7 @@ extension SettingsBackup {
         var gated: Set<UUID>
     }
 
-    /// Only a command that runs exactly what `existing` already runs under its ID keeps its bindings.
+    /// Only a command that runs exactly what `existing` runs under its ID keeps its bindings.
     func screeningCustomCommands(against existing: [CustomCommand]) -> ScreenedCommands {
         guard let customCommands else { return ScreenedCommands(backup: self, gated: []) }
         let local = Dictionary(existing.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })

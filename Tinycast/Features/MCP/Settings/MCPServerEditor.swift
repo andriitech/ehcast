@@ -186,7 +186,7 @@ struct MCPServerEditor: View {
                         .labelsHidden()
                     }
                     HStack(spacing: Theme.Spacing.lg) {
-                        // A handshake runs the synced command, which the reader has not approved yet.
+                        // A handshake runs the synced command, which the reader has not approved.
                         Button("Test Connection", action: checkConnection)
                             .disabled(operation != nil || target.server.isAwaitingApproval)
                             .help(
