@@ -26,7 +26,11 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
+#ifdef TINYCAST_CLAIMS_RAYCAST_SCHEME_YES
 			<string>Raycast and Tinycast URL Scheme</string>
+#else
+			<string>Tinycast URL Scheme</string>
+#endif
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>$(TINYCAST_URL_SCHEME)</string>

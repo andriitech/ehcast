@@ -828,7 +828,7 @@ final class AppIndex {
     ) -> [AppEntry] {
         let eligible = entries.filter {
             $0.kind != .meeting && $0.settingsOwner != .ai
-                && !($0.bundleID?.hasPrefix(Self.ownBundlePrefix) ?? false)
+                && !Self.isTinycast($0.bundleID, own: Bundle.main.bundleIdentifier)
         }
         return LauncherSuggestions.select(from: eligible, now: usage.now) { entry in
             // `hotKeyAction` is nil for an extension command, whose shortcut is keyed by entry ID.
@@ -842,6 +842,12 @@ final class AppIndex {
     }
 
     private static let ownBundlePrefix = "com.abueammar.tinycast"
+
+    /// A locally built copy carries its own bundle ID, so the prefix alone misses it.
+    static func isTinycast(_ bundleID: String?, own: String?) -> Bool {
+        guard let bundleID else { return false }
+        return bundleID.hasPrefix(ownBundlePrefix) || bundleID == own
+    }
 
     private func signals(
         for entry: AppEntry, usage: LauncherRankingStore.Snapshot
