@@ -734,6 +734,8 @@ final class AppCore {
         settingsFile?.flush()
         cloudSyncCoordinator.flush()
         clipboardTextIndexer?.stop()
+        // A capture a sync's or import's lock turned away is queued in memory only.
+        clipboardStore.landPendingWritesBeforeExit()
         // Caps Lock first: its remap is the one teardown that outlives the process.
         hyperKey.prepareForTermination()
         windowLayoutCoordinator.prepareForTermination()

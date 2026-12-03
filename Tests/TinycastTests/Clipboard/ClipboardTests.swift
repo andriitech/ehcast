@@ -418,6 +418,30 @@ struct ClipboardTests {
         #expect(texts(in: reopened) == ["copied while syncing"])
     }
 
+    /// Quitting closes nothing, so the termination path lands the queue itself, waiting the lock out.
+    @Test func quittingWaitsOutALockAndLandsWritesStillQueued() async throws {
+        let history = try History()
+        let lock = try WriteLock(history.store.dbURL)
+        history.add("copied just before quitting")
+        #expect(history.store.hasPendingWrites)
+        // Lifts while main is inside the exit flush's busy wait, as a sync merge finishing would.
+        let sync = Task.detached {
+            try await Task.sleep(for: .milliseconds(300))
+            try lock.release()
+        }
+
+        let wait = ContinuousClock().measure {
+            #expect(history.store.landPendingWritesBeforeExit())
+        }
+        try await sync.value
+
+        #expect(wait < .seconds(4))
+        #expect(!history.store.hasPendingWrites)
+        let reopened = history.reopen()
+        reopened.load()
+        #expect(texts(in: reopened) == ["copied just before quitting"])
+    }
+
     @Test func anUnreadableDatabaseIsRebuiltAndFlaggedOnlyOnce() throws {
         let scratch = try ScratchDirectory("clipboard-corrupt")
         try Data("not a database".utf8).write(to: scratch.url.appending(path: "clipboard.sqlite3"))
@@ -729,7 +753,8 @@ struct ClipboardTests {
     }
 
     /// Another connection holding the write lock, as a sync merge or an import does.
-    private final class WriteLock {
+    /// Unchecked: SQLite serializes a connection's calls, so a suite may release it from another task.
+    private final class WriteLock: @unchecked Sendable {
         private let db: OpaquePointer
 
         init(_ url: URL) throws {

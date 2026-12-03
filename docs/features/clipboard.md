@@ -44,7 +44,9 @@
   capture, pin, promotion, removal, Clear History or recognition result it turns away is queued,
   in order, behind any write already waiting, and `items` shows it at once. A 250 ms retry only tries
   the lock; `load` lands the queue first or reruns once it drains, `fullText` answers a queued
-  capture from the queue, and `close` waits the full 5 s once so nothing queued is lost. Retention
+  capture from the queue, and both `close` and quitting (`landPendingWritesBeforeExit`, from
+  `AppCore.prepareForTermination`) wait up to the full 5 s once for the lock; only a lock held past
+  that drops the queue. Retention
   pruning is skipped while writes wait, and an edit fails visibly rather than queue.
 - **A link or an address is derived from the text, never persisted.** `ClipboardItem.Kind` holds
   only what capture can tell apart on the pasteboard (`text`, `image`, `file`), so improving the
