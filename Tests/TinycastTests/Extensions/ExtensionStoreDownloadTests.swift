@@ -99,6 +99,8 @@ struct ExtensionStoreDownloadTests {
         let file = destination.appending(path: "src/index.js")
         #expect(try Data(contentsOf: file) == TreeStub.body)
         #expect(FileManager.default.fileExists(atPath: destination.appending(path: "package.json").path))
+        let link = try FileManager.default.attributesOfItem(atPath: destination.appending(path: "link").path)
+        #expect(link[.type] as? FileAttributeType == .typeRegular)
     }
 
     @Test(arguments: [
@@ -113,7 +115,9 @@ struct ExtensionStoreDownloadTests {
         }
     }
 
-    @Test(arguments: ["package.json", "assets/icon.png", "src/..x/a.js", "a..b"])
+    @Test(arguments: [
+        "package.json", "assets/icon.png", "src/..x/a.js", "a..b", "%2e%2e/x", "..\\x", "\u{2024}\u{2024}/x"
+    ])
     func aPlainRelativeTreePathLandsInsideTheCheckout(_ path: String) throws {
         let destination = URL(filePath: "/tmp/checkout", directoryHint: .isDirectory)
         let source = try #require(ExtensionGitHubSource("owner/repo"))
@@ -209,7 +213,8 @@ private final class TreeStub: URLProtocol {
                 {"truncated":false,"tree":[
                 {"path":"package.json","type":"blob","sha":"1","mode":"100644"},
                 {"path":"src","type":"tree","sha":"5","mode":"040000"},
-                {"path":"src/index.js","type":"blob","sha":"6","mode":"100644"}\(extra)]}
+                {"path":"src/index.js","type":"blob","sha":"6","mode":"100644"},
+                {"path":"link","type":"blob","sha":"7","mode":"120000"}\(extra)]}
                 """.utf8)
         } else {
             body = Self.body

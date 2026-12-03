@@ -213,7 +213,7 @@ struct ExtensionInstallPathTests {
 
     @Test(arguments: [
         "../../outside/sentinel.txt", "../../../outside/sentinel.txt", "link/sentinel.txt",
-        "assets/link/sentinel.txt"
+        "assets/link/sentinel.txt", "a/b/root/../../outside/sentinel.txt"
     ])
     func anIconThatResolvesOutsideTheExtensionIsNone(_ icon: String) throws {
         let installed = try iconFixture(icon: icon)
@@ -234,7 +234,7 @@ struct ExtensionInstallPathTests {
 
     // MARK: - Fixtures
 
-    /// An installed `iconic` whose extension and command both name `icon`, plus a link outward.
+    /// An installed `iconic` whose extension and command name `icon`, with links out and to itself.
     private func iconFixture(icon: String) throws -> InstalledExtension {
         let fm = FileManager.default
         let directory = library.appending(path: "iconic", directoryHint: .isDirectory)
@@ -244,6 +244,9 @@ struct ExtensionInstallPathTests {
             try Data("png".utf8).write(to: assets.appending(path: "icon.png"))
             try Data("png".utf8).write(to: directory.appending(path: "logo.png"))
             try fm.createSymbolicLink(at: assets.appending(path: "link"), withDestinationURL: outside)
+            let deep = assets.appending(path: "a/b", directoryHint: .isDirectory)
+            try fm.createDirectory(at: deep, withIntermediateDirectories: true)
+            try fm.createSymbolicLink(atPath: deep.appending(path: "root").path, withDestinationPath: "../../..")
         }
         let json: [String: Any] = [
             "name": "iconic", "title": "Iconic", "icon": icon,
