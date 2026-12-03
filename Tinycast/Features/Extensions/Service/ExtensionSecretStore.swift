@@ -1,6 +1,16 @@
 import CryptoKit
 import Foundation
 
+/// The Keychain calls an `ExtensionSecretStore` makes, so a suite can stand in a locked one.
+protocol ExtensionSecretItems: Sendable {
+    func secret(for account: UUID) throws -> String?
+    func setSecret(_ secret: String, for account: UUID) throws
+    func removeSecret(for account: UUID) throws
+    func accounts() throws -> [UUID]
+}
+
+extension KeychainSecretStore: ExtensionSecretItems {}
+
 /// An extension's secrets and the key sealing its `LocalStorage`: one Keychain item per extension.
 struct ExtensionSecretStore: Sendable {
     struct Secrets: Codable, Equatable, Sendable {
@@ -62,12 +72,18 @@ struct ExtensionSecretStore: Sendable {
         }
     }
 
-    static let keychain = ExtensionSecretStore(
-        keychain: KeychainSecretStore(scope: "extension-secrets"))
+    /// The app's real items; a test host stops here, so no suite reaches a developer's own.
+    static var keychain: ExtensionSecretStore {
+        precondition(!isTestHost, "A suite passes an ExtensionSecretStore with a scope of its own")
+        return ExtensionSecretStore(keychain: KeychainSecretStore(scope: "extension-secrets"))
+    }
 
-    private let keychain: KeychainSecretStore
+    private static let isTestHost =
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
-    init(keychain: KeychainSecretStore) {
+    private let keychain: any ExtensionSecretItems
+
+    init(keychain: any ExtensionSecretItems) {
         self.keychain = keychain
     }
 

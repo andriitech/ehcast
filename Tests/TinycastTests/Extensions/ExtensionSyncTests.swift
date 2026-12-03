@@ -101,6 +101,24 @@ struct ExtensionSyncTests {
         #expect(queue.queued().isEmpty)
     }
 
+    @Test func aLockedItemHoldsBackTheSnapshotAndDefersItsArrival() async throws {
+        let items = LockableSecretItems()
+        let receiver = Host(storage: scratch.url.appending(path: "receiver"), items: items)
+        receiver.installed = [try Self.linear(in: scratch.url)]
+        let source = ExtensionSyncSource(manager: receiver, queue: queue)
+        let changes = try await arrival()
+        items.isLocked = true
+
+        #expect(await source.snapshot() == nil)
+        #expect(await source.payload(for: "linear") == nil)
+        #expect(await source.apply(changes) == ["linear"])
+
+        items.isLocked = false
+        #expect(await source.apply(changes).isEmpty)
+        #expect(receiver.storage.preference(extension: "linear", key: "team") == .string("core"))
+        #expect(await source.snapshot()?["linear"] != nil)
+    }
+
     /// What another Mac uploads for its installed `linear`, with its text preference set.
     private func arrival() async throws -> SyncChanges {
         let sender = Host(storage: scratch.url.appending(path: "sender"))
@@ -142,9 +160,18 @@ private final class Host: ExtensionSyncHost {
     var storeInstalled: [InstalledExtension] { installed }
     let storage: ExtensionStorage
     private(set) var uninstalled: [String] = []
+    private let secretStore: ExtensionSecretStore
 
-    init(storage directory: URL) {
-        storage = ExtensionStorage(directory: directory)
+    init(storage directory: URL, items: (any ExtensionSecretItems)? = nil) {
+        secretStore = ExtensionSecretStore(
+            keychain: items ?? KeychainSecretStore(scope: "ExtensionSyncTests-\(UUID().uuidString)"))
+        storage = ExtensionStorage(directory: directory, secretStore: secretStore, readRetryInterval: .zero)
+    }
+
+    isolated deinit {
+        for account in (try? secretStore.accounts()) ?? [] {
+            try? secretStore.remove(account: account)
+        }
     }
 
     func extensionNamed(_ name: String) -> InstalledExtension? {
