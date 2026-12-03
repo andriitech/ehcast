@@ -53,7 +53,7 @@ A `.deeplink` in Tinycast's own scheme never leaves the process: `QuicklinkCoord
 `DeepLinkCoordinator` without activating Tinycast. It goes as `source: .outside`, so it asks exactly as
 a link from a web page would: a quicklink's link may have been written by a create-quicklink link or
 arrived by iCloud sync, so having it in the library is not consent. **Always Allow** silences a trusted
-one. A link to another quicklink is refused before that (`QuicklinkCoordinator.opensQuicklink(_:)`),
+one for that exact target and input, so a link with an `{argument}` asks again for each new value. A link to another quicklink is refused before that (`QuicklinkCoordinator.opensQuicklink(_:)`),
 since once allowed, one reaching itself would recurse forever. See [deeplinks.md](deeplinks.md).
 
 Two false positives are excluded deliberately, because both are commoner than the schemes they would
@@ -307,5 +307,6 @@ xcodebuild test -project Tinycast.xcodeproj -scheme Tinycast -destination "platf
 ```
 
 `QuicklinkCoordinatorTests` uses a scratch library and isolated preferences. It checks opening,
-selection fallback, cancellation, argument prompts, own-scheme consent, editing, the Settings deletion action, literal
-copy, and Finder requests with effects supplied by the test. Copy success is checked on a private pasteboard.
+selection fallback, cancellation, argument prompts, own-scheme consent, editing, the Settings
+deletion action, literal copy, and Finder requests with effects supplied by the test. Copy success is
+checked on a private pasteboard.
