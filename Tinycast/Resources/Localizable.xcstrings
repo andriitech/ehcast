@@ -58619,54 +58619,54 @@
         }
       }
     },
-    "Extensions run inside Tinycast with all of its access. They can read and change your files, run commands, read your clipboard and selected text, and use every permission you've given Tinycast, such as Accessibility, Full Disk Access, the camera and the microphone. Install extensions only from people you trust. A running command also uses noticeably more memory until you leave it." : {
+    "Extensions run inside Tinycast with all of its access. They can read and change your files, run commands, read your clipboard and selected text, send data over the internet, and use every permission you've given Tinycast, such as Accessibility, Full Disk Access, the camera and the microphone. Install extensions only from people you trust. A running command also uses noticeably more memory until you leave it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erweiterungen laufen in Tinycast mit allen seinen Zugriffsrechten. Sie können deine Dateien lesen und ändern, Befehle ausführen, deine Zwischenablage und markierten Text lesen und jede Berechtigung nutzen, die du Tinycast erteilt hast, etwa Bedienungshilfen, Festplattenvollzugriff, Kamera und Mikrofon. Installiere Erweiterungen nur von Personen, denen du vertraust. Ein laufender Befehl braucht außerdem spürbar mehr Speicher, bis du ihn verlässt."
+            "value" : "Erweiterungen laufen in Tinycast mit allen seinen Zugriffsrechten. Sie können deine Dateien lesen und ändern, Befehle ausführen, deine Zwischenablage und markierten Text lesen, Daten über das Internet senden und jede Berechtigung nutzen, die du Tinycast erteilt hast, etwa Bedienungshilfen, Festplattenvollzugriff, Kamera und Mikrofon. Installiere Erweiterungen nur von Personen, denen du vertraust. Ein laufender Befehl braucht außerdem spürbar mehr Speicher, bis du ihn verlässt."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las extensiones se ejecutan dentro de Tinycast con todo su acceso. Pueden leer y modificar tus archivos, ejecutar comandos, leer tu portapapeles y el texto seleccionado, y usar cualquier permiso que hayas dado a Tinycast, como Accesibilidad, Acceso total al disco, la cámara y el micrófono. Instala extensiones solo de personas de confianza. Además, un comando en ejecución usa notablemente más memoria hasta que sales de él."
+            "value" : "Las extensiones se ejecutan dentro de Tinycast con todo su acceso. Pueden leer y modificar tus archivos, ejecutar comandos, leer tu portapapeles y el texto seleccionado, enviar datos por internet y usar cualquier permiso que hayas dado a Tinycast, como Accesibilidad, Acceso total al disco, la cámara y el micrófono. Instala extensiones solo de personas de confianza. Además, un comando en ejecución usa notablemente más memoria hasta que sales de él."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les extensions s’exécutent dans Tinycast avec tous ses accès. Elles peuvent lire et modifier vos fichiers, exécuter des commandes, lire votre presse-papiers et le texte sélectionné, et utiliser chaque autorisation accordée à Tinycast, comme l’accessibilité, l’accès complet au disque, la caméra et le micro. N’installez des extensions que de personnes en qui vous avez confiance. Une commande en cours d’exécution utilise aussi nettement plus de mémoire jusqu’à ce que vous la quittiez."
+            "value" : "Les extensions s’exécutent dans Tinycast avec tous ses accès. Elles peuvent lire et modifier vos fichiers, exécuter des commandes, lire votre presse-papiers et le texte sélectionné, envoyer des données sur Internet et utiliser chaque autorisation accordée à Tinycast, comme l’accessibilité, l’accès complet au disque, la caméra et le micro. N’installez des extensions que de personnes en qui vous avez confiance. Une commande en cours d’exécution utilise aussi nettement plus de mémoire jusqu’à ce que vous la quittiez."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "拡張機能はTinycastの中で、Tinycastと同じアクセス権をすべて持って実行されます。ファイルの読み取りと変更、コマンドの実行、クリップボードや選択中のテキストの読み取りができ、アクセシビリティ、フルディスクアクセス、カメラ、マイクなど、Tinycastに許可したすべての権限を使用できます。拡張機能は信頼できる人が作ったものだけをインストールしてください。また、実行中のコマンドは終了するまでメモリ使用量が目に見えて増えます。"
+            "value" : "拡張機能はTinycastの中で、Tinycastと同じアクセス権をすべて持って実行されます。ファイルの読み取りと変更、コマンドの実行、クリップボードや選択中のテキストの読み取り、インターネット経由のデータ送信ができ、アクセシビリティ、フルディスクアクセス、カメラ、マイクなど、Tinycastに許可したすべての権限を使用できます。拡張機能は信頼できる人が作ったものだけをインストールしてください。また、実行中のコマンドは終了するまでメモリ使用量が目に見えて増えます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "확장 프로그램은 Tinycast 안에서 Tinycast의 모든 접근 권한을 가지고 실행됩니다. 파일을 읽고 변경하고, 명령을 실행하고, 클립보드와 선택한 텍스트를 읽을 수 있으며, 손쉬운 사용, 전체 디스크 접근 권한, 카메라, 마이크 등 Tinycast에 허용한 모든 권한을 사용할 수 있습니다. 신뢰하는 사람이 만든 확장 프로그램만 설치하십시오. 또한 실행 중인 명령은 종료할 때까지 메모리를 눈에 띄게 더 사용합니다."
+            "value" : "확장 프로그램은 Tinycast 안에서 Tinycast의 모든 접근 권한을 가지고 실행됩니다. 파일을 읽고 변경하고, 명령을 실행하고, 클립보드와 선택한 텍스트를 읽고, 인터넷으로 데이터를 보낼 수 있으며, 손쉬운 사용, 전체 디스크 접근 권한, 카메라, 마이크 등 Tinycast에 허용한 모든 권한을 사용할 수 있습니다. 신뢰하는 사람이 만든 확장 프로그램만 설치하십시오. 또한 실행 중인 명령은 종료할 때까지 메모리를 눈에 띄게 더 사용합니다."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "As extensões são executadas dentro do Tinycast com todo o acesso dele. Elas podem ler e alterar seus arquivos, executar comandos, ler a área de transferência e o texto selecionado, e usar todas as permissões que você deu ao Tinycast, como Acessibilidade, Acesso Total ao Disco, a câmera e o microfone. Instale extensões somente de pessoas em quem você confia. Um comando em execução também usa bem mais memória até você sair dele."
+            "value" : "As extensões são executadas dentro do Tinycast com todo o acesso dele. Elas podem ler e alterar seus arquivos, executar comandos, ler a área de transferência e o texto selecionado, enviar dados pela internet e usar todas as permissões que você deu ao Tinycast, como Acessibilidade, Acesso Total ao Disco, a câmera e o microfone. Instale extensões somente de pessoas em quem você confia. Um comando em execução também usa bem mais memória até você sair dele."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Расширения работают внутри Tinycast со всеми его правами доступа. Они могут читать и изменять ваши файлы, выполнять команды, читать буфер обмена и выделенный текст и пользоваться любым разрешением, которое вы дали Tinycast, например универсальным доступом, полным доступом к диску, камерой и микрофоном. Устанавливайте расширения только от тех, кому доверяете. Кроме того, запущенная команда заметно увеличивает расход памяти, пока вы её не покинете."
+            "value" : "Расширения работают внутри Tinycast со всеми его правами доступа. Они могут читать и изменять ваши файлы, выполнять команды, читать буфер обмена и выделенный текст, отправлять данные через интернет и пользоваться любым разрешением, которое вы дали Tinycast, например универсальным доступом, доступом ко всему диску, камерой и микрофоном. Устанавливайте расширения только от тех, кому доверяете. Кроме того, запущенная команда заметно увеличивает расход памяти, пока вы её не покинете."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "扩展在 Tinycast 内部运行，拥有 Tinycast 的全部访问权限。它们可以读取和更改你的文件、运行命令、读取剪贴板和所选文本，并使用你授予 Tinycast 的所有权限，例如辅助功能、完全磁盘访问权限、摄像头和麦克风。请仅安装来自你信任的人的扩展。此外，运行中的命令在你离开之前会明显占用更多内存。"
+            "value" : "扩展在 Tinycast 内部运行，拥有 Tinycast 的全部访问权限。它们可以读取和更改你的文件、运行命令、读取剪贴板和所选文本、通过互联网发送数据，并使用你授予 Tinycast 的所有权限，例如辅助功能、完全磁盘访问权限、摄像头和麦克风。请仅安装来自你信任的人的扩展。此外，运行中的命令在你离开之前会明显占用更多内存。"
           }
         }
       }
