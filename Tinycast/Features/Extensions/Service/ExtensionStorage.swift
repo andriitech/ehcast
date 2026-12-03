@@ -1,41 +1,34 @@
 import Foundation
+import OSLog
 
-/// One JSON file per extension: small, read whole at launch and written rarely.
+/// One small JSON file per extension; preferences and OAuth tokens go to `ExtensionSecretStore`.
 @MainActor
 final class ExtensionStorage {
     private struct Store: Codable {
         var localStorage: [String: StoredValue] = [:]
         var caches: [String: [String: String]] = [:]
-        var preferences: [String: StoredValue] = [:]
         /// A search-bar dropdown's `storeValue` pick — host UI state, so not `LocalStorage`.
         var accessoryValues: [String: String] = [:]
         /// Each command's `storeValue` form fields, as the JSON the runtime wrote.
         var formValues: [String: [String: String]] = [:]
-        /// Each OAuth provider's token set, as the JSON the runtime wrote.
-        var oauthTokens: [String: String] = [:]
 
         enum CodingKeys: String, CodingKey {
-            case localStorage, caches, preferences, accessoryValues, formValues, oauthTokens
+            case localStorage, caches, accessoryValues, formValues
         }
 
         init() {}
 
-        /// Each section decodes on its own: one absent key must not take an extension's whole
-        /// store — API keys included — down with it, since a failed decode resets the file.
+        /// Each section decodes on its own: one absent key must not reset the whole file.
         init(from decoder: Decoder) throws {
             let store = try decoder.container(keyedBy: CodingKeys.self)
             localStorage =
                 try store.decodeIfPresent([String: StoredValue].self, forKey: .localStorage) ?? [:]
             caches =
                 try store.decodeIfPresent([String: [String: String]].self, forKey: .caches) ?? [:]
-            preferences =
-                try store.decodeIfPresent([String: StoredValue].self, forKey: .preferences) ?? [:]
             accessoryValues =
                 try store.decodeIfPresent([String: String].self, forKey: .accessoryValues) ?? [:]
             formValues =
                 try store.decodeIfPresent([String: [String: String]].self, forKey: .formValues) ?? [:]
-            oauthTokens =
-                try store.decodeIfPresent([String: String].self, forKey: .oauthTokens) ?? [:]
         }
     }
 
@@ -80,14 +73,22 @@ final class ExtensionStorage {
         }
     }
 
+    private static let logger = Logger(subsystem: "com.tinycast", category: "ExtensionStorage")
+
     private let directory: URL
+    private let secretStore: ExtensionSecretStore
     private var stores: [String: Store] = [:]
+    private var secrets: [String: ExtensionSecretStore.Secrets] = [:]
+    /// Never written over: saving after a read failed would erase every key the item still holds.
+    private var unreadableSecrets: Set<String> = []
     /// Writes are coalesced, so a busy `Cache` doesn't hit the disk per key.
     private var dirty: Set<String> = []
+    private var dirtySecrets: Set<String> = []
     private var flushTask: Task<Void, Never>?
 
-    init(directory: URL) {
+    init(directory: URL, secretStore: ExtensionSecretStore = .keychain) {
         self.directory = directory
+        self.secretStore = secretStore
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
@@ -159,27 +160,23 @@ final class ExtensionStorage {
     // MARK: - OAuth tokens
 
     func oauthTokens(extension name: String, provider: String) -> String? {
-        store(for: name).oauthTokens[provider]
+        secrets(for: name).oauthTokens[provider]
     }
 
     /// `nil` signs the provider out.
     func setOAuthTokens(extension name: String, provider: String, tokens: String?) {
-        mutate(name) { $0.oauthTokens[provider] = tokens }
+        mutateSecrets(name) { $0.oauthTokens[provider] = tokens }
     }
 
     // MARK: - Preferences
 
     func preference(extension name: String, key: String) -> ExtensionPreferenceValue? {
-        store(for: name).preferences[key]?.preferenceValue
+        secrets(for: name).preferences[key]?.preferenceValue
     }
 
     func setPreference(extension name: String, key: String, value: ExtensionPreferenceValue?) {
-        mutate(name) { store in
-            if let value {
-                store.preferences[key] = StoredValue(preference: value)
-            } else {
-                store.preferences.removeValue(forKey: key)
-            }
+        mutateSecrets(name) { secrets in
+            secrets.preferences[key] = value.map(StoredValue.init(preference:))
         }
     }
 
@@ -208,7 +205,16 @@ final class ExtensionStorage {
 
     func removeAll(extension name: String) {
         stores.removeValue(forKey: name)
+        secrets.removeValue(forKey: name)
+        unreadableSecrets.remove(name)
+        dirty.remove(name)
+        dirtySecrets.remove(name)
         try? FileManager.default.removeItem(at: fileURL(for: name))
+        do {
+            try secretStore.remove(forFile: fileName(for: name))
+        } catch {
+            Self.logger.error("Removing \(name, privacy: .public)'s Keychain item failed: \(error)")
+        }
     }
 
     // MARK: - Persistence
@@ -230,6 +236,27 @@ final class ExtensionStorage {
         scheduleFlush()
     }
 
+    private func secrets(for name: String) -> ExtensionSecretStore.Secrets {
+        if let existing = secrets[name] { return existing }
+        var loaded = ExtensionSecretStore.Secrets()
+        do {
+            loaded = try secretStore.secrets(forFile: fileName(for: name))
+        } catch {
+            unreadableSecrets.insert(name)
+            Self.logger.error("Reading \(name, privacy: .public)'s Keychain item failed: \(error)")
+        }
+        secrets[name] = loaded
+        return loaded
+    }
+
+    private func mutateSecrets(_ name: String, _ body: (inout ExtensionSecretStore.Secrets) -> Void) {
+        var current = secrets(for: name)
+        body(&current)
+        secrets[name] = current
+        dirtySecrets.insert(name)
+        scheduleFlush()
+    }
+
     private func scheduleFlush() {
         guard flushTask == nil else { return }
         flushTask = Task { [weak self] in
@@ -247,9 +274,24 @@ final class ExtensionStorage {
             guard let store = stores[name], let data = try? JSONEncoder().encode(store) else { continue }
             try? data.write(to: fileURL(for: name), options: .atomic)
         }
+        let pendingSecrets = dirtySecrets
+        dirtySecrets.removeAll()
+        for name in pendingSecrets where !unreadableSecrets.contains(name) {
+            guard let value = secrets[name] else { continue }
+            do {
+                try secretStore.save(value, forFile: fileName(for: name))
+            } catch {
+                dirtySecrets.insert(name)
+                Self.logger.error("Saving \(name, privacy: .public)'s Keychain item failed: \(error)")
+            }
+        }
+    }
+
+    private func fileName(for name: String) -> String {
+        ExtensionCatalog.safeName(name)
     }
 
     private func fileURL(for name: String) -> URL {
-        directory.appendingPathComponent("\(ExtensionCatalog.safeName(name)).json")
+        directory.appendingPathComponent("\(fileName(for: name)).json")
     }
 }

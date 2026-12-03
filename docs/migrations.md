@@ -29,5 +29,6 @@ When the check fails, delete everything the row lists, then the row.
 
 ## Live migrations
 
-| Migration | Repairs | Delete with it |
-| --------- | ------- | -------------- |
+| Migration                   | Repairs                                                                                      | Delete with it                                                                                                                  |
+| --------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `ExtensionSecretsMigration` | preferences and OAuth tokens in plaintext `extension-data/*.json`, moved to the Keychain     | `Migrations/ExtensionSecretsMigration.swift`, its call in `AppCore.start()`, `Migrations/ExtensionSecretsMigrationTests.swift` |
