@@ -35,10 +35,10 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
   editor, approves exactly what it shows. Until then Test Connection and Sign In are disabled in the
   editor, and `MCPCoordinator.probe` and `MCPCoordinator.signIn` refuse them by the draft's flag or
   the stored record's, since a handshake runs the command and OAuth discovery contacts the URL. A
-  rename keeps this Mac's approval and trust, and so does
-  an arrival that replaces the same server set up here, whose credentials it also takes over. Adding
-  or editing a server here is the approval, and a server stored before the flag existed reads as
-  approved, since it already ran. `MCPApprovalTests` pins the policy.
+  rename keeps this Mac's approval and trust, and so does an arrival that replaces the same server
+  set up here, whose credentials it also takes over. Adding or editing a server here is the
+  approval, and a server stored before the flag existed reads as approved, since it already ran.
+  `MCPApprovalTests` pins the policy.
 - **A Never Allow server is never started.** Nothing could call it, so `MCPApprovalPolicy.runnable`
   leaves it out of what `MCPServerManager` runs; Settings still lists it.
 - **Credentials live only in the login Keychain.** `MCPServer` persists the endpoint, authentication
@@ -375,7 +375,8 @@ transport. `MCPServerEditor` reaches `MCPCoordinator` through its environment. T
 HTTP or command, Header or OAuth authentication, optional client ID/secret, one Sign In / Cancel / Sign Out button and live
 sign-in status, enabled, trust, and a Test Connection button that runs a real handshake so a typo is
 caught there rather than in the middle of a conversation. A server awaiting approval says so in the
-editor too, because saving it there approves it, and cannot be tested or signed in to until it is approved.
+editor too, because saving it there approves it, and cannot be tested or signed in to until it is
+approved.
 
 ## Manual sweep
 
