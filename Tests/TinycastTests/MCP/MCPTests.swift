@@ -151,19 +151,6 @@ struct MCPTests {
         #expect(!MCPToolOutput.flatten(JSONValue([:])).content.isEmpty)
     }
 
-    // MARK: Trust
-
-    nonisolated private static let trustVerdicts: [(MCPTrust, Bool, MCPTrustPolicy.Verdict)] = [
-        (.never, true, .refuse), (.always, false, .allow), (.ask, false, .ask), (.ask, true, .allow)
-    ]
-
-    @Test(arguments: trustVerdicts)
-    func trustDecidesFromStandingAndChatGrants(
-        _ trust: MCPTrust, _ grantedForChat: Bool, _ verdict: MCPTrustPolicy.Verdict
-    ) {
-        #expect(MCPTrustPolicy.decide(trust: trust, isGrantedForChat: grantedForChat) == verdict)
-    }
-
     // MARK: Addressing
 
     nonisolated private static let addresses: [(text: String, slug: String?, rest: String)] = [

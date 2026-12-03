@@ -190,6 +190,10 @@ struct MCPServerEditor: View {
                             .disabled(operation != nil)
                         probeLabel
                     }
+                    if target.server.isAwaitingApproval {
+                        Text("Synced from another Mac and not yet approved on this one. Saving approves it.")
+                            .foregroundStyle(.orange)
+                    }
                     if let error {
                         Text(error).foregroundStyle(.orange)
                     }

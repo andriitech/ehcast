@@ -5,21 +5,29 @@ import Observation
 @MainActor
 @Observable
 final class MCPCoordinator {
+    private struct ToolKey: Hashable {
+        let server: UUID
+        let tool: String
+    }
+
     private let settings: AppSettings
     private let store: MCPSettingsStore
     private let manager: MCPServerManager
     private unowned let core: AppCore
+    @ObservationIgnored private let toolGrants: MCPToolGrantStore
 
-    /// Servers each conversation was granted; keyed, since a dialog may outlive a chat switch.
-    @ObservationIgnored private var chatGrants: [UUID: Set<UUID>] = [:]
+    /// Tools each conversation was granted; keyed, since a dialog may outlive a chat switch.
+    @ObservationIgnored private var chatGrants: [UUID: Set<ToolKey>] = [:]
 
     init(
-        settings: AppSettings, store: MCPSettingsStore, manager: MCPServerManager, core: AppCore
+        settings: AppSettings, store: MCPSettingsStore, manager: MCPServerManager, core: AppCore,
+        toolGrants: MCPToolGrantStore = MCPToolGrantStore()
     ) {
         self.settings = settings
         self.store = store
         self.manager = manager
         self.core = core
+        self.toolGrants = toolGrants
     }
 
     var isActive: Bool { settings.aiEnabled && settings.mcpEnabled }
@@ -37,7 +45,7 @@ final class MCPCoordinator {
 
     /// The Codex helper keeps what it was launched with, so a server taken away is taken from it.
     private func dropWithdrawnServers(besides withdrawn: UUID? = nil) {
-        let offered = store.enabledServers.filter { $0.trust != .never && $0.id != withdrawn }
+        let offered = offeredServers.filter { $0.trust != .never && $0.id != withdrawn }
         core.chatGPTSubscription.dropWithdrawnServers(
             keeping: isActive ? Set(offered.map(\.slug)) : [])
     }
@@ -50,24 +58,27 @@ final class MCPCoordinator {
 
     /// What Tinycast runs itself; Codex and Claude start their own copy of every local server.
     private var ownServers: [MCPServer] {
-        let cliRoute = core.aiChatCoordinator.everyChatRunsItsOwnTools
-        return store.enabledServers.filter { $0.runsInTinycast(whileCLIRouteSelected: cliRoute) }
+        MCPApprovalPolicy.runnable(
+            store.servers, whileCLIRouteSelected: core.aiChatCoordinator.everyChatRunsItsOwnTools)
     }
+
+    /// A server awaiting approval is neither started here nor handed to a CLI to start.
+    private var offeredServers: [MCPServer] { MCPApprovalPolicy.offered(store.servers) }
 
     var slugs: Set<String> {
         guard isActive else { return [] }
-        return Set(store.enabledServers.map(\.slug))
+        return Set(offeredServers.map(\.slug))
     }
 
     /// What a chat's tools menu lists; empty while MCP is off.
     var servers: [MCPServer] {
         guard isActive else { return [] }
-        return store.enabledServers
+        return offeredServers
     }
 
     func server(slug: String) -> MCPServer? {
         guard isActive else { return nil }
-        return store.enabledServers.first { $0.slug == slug }
+        return offeredServers.first { $0.slug == slug }
     }
 
     /// What this turn may reach: everything enabled, or one server when `@slug` named it.
@@ -75,8 +86,10 @@ final class MCPCoordinator {
         guard isActive else { return [] }
         return manager.tools
             .filter { tool in
-                guard slug == nil || tool.serverSlug == slug else { return false }
-                return store.server(id: tool.serverID)?.trust != .never
+                guard slug == nil || tool.serverSlug == slug,
+                    let server = store.server(id: tool.serverID)
+                else { return false }
+                return server.trust != .never && !server.isAwaitingApproval
             }
             .map(\.aiTool)
     }
@@ -86,7 +99,7 @@ final class MCPCoordinator {
         guard isActive else { return [] }
         let secrets = MCPSecretStore()
         var result: [AIToolServer] = []
-        for server in store.enabledServers
+        for server in offeredServers
         where server.trust != .never && (slug == nil || server.slug == slug) {
             let stored = secrets.secrets(for: server.id)
             var bearer: String?
@@ -104,7 +117,10 @@ final class MCPCoordinator {
     /// Consent for a call a vendor CLI is making, through the same policy and the same dialog.
     func permit(_ call: AIToolServerCall, in chat: UUID) async -> Bool {
         guard isActive, let server = server(slug: call.handle) else { return false }
-        return await isPermitted(server, tool: call.tool, in: chat)
+        // The CLI started its own copy, so a listing is only here when Tinycast runs one too.
+        let listed = manager.tools.first { $0.serverID == server.id && $0.name == call.tool }
+        return await isPermitted(
+            server, tool: call.tool, access: listed?.access ?? .writes, arguments: nil, in: chat)
     }
 
     func invoke(_ call: AIToolCall, in chat: UUID) async -> AIToolResult {
@@ -114,13 +130,19 @@ final class MCPCoordinator {
         else {
             return .failure(call.id, "That tool is no longer connected.")
         }
-        guard await isPermitted(server, tool: route.tool, in: chat) else {
+        let arguments = JSONValue(data: Data(call.arguments.utf8)) ?? .object([:])
+        // The tool the server will run, not the first whose sanitized wire name happens to match.
+        let access = connection.tools.first { $0.name == route.tool }?.access ?? .writes
+        guard
+            await isPermitted(
+                server, tool: route.tool, access: access,
+                arguments: MCPToolCallPreview(arguments: arguments), in: chat)
+        else {
             return .failure(call.id, "The user declined this tool call.")
         }
         manager.markUsed()
         do {
-            let (content, isError) = try await connection.call(
-                route.tool, arguments: JSONValue(data: Data(call.arguments.utf8)) ?? .object([:]))
+            let (content, isError) = try await connection.call(route.tool, arguments: arguments)
             return AIToolResult(callID: call.id, content: content, isError: isError)
         } catch {
             return .failure(call.id, error.localizedDescription)
@@ -153,23 +175,26 @@ final class MCPCoordinator {
         let resolved = resolvedSecrets(secrets, for: server)
         try keychain.save(resolved, for: server.id)
         if resolved.oauth != stored.oauth { core.mcpOAuth.invalidate(server.id) }
+        let previous = store.server(id: server.id)
+        // Choosing a trust in Settings is the reader deciding afresh, so earlier tool grants go.
+        if previous?.trust != server.trust || previous?.transport != server.transport {
+            forgetGrants(for: server.id)
+        }
         manager.disconnect(server.id)
-        store.save(server)
+        store.save(MCPApprovalPolicy.approved(server))
         applyEnabled()
     }
 
-    /// A synced server brings no credentials or trust: it keeps this Mac's, a twin's, or asks.
+    /// A synced server brings no credentials, trust or approval: it keeps this Mac's, or waits.
     func applySynced(_ synced: MCPServer) {
-        var server = synced
-        if let local = store.server(id: server.id) {
-            server.trust = local.trust
-        } else if let twin = store.servers.first(where: { $0.isTwin(of: synced) }) {
-            server.trust = twin.trust
+        let local = store.server(id: synced.id)
+        let twin = local == nil ? store.servers.first(where: { $0.isTwin(of: synced) }) : nil
+        if let twin {
             let secrets = MCPSecretStore()
-            try? secrets.save(secrets.secrets(for: twin.id), for: server.id)
-        } else {
-            server.trust = .ask
+            try? secrets.save(secrets.secrets(for: twin.id), for: synced.id)
         }
+        let server = MCPApprovalPolicy.arriving(synced, local: local, twin: twin)
+        if local?.transport != synced.transport { forgetGrants(for: server.id) }
         manager.disconnect(server.id)
         store.save(server)
         applyEnabled()
@@ -178,6 +203,7 @@ final class MCPCoordinator {
     func remove(_ id: UUID) throws {
         try MCPSecretStore().remove(for: id)
         core.mcpOAuth.invalidate(id)
+        forgetGrants(for: id)
         manager.disconnect(id)
         store.remove(id: id)
         applyEnabled()
@@ -211,43 +237,108 @@ final class MCPCoordinator {
         return result
     }
 
-    private func isPermitted(_ server: MCPServer, tool: String, in chat: UUID) async -> Bool {
+    private func isPermitted(
+        _ server: MCPServer, tool: String, access: MCPToolAccess, arguments: MCPToolCallPreview?,
+        in chat: UUID
+    ) async -> Bool {
+        let key = ToolKey(server: server.id, tool: tool)
         switch MCPTrustPolicy.decide(
-            trust: server.trust, isGrantedForChat: chatGrants[chat]?.contains(server.id) == true)
+            trust: server.trust, access: access,
+            isToolAllowed: toolGrants.isAllowed(tool, on: server),
+            isGrantedForChat: chatGrants[chat]?.contains(key) == true)
         {
         case .allow: return true
         case .refuse: return false
         case .ask: break
         }
-        switch await ask(server, tool: tool) {
+        let choice = await ask(server, tool: tool, access: access, arguments: arguments)
+        // A sync may have changed or withheld the server while the dialog was open.
+        guard offeredServers.contains(where: { $0.id == server.id && $0.transport == server.transport })
+        else { return false }
+        switch choice {
         case .always:
-            store.setTrust(.always, for: server.id)
+            toolGrants.allow(tool, on: server)
             return true
         case .thisChat:
-            chatGrants[chat, default: []].insert(server.id)
+            chatGrants[chat, default: []].insert(key)
+            return true
+        case .once:
             return true
         case .refuse:
             return false
         }
     }
 
-    /// Escape refuses this one call: a dialog can grant a server, only Settings can withhold one.
-    private func ask(_ server: MCPServer, tool: String) async -> MCPTrustChoice {
-        let choices: [MCPTrustChoice] = [.always, .thisChat, .refuse]
-        let index = await core.choose(
-            title: String(localized: "Let \(server.title) run its tools?"),
-            message: String(
-                localized: """
-                    The model wants to call \u{201C}\(tool)\u{201D}. Tinycast did not write this \
-                    server and cannot vouch for what it does.
-                    """),
-            symbol: "wrench.and.screwdriver",
-            options: [
-                DialogAction(title: String(localized: "Always Allow")),
-                DialogAction(title: String(localized: "Allow This Chat")),
+    private func forgetGrants(for id: UUID) {
+        toolGrants.forget(id)
+        chatGrants = chatGrants.mapValues { $0.filter { $0.server != id } }
+    }
+
+    /// Escape refuses this one call: a dialog can grant a tool, only Settings can withhold a server.
+    private func ask(
+        _ server: MCPServer, tool: String, access: MCPToolAccess, arguments: MCPToolCallPreview?
+    ) async -> MCPTrustChoice {
+        var options = MCPTrustPolicy.choices(for: access).map(ConsentOption.choice)
+        if arguments?.isTruncated == true { options.insert(.showArguments, at: options.count - 1) }
+        // Return refuses a destructive call, so allowing one is always a deliberate pick.
+        let defaultIndex =
+            access == .destructive
+            ? options.count - 1 : options.firstIndex(of: .choice(.thisChat)) ?? 0
+        let message = MCPTrustPolicy.consentMessage(tool: tool, access: access, arguments: arguments)
+        while true {
+            let index = await core.choose(
+                title: String(localized: "Let \(server.title) run a tool?"),
+                message: message, symbol: "wrench.and.screwdriver",
+                options: options.map(\.action), defaultIndex: defaultIndex,
+                tone: access == .destructive ? .danger : .neutral)
+            guard options.indices.contains(index) else { return .refuse }
+            switch options[index] {
+            case .choice(let choice): return choice
+            case .showArguments:
+                if let arguments { await showInFull(arguments, tool: tool) }
+            }
+        }
+    }
+
+    /// Page by page in Tinycast's own dialog, since another app taking focus would dismiss it.
+    private func showInFull(_ arguments: MCPToolCallPreview, tool: String) async {
+        let pages = arguments.pages
+        var page = 0
+        while pages.indices.contains(page) {
+            var moves: [Int] = []
+            var options: [DialogAction] = []
+            if page < pages.count - 1 {
+                moves.append(1)
+                options.append(DialogAction(title: String(localized: "Next Page")))
+            }
+            if page > 0 {
+                moves.append(-1)
+                options.append(DialogAction(title: String(localized: "Previous Page")))
+            }
+            options.append(DialogAction(title: String(localized: "Back"), role: .cancel))
+            let index = await core.choose(
+                title: String(localized: "Arguments for \u{201C}\(tool)\u{201D}"),
+                message: String(localized: "Page \(page + 1) of \(pages.count)") + "\n\n"
+                    + pages[page],
+                symbol: "curlybraces", options: options, defaultIndex: 0)
+            guard moves.indices.contains(index) else { return }
+            page += moves[index]
+        }
+    }
+
+    private enum ConsentOption: Equatable {
+        case choice(MCPTrustChoice)
+        case showArguments
+
+        var action: DialogAction {
+            switch self {
+            case .choice(.always): DialogAction(title: String(localized: "Always Allow This Tool"))
+            case .choice(.thisChat): DialogAction(title: String(localized: "Allow This Chat"))
+            case .choice(.once): DialogAction(title: String(localized: "Allow Once"))
+            case .choice(.refuse):
                 DialogAction(title: String(localized: "Don't Allow"), role: .cancel)
-            ],
-            defaultIndex: 1)
-        return choices.indices.contains(index) ? choices[index] : .refuse
+            case .showArguments: DialogAction(title: String(localized: "Show Full Arguments"))
+            }
+        }
     }
 }

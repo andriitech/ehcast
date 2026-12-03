@@ -22,9 +22,22 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
   are excluded from settings backups: a server list is a source of executable code and a
   destination for chat context, and the flag doubles as consent to run it, so an import can never
   arrive having connected one. [iCloud Sync](icloud-sync.md) carries the list to the user's own
-  Macs, never a credential or a trust grant: an arriving server asks before it runs, unless it
-  replaces the same server set up on this Mac, whose credentials and trust it takes over. The switch
-  stays per Mac.
+  Macs, never a credential, a trust grant or an approval. The switch stays per Mac.
+- **What sync brings runs only once this Mac approves it.** `MCPServer.awaitsApproval` is local
+  state that `MCPApprovalPolicy.outgoing` strips from every record and `arriving` recomputes for
+  every arrival, so a peer cannot send its way past it. A new server, or a known one whose synced
+  transport (command, arguments, variable names, URL or header name) differs from this Mac's, is
+  marked awaiting approval: it is not started, not offered to a chat and not handed to a CLI route,
+  which would start it itself. A changed one is stopped, loses its tool grants, and its
+  trust drops to Ask Each Chat, never out of Never Allow; a dialog still open for it refuses.
+  Settings shows the row as **Needs Approval** with the whole command line, untruncated, each
+  argument quoted and each invisible character spelled out; **Approve**, or saving it from the
+  editor, approves exactly what it shows. A rename keeps this Mac's approval and trust, and so does
+  an arrival that replaces the same server set up here, whose credentials it also takes over. Adding
+  or editing a server here is the approval, and a server stored before the flag existed reads as
+  approved, since it already ran. `MCPApprovalTests` pins the policy.
+- **A Never Allow server is never started.** Nothing could call it, so `MCPApprovalPolicy.runnable`
+  leaves it out of what `MCPServerManager` runs; Settings still lists it.
 - **Credentials live only in the login Keychain.** `MCPServer` persists the endpoint, authentication
   mode, the header _name_, the command, its arguments and its environment variable _names_ in
   `UserDefaults`; it never contains a secret. The HTTP header value, environment values, OAuth client
@@ -53,12 +66,28 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
   result, or a result whose call fell outside `boundedContext`, is a request both providers reject,
   so the shape that could produce one is never written down. It also means a later turn sees the
   model's own answer rather than the raw tool output it was billed for once already.
-- **A dialog can grant a server, and only Settings can withhold one.** `MCPTrust` is `.ask` by
-  default; the first call of a conversation goes through Tinycast's own three-way dialog. **Always
-  Allow** persists `.always`, **Allow This Chat** grants for that `ChatSession.id` alone, and **Don't
-  Allow** (which is what Escape does) refuses that one call and lets the next ask again. Escape is
-  never allowed to persist a decision, and `.never` is set on the server's row in Settings.
-  `MCPTrustPolicy` is the whole rule and it is pure.
+- **A dialog grants one tool, and only Settings can withhold a server.** `MCPTrust` is `.ask` by
+  default; a tool's first call in a conversation goes through Tinycast's own dialog, which names the
+  tool and shows the arguments it will be sent as sorted, indented JSON (`MCPToolCallPreview`). A
+  string past 160 scalars once escaped, or a preview past 16 lines or one 1,200-scalar page, is cut
+  with a marker that says so, and **Show Full Arguments** pages through every byte in the same
+  dialog, since focus moving to another app would dismiss it. Lengths count Unicode scalars, never
+  graphemes, because one grapheme can carry any number of them. Invisible characters (controls,
+  format and default-ignorable ones such as variation selectors, and any combining mark past the
+  third on one base) are spelled out as `\uXXXX`. **Always Allow This
+  Tool** persists that one tool in `MCPToolGrantStore` (`mcp-tool-grants.json` in Application
+  Support, never synced or backed up), **Allow This Chat** grants that tool for that
+  `ChatSession.id` alone, and **Don't Allow** (which is what Escape does) refuses that one call and
+  lets the next ask again. A tool grant is bound to the transport it was given under, so a changed
+  command or URL voids it; choosing a trust in Settings, a synced transport change and removing the
+  server forget the server's grants. **The server's own Always Allow (`.always`) covers only tools
+  annotated `readOnlyHint: true`**: a tool without it is never covered by a blanket grant. A tool
+  annotated `destructiveHint: true` asks before every call, whatever was granted, and offers only
+  **Allow Once** or **Don't Allow**, with Return on Don't Allow. Annotations are the server's own
+  claim, read by `MCPToolAccess`; a tool Tinycast has no listing for (a CLI route starting its own
+  copy) counts as unannotated, and there the dialog says the provider does not show the arguments.
+  Escape is never allowed to persist a decision, and `.never` is set on the server's row in
+  Settings. `MCPTrustPolicy` is the whole rule and it is pure.
 - **A refused or failed call is content, never a thrown error.** It comes back as an `AIToolResult`
   the model can read and work around, so a declined tool ends in an honest sentence rather than a
   failed turn.
@@ -141,7 +170,8 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
 - **Tinycast exposes nothing back.** A server request (sampling, elicitation, roots) is declined
   with a JSON-RPC error. The client advertises no capabilities in `initialize`.
 - **`Model/` stays Foundation-only.** `MCPTests` pins the shipped models' framing,
-  handles, tool names, output flattening, trust and addressing; `MCPStdioTests` drives a real
+  handles, tool names, output flattening and addressing; `MCPTrustTests` pins trust, tool access,
+  per-tool grants and the consent text; `MCPStdioTests` drives a real
   subprocess. `MCPOAuthTests` pins OAuth parsing, PKCE, endpoint binding, callback lifetime,
   dynamic and supplied client registration, refresh coalescing, redirects and bounded 401 recovery.
 
@@ -244,18 +274,18 @@ On Codex and Claude the CLI is the MCP client, so there is no loop to wrap. `AIT
 hand-off (a server shaped for someone else to start), exactly as `AITool` is for the routes
 Tinycast runs itself, and `MCPServer.toolServer` is the one place the mapping happens.
 `AIToolServerSession` carries the three things the route needs: what to run, who to ask, and how
-many rounds it may spend. `MCPCoordinator.toolServers` builds the list from `enabledServers`
-honouring `@slug` and dropping `.never`; `MCPCoordinator.permit` answers with `MCPTrustPolicy` and
-the same three-way dialog. The session asks one question at a time: a CLI can hold two calls
-open at once, where the API loop never does, and `DialogController` shows one dialog and refuses
-the next, which read as the reader declining a call nobody showed them. So a second question waits
-for the first dialog to close and is then decided afresh, seeing whatever grant it made; one still
-waiting when its turn ends is never asked. An OAuth server with no live session is left out rather
-than passed without one: a CLI cannot turn a 401 into a sentence the model can work around, and a
-tool result is the only place that explanation would fit. A lent token always goes as
-`Authorization`, as Tinycast's own transport sends it, whatever header name the server kept from
-before it switched to OAuth; and a Header server with no value is offered with no header at all,
-which both encoders omit, rather than dropped; it needs no credential on the API route either.
+many rounds it may spend. `MCPCoordinator.toolServers` builds the list from the enabled, approved
+servers honouring `@slug` and dropping `.never`; `MCPCoordinator.permit` answers with
+`MCPTrustPolicy` and the same dialog. The session asks one question at a time: a CLI can hold two
+calls open at once, where the API loop never does, and `DialogController` shows one dialog and
+refuses the next, which read as the reader declining a call nobody showed them. So a second
+question waits for the first dialog to close and is then decided afresh, seeing whatever grant it
+made; one still waiting when its turn ends is never asked. An OAuth server with no live session is
+left out rather than passed without one: a CLI cannot turn a 401 into a sentence the model can
+work around, and a tool result is the only place that explanation would fit. A lent token always
+goes as `Authorization`, as Tinycast's own transport sends it, whatever header name the server kept
+from before it switched to OAuth; and a Header server with no value is offered with no header at
+all, which both encoders omit, rather than dropped; it needs no credential on the API route either.
 
 `CodexMCPLaunch` turns the list into `-c` overrides: `command`/`args`/`env_vars` for a local
 server, `url` with `bearer_token_env_var` (or `env_http_headers` when the header is not
@@ -338,7 +368,8 @@ with the handle, because that is the half a reader has to type, then the live st
 transport. `MCPServerEditor` reaches `MCPCoordinator` through its environment. The editor holds name,
 HTTP or command, Header or OAuth authentication, optional client ID/secret, one Sign In / Cancel / Sign Out button and live
 sign-in status, enabled, trust, and a Test Connection button that runs a real handshake so a typo is
-caught there rather than in the middle of a conversation.
+caught there rather than in the middle of a conversation. A server awaiting approval says so in the
+editor too, because saving it there approves it.
 
 ## Manual sweep
 
@@ -350,11 +381,16 @@ caught there rather than in the middle of a conversation.
 - Cancelling sign-in or occupying port 4962 leaves no listener or stale successful sign-in behind.
 - A stdio server (`npx -y @modelcontextprotocol/server-filesystem ~/Desktop`) reaches ready; its
   process is gone ten minutes after the palette closes, and immediately on Quit.
+- A server added on another Mac reads Needs Approval here with its full command and starts nothing;
+  Approve starts it. Changing its arguments on the other Mac stops it here and asks again.
 - A question answered with a tool shows the row inline, spinner then glyph, and the reply continues
   after it. Reopening that chat from ⌘K → Chat History or the AI Chat window's sidebar still shows
   what ran.
-- The first call raises the dialog. Allow This Chat does not ask again in that conversation and does
-  in the next; Always Allow survives a relaunch; Escape refuses only that call.
+- The first call raises the dialog, showing the call's arguments. Allow This Chat does not ask
+  again for that tool in that conversation and does in the next, and a sibling tool still asks;
+  Always Allow This Tool survives a relaunch; Escape refuses only that call. A tool marked
+  destructive asks on every call. A long argument reads as shortened and Show Full Arguments pages
+  through all of it, returning to the question.
 - `@filesystem list my desktop` shows the tools glyph after the text, sends without the prefix, and
   offers only that server's tools. `@nosuch hello` is sent verbatim.
 - On Apple Intelligence, Grok or Cursor, no tool is offered and the reply streams as before.
@@ -373,7 +409,7 @@ caught there rather than in the middle of a conversation.
 - Switching MCP off, then AI off, leaves no server process resident, including right after a
   Codex turn that used a local server.
 - A settings backup carries neither a server nor the flag.
-- Suites: `MCPTests`, `MCPStdioTests` and `MCPOAuthTests`, plus the tool halves of `AIProviderTests`
-  (catalog and turn encoding, fragmented argument decoding, both CLIs' launch encodings and their
-  two consent channels), `AIChatTests` (the loop, its cap, its output bounds, and tool-use
-  persistence).
+- Suites: `MCPTests`, `MCPTrustTests`, `MCPStdioTests` and `MCPOAuthTests`, plus the tool halves
+  of `AIProviderTests` (catalog and turn encoding, fragmented argument decoding, both CLIs' launch
+  encodings and their two consent channels), `AIChatTests` (the loop, its cap, its output bounds,
+  and tool-use persistence).

@@ -8,6 +8,7 @@ struct MCPTool: Equatable, Sendable {
     let name: String
     let description: String
     let inputSchema: JSONValue
+    let access: MCPToolAccess
 
     /// The name the model sees. A wire name has to survive both providers' character rules.
     var wireName: String { MCPToolName.compose(slug: serverSlug, tool: name) }
@@ -29,7 +30,8 @@ struct MCPTool: Equatable, Sendable {
             return MCPTool(
                 serverID: serverID, serverSlug: serverSlug, serverTitle: serverTitle, name: name,
                 description: tool["description"]?.stringValue ?? "",
-                inputSchema: tool["inputSchema"] ?? .object(["type": .string("object")]))
+                inputSchema: tool["inputSchema"] ?? .object(["type": .string("object")]),
+                access: MCPToolAccess(annotations: tool["annotations"]))
         }
     }
 }

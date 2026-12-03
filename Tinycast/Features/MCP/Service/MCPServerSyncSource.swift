@@ -1,25 +1,19 @@
 import Foundation
 
 extension RecordSyncSource where Record == MCPServer {
-    /// Credentials stay in each Mac's Keychain, and trust is each Mac's own: it never travels.
+    /// Credentials stay in each Mac's Keychain; trust and approval are each Mac's own.
     static func mcpServers(
         _ servers: @escaping () -> [MCPServer], apply: @escaping (MCPServer) -> Void,
         remove: @escaping (UUID) -> Bool
     ) -> Self {
         Self(
             .mcpServers,
-            records: { servers().map(withoutTrust) },
+            records: { servers().map(MCPApprovalPolicy.outgoing) },
             save: { server in
                 apply(server)
                 return true
             },
             remove: remove,
             isDuplicate: { $0.isTwin(of: $1) })
-    }
-
-    private static func withoutTrust(_ server: MCPServer) -> MCPServer {
-        var server = server
-        server.trust = .ask
-        return server
     }
 }
