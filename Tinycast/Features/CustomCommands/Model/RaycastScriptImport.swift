@@ -71,7 +71,8 @@ enum RaycastScriptImport {
     /// The block ends where the code starts; past that, `@raycast.` is the script's own text.
     private static func directives(in source: String) -> [String: String] {
         var values: [String: String] = [:]
-        for line in source.split(separator: "\n", omittingEmptySubsequences: false) {
+        // "\r\n" is one Character, so splitting on "\n" alone would read a CRLF file as one line.
+        for line in source.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.isEmpty { continue }
             guard let body = commentBody(trimmed) else { break }
