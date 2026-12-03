@@ -8,6 +8,8 @@ enum ExtensionSecretsMigration {
     }
 
     private static let movedKeys = ["preferences", "oauthTokens"]
+    /// A byte scan first, so a launch after the move never parses a `Cache` of up to 10 MB.
+    private static let markers = movedKeys.map { Data("\"\($0)\"".utf8) }
 
     static func run(
         directory: URL = ExtensionCatalog.storageDirectory(),
@@ -24,6 +26,7 @@ enum ExtensionSecretsMigration {
     /// Rewritten only once the Keychain holds its secrets, so a failure retries on the next launch.
     private static func migrate(_ file: URL, secretStore: ExtensionSecretStore) {
         guard let data = try? Data(contentsOf: file),
+            markers.contains(where: { data.range(of: $0) != nil }),
             var json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
             movedKeys.contains(where: { json[$0] != nil })
         else { return }
