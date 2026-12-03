@@ -26,8 +26,8 @@ final class ClipboardEditRunner {
     }
 
     func edit(_ item: ClipboardItem) async {
-        guard item.kind == .text else { return }
-        guard let text = await editText(item.text ?? ""), !text.isEmpty else { return }
+        guard item.kind == .text, let original = store.fullText(of: item) else { return }
+        guard let text = await editText(original), !text.isEmpty else { return }
         do {
             guard let edited = try store.updateText(text, of: item) else {
                 Paster.copyPlainText(text, to: pasteboard)

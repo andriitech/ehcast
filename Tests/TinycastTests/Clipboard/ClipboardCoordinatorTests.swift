@@ -43,6 +43,8 @@ final class ClipboardCoordinatorTests {
     private let palette = PaletteState()
     private let board = NSPasteboard.withUniqueName()
     private var messages: [String] = []
+    /// The text the last edit's dialog opened with.
+    private var offered: String?
 
     init() throws {
         scratch = try ScratchDirectory("clipboard-coordinator")
@@ -135,6 +137,22 @@ final class ClipboardCoordinatorTests {
         #expect(!store.items.contains { $0.id == item.id })
     }
 
+    @Test func aLongEntryIsEditedAndCopiedWhole() async throws {
+        let long = String(repeating: "lorem ipsum ", count: 400) + "original end"
+        let item = try history(of: long)
+        #expect(item.isTruncated)
+        let replacement = String(repeating: "dolor sit ", count: 400) + "edited end"
+
+        await edit(item, to: replacement)
+
+        #expect(offered == long)
+        #expect(board.string(forType: .string) == replacement)
+        let selected = store.search(palette.query, filter: palette.clipboardFilter)[palette.selection]
+        #expect(selected.id == item.id)
+        #expect(selected.isTruncated)
+        #expect(store.fullText(of: selected) == replacement)
+    }
+
     @Test func anEditPastTheLimitIsRefused() async throws {
         let item = try history()
         let before = store.items
@@ -197,7 +215,8 @@ final class ClipboardCoordinatorTests {
     ) async {
         let runner = ClipboardEditRunner(
             store: store, palette: palette, pasteboard: board,
-            editText: { _ in
+            editText: { original in
+                self.offered = original
                 dialog()
                 return text
             },

@@ -203,7 +203,7 @@ final class ClipboardCoordinator {
 
     /// Nil only for a vanished file, which the HUD reports rather than hand over a dead path.
     func dragPayload(for item: ClipboardItem) -> ClipDragPayload? {
-        let payload = item.dragPayload
+        guard let payload = clipboardStore.resolved(item)?.dragPayload else { return nil }
         guard case .file = payload else { return payload }
         return clipURL(for: item).map(ClipDragPayload.file)
     }

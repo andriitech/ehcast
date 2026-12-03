@@ -286,7 +286,7 @@ final class SnippetCoordinator {
             .filter { $0.kind == .text }
             .sorted { $0.createdAt > $1.createdAt }
             .prefix(Self.clipboardHistoryDepth)
-            .compactMap(\.text)
+            .compactMap(clipboardStore.fullText(of:))
         if let current = NSPasteboard.general.string(forType: .string), current != history.first {
             history.insert(current, at: 0)
         }
