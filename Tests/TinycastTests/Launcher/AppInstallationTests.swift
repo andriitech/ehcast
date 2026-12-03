@@ -221,6 +221,19 @@ struct AppInstallationTests {
         #expect(!launcher.results("InterfaceOnlyFixture").entries.contains { $0.bundleID == app.bundleID })
     }
 
+    @Test func everyKindRanksByItsDescriptorsPriority() {
+        for kind in AppEntry.Kind.allCases {
+            #expect(kind.rankPriority == kind.descriptor.rankPriority, "\(kind)")
+        }
+    }
+
+    @Test func theShippedIndexBoostsQuickAIForAIAndAIChatForChat() async throws {
+        let launcher = try Launcher()
+        await launcher.scan(scopes: [launcher.root])
+        #expect(launcher.index.matches("ai").first?.id == CommandID.quickAI.rawValue)
+        #expect(launcher.index.matches("chat").first?.id == CommandID.aiChat.rawValue)
+    }
+
     @Test func theDefaultIndexReadsMacOSLanguagePreferences() async throws {
         let globalLanguages =
             CFPreferencesCopyValue(

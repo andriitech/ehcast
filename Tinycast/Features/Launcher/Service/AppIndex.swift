@@ -93,6 +93,12 @@ struct AppEntry: Identifiable, Hashable, Sendable {
                     canRevealInFinder: false, canDragOut: false, isSymbolIcon: true, rankPriority: 1)
             }
         }
+
+        /// Read per entry per keystroke, so it skips building a descriptor's three resources.
+        var rankPriority: Int { Self.rankPriorities[self] ?? 0 }
+
+        private static let rankPriorities = Dictionary(
+            uniqueKeysWithValues: allCases.map { ($0, $0.descriptor.rankPriority) })
     }
 
     /// Fixed per kind: a new `Kind` case fails to build until it names every field.
@@ -855,7 +861,13 @@ final class AppIndex {
         LauncherOrder.Signals(
             alias: aliases.alias(for: entry.preferenceKey).map { SearchText($0, transliterated: false) },
             usage: usage.usage(for: entry.preferenceKey),
-            priority: entry.kind.descriptor.rankPriority, title: entry.name,
-            boostedTerms: CommandCatalog.command(for: entry)?.boostedTerms ?? [])
+            priority: entry.kind.rankPriority, title: entry.name,
+            boostedTerms: Self.boostedTerms[entry.id] ?? [])
     }
+
+    /// One hash per entry per keystroke, not a `CommandID(rawValue:)` scan of every case.
+    private static let boostedTerms: [String: Set<String>] = Dictionary(
+        uniqueKeysWithValues: CommandID.allCases.compactMap {
+            $0.boostedTerms.isEmpty ? nil : ($0.rawValue, $0.boostedTerms)
+        })
 }

@@ -177,8 +177,10 @@ the Zed app: rule 3 only protects an exact title past three characters.
 - **Apps win the ties.** `KindDescriptor.rankPriority` puts applications (4) above command-like kinds
   (3), quicklinks (2), and System Settings panes and meetings (1), so a first-party app is never
   shadowed by the Ehcast command named after it: Calculator over Calculator History.
-- **One boosted command.** Only AI Chat carries boosted terms (`CommandID.boostedTerms`); boosting Show
-  Notes would shadow Apple's Notes.
+- **Two boosted commands.** Only Quick AI (`ai`) and AI Chat (`chat`) carry boosted terms
+  (`CommandID.boostedTerms`); boosting Show Notes would shadow Apple's Notes.
+- **Both are table lookups.** Ranking reads `Kind.rankPriority` and `AppIndex.boostedTerms`, each
+  built once, so a keystroke builds no `KindDescriptor` and parses no `CommandID` per entry.
 - **Two entries with the same alias** fall through to the next rule.
 
 `settings` is the case these were measured against. Apple declares `Settings` in System Settings'
