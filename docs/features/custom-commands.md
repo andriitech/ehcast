@@ -376,6 +376,12 @@ The generated command text is the shebang's interpreter, the script's path singl
 /bin/bash '/Users/me/scripts/chrome cdp.sh' "$@"
 ```
 
+The shebang line lands in that text unquoted, so it imports only when it is a plain interpreter line:
+an absolute path, then words of ASCII letters, digits and `/._-+,:@=` split on spaces and tabs, as the
+kernel splits them, none starting with `=` (zsh would swap such a word for a `PATH` lookup). A shebang
+carrying anything else (`;`, `|`, `$(`, a quote, `~`, a glob) could run shell the script's body never
+shows, so that file is skipped like any other non-command file.
+
 Naming the interpreter rather than executing the file means the import never has to `chmod` a user's
 script. The `"$@"` matters: [the runner](#execution-contract) puts argument values on **zsh's**
 positional list, so without forwarding them the script would see none, and forwarding them quoted is
