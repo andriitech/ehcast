@@ -23,7 +23,8 @@ struct CommandExcerptTests {
         ("\u{115F}", "U+115F"), ("\u{1160}", "U+1160"), ("\u{FFA0}", "U+FFA0"), ("\u{2800}", "U+2800"),
         ("\u{00A0}", "U+00A0"), ("\u{200B}", "U+200B"), ("\u{202E}", "U+202E"), ("\u{2066}", "U+2066"),
         ("\u{E0041}", "U+E0041"), ("\u{FE0F}", "U+FE0F"), ("\u{0007}", "U+0007"), ("\u{2028}", "U+2028"),
-        ("\u{0085}", "U+0085"), ("\u{000D}", "U+000D"), ("\u{000B}", "U+000B")
+        ("\u{0085}", "U+0085"), ("\u{000D}", "U+000D"), ("\u{000B}", "U+000B"),
+        ("\u{FFFC}", "U+FFFC")
     ])
     func anInvisibleScalarIsSpelledOut(_ scalar: String, _ name: String) {
         #expect(CommandExcerpt.visible("a\(scalar)b", layout: .lines) == "a⟨\(name)⟩b")

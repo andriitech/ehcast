@@ -106,7 +106,7 @@ struct CommandExcerpt: Equatable, Sendable {
 
     /// Fillers draw blank without being whitespace to the shell, so they can carry a payload.
     private static func isHidden(_ scalar: Unicode.Scalar) -> Bool {
-        if scalar.properties.isDefaultIgnorableCodePoint || scalar.value == 0x2800 { return true }
+        if scalar.properties.isDefaultIgnorableCodePoint || drawnBlank.contains(scalar.value) { return true }
         switch scalar.properties.generalCategory {
         case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .unassigned,
             .surrogate, .spaceSeparator:
@@ -114,6 +114,9 @@ struct CommandExcerpt: Equatable, Sendable {
         default: return false
         }
     }
+
+    /// Braille blank, and U+FFFC, which draws an empty cell without an attachment.
+    private static let drawnBlank: Set<UInt32> = [0x2800, 0xFFFC]
 
     /// A stack of combining marks draws over the lines around it.
     private static let stackedMarkLimit = 4
