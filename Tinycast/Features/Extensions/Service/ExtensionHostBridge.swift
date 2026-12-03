@@ -622,14 +622,16 @@ final class ExtensionHostBridge: ExtensionHostAPI {
         return Self.finderSelectionPaths(from: result).map { ["path": $0] }
     }
 
-    /// Each list item is one whole path; anything but a list is no selection.
+    /// Each item must be one absolute path as text; one bad item voids the whole selection.
     static func finderSelectionPaths(from descriptor: NSAppleEventDescriptor) -> [String] {
         guard descriptor.descriptorType == typeAEList else { return [] }
-        return (0..<descriptor.numberOfItems).compactMap { offset in
-            guard let path = descriptor.atIndex(offset + 1)?.stringValue, !path.isEmpty else {
-                return nil
-            }
-            return path
+        var paths: [String] = []
+        for index in stride(from: 1, through: descriptor.numberOfItems, by: 1) {
+            guard let item = descriptor.atIndex(index), item.descriptorType == typeUnicodeText,
+                let path = item.stringValue, path.hasPrefix("/"), !path.contains("\0")
+            else { return [] }
+            paths.append(path)
         }
+        return paths
     }
 }
