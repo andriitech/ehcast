@@ -152951,6 +152951,58 @@
         }
       }
     },
+    "“%@” can't be an extension or command name. Names may only use letters, digits, “.”, “-” and “_”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ kann kein Name einer Erweiterung oder eines Befehls sein. Namen dürfen nur Buchstaben, Ziffern, „.“, „-“ und „_“ enthalten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” no puede ser el nombre de una extensión o de un comando. Los nombres solo pueden contener letras, dígitos, “.”, “-” y “_”."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » ne peut pas servir de nom d’extension ou de commande. Un nom ne peut contenir que des lettres, des chiffres, « . », « - » et « _ »."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」は拡張機能やコマンドの名前に使えません。名前に使えるのは英字、数字、「.」「-」「_」だけです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘%@’은(는) 확장 프로그램이나 명령의 이름으로 사용할 수 없습니다. 이름에는 문자, 숫자, ‘.’, ‘-’, ‘_’만 사용할 수 있습니다."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” não pode ser o nome de uma extensão ou de um comando. Os nomes só podem conter letras, algarismos, “.”, “-” e “_”."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» не может быть именем расширения или команды. Имя может содержать только буквы, цифры, «.», «-» и «_»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”不能用作扩展或命令的名称。名称只能包含字母、数字、“.”、“-”和“_”。"
+          }
+        }
+      }
+    },
     "“%@” can't be used as a note title." : {
       "localizations" : {
         "de" : {
@@ -153207,6 +153259,110 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@”不是 URL、文件路径或深度链接。"
+          }
+        }
+      }
+    },
+    "“%@” isn't inside Tinycast's extensions folder." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ liegt nicht im Erweiterungsordner von Tinycast."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” no está dentro de la carpeta de extensiones de Tinycast."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » ne se trouve pas dans le dossier des extensions de Tinycast."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」はTinycastの拡張機能フォルダ内にありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘%@’이(가) Tinycast의 확장 프로그램 폴더 안에 없습니다."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” não está dentro da pasta de extensões do Tinycast."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» находится не в папке расширений Tinycast."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”不在 Tinycast 的扩展文件夹中。"
+          }
+        }
+      }
+    },
+    "“%@” links outside the extension, so it can't be installed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ verweist auf einen Ort außerhalb der Erweiterung und kann daher nicht installiert werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” enlaza fuera de la extensión, así que no se puede instalar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » renvoie hors de l’extension, elle ne peut donc pas être installée."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」は拡張機能の外を指すリンクのため、インストールできません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘%@’이(가) 확장 프로그램 외부를 가리키는 링크여서 설치할 수 없습니다."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” aponta para fora da extensão, por isso não pode ser instalada."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» ссылается за пределы расширения, поэтому его нельзя установить."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”链接到扩展之外，因此无法安装。"
           }
         }
       }

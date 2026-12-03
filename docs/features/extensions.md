@@ -515,6 +515,15 @@ third-party packages external and ship them, pre-built CommonJS, under `node_mod
 runtime resolves those from the command's directory, never above the extension's own folder, so
 they must survive the install. A build that inlined everything simply has no such folder.
 
+**Names become paths, so a package cannot choose where it lands.** An extension's `name` (an
+`@scope/` prefix aside) and every command's `name` must be one segment of letters, digits, `.`, `-`
+and `_` that starts with a letter or digit. `ExtensionManifest.load` refuses anything else, so a
+crafted `..` is never installed, scanned, run or uninstalled, and install and uninstall still check
+that what they replace or remove is a direct entry of its own root. **No copied file may link out of
+the package**: an absolute link, or a relative one that climbs above it, refuses the install. A store
+archive is checked the same way as soon as `ditto` unpacks it, since `ditto` keeps links as they are.
+A relative link that stays inside, as in `node_modules/.bin`, is kept.
+
 ## Installing from GitHub
 
 The panel takes `owner/repo`, a clone URL, or the `/tree/<ref>/<path>` link a browser copies from an

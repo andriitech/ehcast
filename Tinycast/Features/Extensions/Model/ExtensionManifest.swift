@@ -190,6 +190,37 @@ struct ExtensionCommand: Sendable, Hashable, Identifiable {
     }
 }
 
+/// Extension and command names become paths on disk, so each must be one plain segment.
+enum ExtensionPathName {
+    /// npm's own cap on a package name, which every Raycast extension name already is.
+    private static let maximumLength = 214
+
+    /// `@scope/name` is allowed because install flattens it to one segment; nothing else may nest.
+    static func isValidExtensionName(_ name: String) -> Bool {
+        guard name.utf8.count <= maximumLength else { return false }
+        let parts = name.split(separator: "/", omittingEmptySubsequences: false)
+        switch parts.count {
+        case 1: return isSegment(parts[0])
+        case 2: return parts[0].hasPrefix("@") && isSegment(parts[0].dropFirst()) && isSegment(parts[1])
+        default: return false
+        }
+    }
+
+    static func isValidCommandName(_ name: String) -> Bool {
+        name.utf8.count <= maximumLength && isSegment(Substring(name))
+    }
+
+    /// A leading letter or digit rules out `.`, `..` and hidden names without a special case.
+    private static func isSegment(_ segment: Substring) -> Bool {
+        guard let first = segment.unicodeScalars.first, isAlphanumeric(first) else { return false }
+        return segment.unicodeScalars.allSatisfy { isAlphanumeric($0) || "._-".unicodeScalars.contains($0) }
+    }
+
+    private static func isAlphanumeric(_ scalar: Unicode.Scalar) -> Bool {
+        ("a"..."z").contains(scalar) || ("A"..."Z").contains(scalar) || ("0"..."9").contains(scalar)
+    }
+}
+
 /// A Raycast extension's `package.json`, reduced to what Tinycast uses.
 struct ExtensionManifest: Sendable, Hashable {
     let name: String
@@ -212,9 +243,16 @@ struct ExtensionManifest: Sendable, Hashable {
         return platforms.contains { $0.caseInsensitiveCompare("macOS") == .orderedSame }
     }
 
+    /// The first name that isn't one plain path segment, which nothing may install, run or delete.
+    var unsafePathName: String? {
+        guard ExtensionPathName.isValidExtensionName(name) else { return name }
+        return commands.first { !ExtensionPathName.isValidCommandName($0.name) }?.name
+    }
+
     enum ParseError: LocalizedError {
         case unreadable(URL)
         case notAnExtension(URL)
+        case unsafeName(String)
 
         var errorDescription: String? {
             switch self {
@@ -223,6 +261,12 @@ struct ExtensionManifest: Sendable, Hashable {
             case .notAnExtension(let url):
                 return String(
                     localized: "\(url.lastPathComponent) doesn't contain a Raycast extension manifest.")
+            case .unsafeName(let name):
+                return String(
+                    localized: """
+                        “\(name)” can't be an extension or command name. Names may only use letters, \
+                        digits, “.”, “-” and “_”.
+                        """)
             }
         }
     }
@@ -235,6 +279,8 @@ struct ExtensionManifest: Sendable, Hashable {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let manifest = ExtensionManifest(json: json)
         else { throw ParseError.notAnExtension(directory) }
+        // Checked on every load, so a directory dropped or synced in is never scanned into a path.
+        if let unsafe = manifest.unsafePathName { throw ParseError.unsafeName(unsafe) }
         return manifest
     }
 
