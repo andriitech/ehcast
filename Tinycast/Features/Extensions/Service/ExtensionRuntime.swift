@@ -76,10 +76,7 @@ final class ExtensionRuntime: @unchecked Sendable {
 
     private func bootOnQueue(config: ExtensionBootConfig) throws {
         guard context == nil else { return }
-        guard
-            let url = Bundle.main.url(forResource: "RaycastRuntime.generated", withExtension: "js"),
-            let source = try? String(contentsOf: url, encoding: .utf8)
-        else { throw RuntimeError.runtimeResourceMissing }
+        let (source, url) = try Self.runtimeSource()
 
         guard let context = JSContext() else { throw RuntimeError.bootFailed("no JSContext") }
 
@@ -101,6 +98,16 @@ final class ExtensionRuntime: @unchecked Sendable {
         let payload = config.jsonString()
         _ = context.objectForKeyedSubscript("__tinycast")?
             .invokeMethod("boot", withArguments: [payload])
+    }
+
+    /// Shipped gzipped by `build.mjs`. `url` drops the `.gz` so stack traces name the plain `.js`.
+    static func runtimeSource(in bundle: Bundle = .main) throws -> (source: String, url: URL) {
+        guard
+            let url = bundle.url(forResource: "RaycastRuntime.generated.js", withExtension: "gz"),
+            let compressed = try? Data(contentsOf: url),
+            let data = try? Zlib.gunzip(compressed)
+        else { throw RuntimeError.runtimeResourceMissing }
+        return (String(decoding: data, as: UTF8.self), url.deletingPathExtension())
     }
 
     /// Load and mount one command. `code` is its prebuilt CommonJS bundle.
