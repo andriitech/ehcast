@@ -18,6 +18,7 @@ exact link, typed fields included, so nobody has to build one by hand.
 - `DeepLinkInput` (`fallbackText`, `arguments` and `context`): decoded, size-checked, encoded back
   (`Model/`).
 - `DeepLinkConsentPolicy`: which links ask, and the key Always Allow stores (`Model/`).
+- `DeepLinkConsentRequest`: the question a link asks, built-in or extension command (`Model/`).
 - `DeepLinkSource`: outside, or a quicklink of ours, and what each may run (`Model/`).
 - `CustomWindowSize+DeepLink`: a window size spelled out in a link (`Model/`).
 - `DeepLinkCoordinator`: on `AppCore`. It parses, gates, asks, and hands the target to its feature
@@ -49,7 +50,11 @@ Settings shortcut field; only the Settings window sets it.
   the `extensions` host and every Raycast scheme to the extension branch of
   `AppCore.handleOpenURL`. Copy Deeplink asks `ExtensionCoordinator.deepLink(forEntryID:arguments:)`
   for an extension row, which builds it in the channel's scheme. Moving extensions out of the app
-  means deleting that one branch.
+  means deleting that one branch. The consent question is the one thing both share: an extension
+  command hands `runAfterConsent` a `DeepLinkConsentRequest` of plain strings, never its own types.
+- **An extension command never runs from outside unasked.** Its link asks with or without input,
+  unless that exact command and input were allowed. See
+  [extensions.md](extensions.md#deeplinks).
 - **A link never runs shell text unasked.** Open in Browser, Run Shell Command and Quit have no link,
   and any link from outside that carries input asks first, so typed text is never one Return from
   a fallback row.
@@ -150,8 +155,13 @@ so a new command fails to build until it is classed:
 Input always asks because a page chose it: typed into the launcher it is one Return from a fallback
 row, and as arguments it reaches a script.
 
-The question names the target, shows the input (`DeepLinkInput.summary`, cut at 160 characters) and
-offers **Always Allow**, **Run Once** and **Cancel**. **Cancel is the default**, because the dialog
+The question (`DeepLinkConsentRequest`) names the target, and for an extension command its
+extension and whether it runs in the background. It shows every part of the input on its own
+labelled line, arguments first, since a target reads them before `fallbackText`: a long text can
+never push the arguments out of sight. A part over 280 characters is cut with the count of what is
+left, and the question then offers **Copy Full Input**, which copies every part whole and asks
+again; the dialog can't scroll. Line breaks show as `⏎` and direction marks as `�`, so input can't
+fake a line of the question or reorder it. It offers **Always Allow**, **Run Once** and **Cancel**. **Cancel is the default**, because the dialog
 takes key and a stray Return must not run anything. A target that does not exist is reported as an
 unknown link before any question, so a page cannot learn what exists by asking.
 

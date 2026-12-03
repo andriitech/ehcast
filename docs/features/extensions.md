@@ -652,8 +652,18 @@ an unknown command says so rather than failing silently. Every other `tinycast:/
 built-in's, and never reaches `ExtensionDeepLink`. `ExtensionDeepLink` owns the claimed schemes and
 the parsing. Two-segment links without `source=webstore` keep running commands
 as `<extension>/<command>`; three-segment command links keep running even with that parameter.
+A command link from outside asks before it runs, through the same question a built-in's link asks
+(`DeepLinkCoordinator.runAfterConsent`), with or without input: the page picked third-party code.
+`AppCore.handleOpenURL` passes `source: .outside`, since every URL it gets came through
+LaunchServices. The question names the command and its extension, shows every part of the input
+labelled (`ExtensionDeepLink.consentParts`), and says when `launchType=background` will run it
+unseen. Always Allow stores `ExtensionDeepLink.consentKey(entryID:)`: the resolved command's row
+with its exact `arguments`, `context` as the link spelled it, `fallbackText` and launch type. A
+disabled feature or an unknown command is reported before any question. After the answer the link
+resolves again and runs only if it still names the same command.
 An extension's own `open("raycast://…")` resolves through the same
-`ExtensionManager.resolve(_:)` instead of launching Raycast. Copy Deeplink on a command's launcher
+`ExtensionManager.resolve(_:)` instead of launching Raycast, and never asks: it is already running
+inside Tinycast and never reaches `handleOpenURL`. Copy Deeplink on a command's launcher
 row, or on its Settings shortcut field, writes the `tinycast://extensions/…` form, with any typed
 arguments as `arguments`; built-in rows have their own links, in [deeplinks.md](deeplinks.md).
 

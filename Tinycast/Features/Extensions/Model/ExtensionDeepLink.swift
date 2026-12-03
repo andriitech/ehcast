@@ -20,11 +20,44 @@ struct ExtensionDeepLink: Sendable, Equatable {
     let fallbackText: String?
     let launchType: ExtensionLaunchType
     let launchContext: [String: RenderValue]
+    /// As the link spelled it: re-encoding the parsed values would merge contexts that differ.
+    var launchContextJSON: String?
 
     /// `owner/ext` first so a scoped manifest wins over a bare slug collision.
     var extensionCandidates: [String] {
         guard let ownerOrAuthor, !ownerOrAuthor.isEmpty else { return [extensionName] }
         return ["\(ownerOrAuthor)/\(extensionName)", extensionName]
+    }
+
+    /// Always asks: a page picked third-party code and its input, maybe to run unseen.
+    func consentRequest(commandTitle: String, extensionTitle: String, entryID: String) -> DeepLinkConsentRequest {
+        DeepLinkConsentRequest(
+            name: commandTitle, extensionName: extensionTitle, parts: consentParts,
+            runsInBackground: launchType == .background, key: consentKey(entryID: entryID), asks: true)
+    }
+
+    /// Everything the command reads, labelled as the consent question shows it.
+    var consentParts: [DeepLinkConsentRequest.Part] {
+        var parts: [DeepLinkConsentRequest.Part] = []
+        if !arguments.isEmpty, let json = Self.json(arguments) {
+            parts.append(.init(label: .arguments, value: json))
+        }
+        if let fallbackText, !fallbackText.isEmpty { parts.append(.init(label: .text, value: fallbackText)) }
+        if let launchContextJSON { parts.append(.init(label: .context, value: launchContextJSON)) }
+        return parts
+    }
+
+    /// The resolved command with its exact input and launch type, so a grant covers nothing else.
+    func consentKey(entryID: String) -> String {
+        let values: [(String, String?)] = [
+            ("arguments", arguments.isEmpty ? nil : Self.json(arguments)),
+            ("context", launchContextJSON), ("fallbackText", fallbackText),
+            ("launchType", launchType == .background ? "background" : nil)
+        ]
+        let items = values.compactMap { name, value in
+            value.flatMap(Self.percentEncoded).map { URLQueryItem(name: name, value: $0) }
+        }
+        return DeepLinkConsentPolicy.key(entryID: entryID, percentEncodedQueryItems: items)
     }
 
     func matches(manifestName: String) -> Bool {
@@ -46,21 +79,24 @@ struct ExtensionDeepLink: Sendable, Equatable {
         components.scheme = scheme
         components.host = "extensions"
         components.path = "/\(extensionName)/\(commandName)"
-        if !arguments.isEmpty, let encoded = encodedArguments(arguments) {
+        if !arguments.isEmpty, let encoded = json(arguments).flatMap(percentEncoded) {
             components.percentEncodedQueryItems = [URLQueryItem(name: "arguments", value: encoded)]
         }
         return components.url
     }
 
-    /// Encoded strictly, so `parseArguments` reads back exactly what was typed.
-    private static func encodedArguments(_ arguments: [String: String]) -> String? {
+    /// Sorted, so one set of arguments always reads the same.
+    private static func json(_ arguments: [String: String]) -> String? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return (try? encoder.encode(arguments)).flatMap { String(bytes: $0, encoding: .utf8) }
+    }
+
+    /// Encoded strictly, so `parseArguments` reads back exactly what was typed.
+    private static func percentEncoded(_ value: String) -> String? {
         let unreserved = CharacterSet(
             charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-        return (try? encoder.encode(arguments))
-            .flatMap { String(bytes: $0, encoding: .utf8) }
-            .flatMap { $0.addingPercentEncoding(withAllowedCharacters: unreserved) }
+        return value.addingPercentEncoding(withAllowedCharacters: unreserved)
     }
 
     static func parse(url: URL) -> ExtensionDeepLink? {
@@ -106,6 +142,7 @@ struct ExtensionDeepLink: Sendable, Equatable {
         var fallbackText: String?
         var launchType = ExtensionLaunchType.userInitiated
         var launchContext: [String: RenderValue] = [:]
+        var launchContextJSON: String?
         for item in items {
             switch item.name.lowercased() {
             case "arguments":
@@ -115,7 +152,10 @@ struct ExtensionDeepLink: Sendable, Equatable {
             case "launchtype", "launch_type":
                 launchType = item.value?.lowercased() == "background" ? .background : .userInitiated
             case "context", "launchcontext":
-                if let raw = item.value { launchContext = parseContext(raw) }
+                if let raw = item.value {
+                    launchContext = parseContext(raw)
+                    launchContextJSON = raw.isEmpty ? nil : raw
+                }
             default:
                 break
             }
@@ -124,7 +164,7 @@ struct ExtensionDeepLink: Sendable, Equatable {
             ExtensionDeepLink(
                 ownerOrAuthor: ownerOrAuthor, extensionName: extensionName, commandName: commandName,
                 arguments: arguments, fallbackText: fallbackText, launchType: launchType,
-                launchContext: launchContext))
+                launchContext: launchContext, launchContextJSON: launchContextJSON))
     }
 
     nonisolated static func parseContext(_ raw: String) -> [String: RenderValue] {

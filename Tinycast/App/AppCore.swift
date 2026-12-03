@@ -601,7 +601,8 @@ final class AppCore {
         }
         switch route {
         case .command(let link):
-            extensionCoordinator.runDeepLink(link)
+            // Every URL that reaches here came through LaunchServices; in-app opens never do.
+            extensionCoordinator.runDeepLink(link, source: .outside)
         case .storeInstall(let install):
             extensionCoordinator.showStoreInstall(install)
         }
