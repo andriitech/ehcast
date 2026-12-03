@@ -318,7 +318,7 @@ struct QuickActionTests {
         #expect(CustomQuickAction.id(fromEntryID: "quicklink:nope") == nil)
     }
 
-    /// Preview is the default, because Tinycast cannot know what an arbitrary prompt returns.
+    /// Preview is the default, because Ehcast cannot know what an arbitrary prompt returns.
     @Test func aCustomActionPreviewsUntilItsRecordSaysOtherwise() {
         #expect(QuickActionSettings().previewsResult(.custom(Self.snarky)))
         var replacing = Self.snarky

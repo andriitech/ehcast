@@ -80,8 +80,8 @@ final class OnboardingIntro {
         private func artwork(at elapsed: Double, size: CGSize, diagonal: CGFloat) -> some View {
             let dimPhase = progress(elapsed, from: 0, over: Intro.dimDuration)
             let dim = 1 - pow(1 - dimPhase, 5) * (1 + 5 * dimPhase)
-            let violet = Intro.violetCurve.value(
-                at: progress(elapsed, from: Intro.violetDelay, over: Intro.violetDuration))
+            let glow = Intro.glowCurve.value(
+                at: progress(elapsed, from: Intro.glowDelay, over: Intro.glowDuration))
             let zoom = ease(progress(elapsed, from: Intro.zoomDelay, over: Intro.zoomDuration))
             let mark = ease(progress(zoom, from: Intro.markFadeStart, over: Intro.markFadeLength))
             let liftStart = Intro.zoomDelay + Intro.zoomDuration + Intro.liftDelay
@@ -93,8 +93,8 @@ final class OnboardingIntro {
                 Theme.Onboarding.night.opacity(dim * Intro.dimOpacity)
                     .opacity(reveal.fadesBackdrop ? 0 : 1)
                 if mark < 1 {
-                    let texture = violetTexture(radius: diagonal * Intro.violetRadius)
-                        .opacity(violet * (1 - mark))
+                    let texture = glowTexture(radius: diagonal * Intro.glowRadius)
+                        .opacity(glow * (1 - mark))
                     if zoom > 0 {
                         texture.mask {
                             BrandArtwork.Mark.silhouette.frame(width: height, height: height)
@@ -116,12 +116,12 @@ final class OnboardingIntro {
             }
         }
 
-        private func violetTexture(radius: CGFloat) -> some View {
+        private func glowTexture(radius: CGFloat) -> some View {
             ZStack {
                 RadialGradient(
                     colors: [
-                        Theme.Colors.brand.opacity(Intro.violetCenterOpacity),
-                        Theme.Colors.brand.opacity(Intro.violetMidOpacity), .clear
+                        Theme.Colors.brand.opacity(Intro.glowCenterOpacity),
+                        Theme.Colors.brand.opacity(Intro.glowMidOpacity), .clear
                     ],
                     center: .center, startRadius: 0, endRadius: radius)
                 BrandArtwork.Grain().opacity(Intro.grainOpacity)

@@ -3,7 +3,7 @@ import Testing
 
 @testable import Tinycast
 
-/// Every board is `NSPasteboard.withUniqueName()`: on `.general` a running Tinycast records the copy.
+/// Every board is `NSPasteboard.withUniqueName()`: on `.general` a running Ehcast records the copy.
 @MainActor
 struct PasteboardTests {
     nonisolated static let cap = ClipboardManager.maxCapturedFiles
@@ -28,7 +28,7 @@ struct PasteboardTests {
     }
 
     @Test func aURLAndADisplayNameOnOneItemReadAsTheFile() throws {
-        let file = try scratch.file("Tinycast-Settings-2026-08-20.json")
+        let file = try scratch.file("Ehcast-Settings-2026-08-20.json")
         let item = NSPasteboardItem()
         item.setData(file.dataRepresentation, forType: .fileURL)
         item.setString(file.lastPathComponent, forType: .string)
@@ -38,7 +38,7 @@ struct PasteboardTests {
     }
 
     @Test func aFileURLCarriedAsAStringReadsAsTheFile() throws {
-        let file = try scratch.file("Tinycast-Settings-2026-08-20.json")
+        let file = try scratch.file("Ehcast-Settings-2026-08-20.json")
         let item = NSPasteboardItem()
         item.setString(file.absoluteString, forType: .fileURL)
         let board = boards.make()
@@ -47,7 +47,7 @@ struct PasteboardTests {
     }
 
     @Test func aBareFileNameIsTextNotAFile() {
-        let board = boards.text("Tinycast-Settings-2026-08-20.json")
+        let board = boards.text("Ehcast-Settings-2026-08-20.json")
         #expect(PasteboardFiles.urls(on: board).isEmpty)
     }
 

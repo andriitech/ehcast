@@ -1,4 +1,4 @@
-# Tinycast documentation
+# Ehcast documentation
 
 Start with [`AGENTS.md`](../AGENTS.md) at the repo root. It is the short version, and it links here for
 anything that needs more than a line.

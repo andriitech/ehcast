@@ -111,7 +111,7 @@ enum ExtensionCatalog {
         let base =
             FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
             .first ?? FileManager.default.homeDirectoryForCurrentUser
-        let bundleID = Bundle.main.bundleIdentifier ?? "com.abueammar.tinycast"
+        let bundleID = Bundle.main.bundleIdentifier ?? "io.github.andriitech.ehcast"
         return base.appendingPathComponent(bundleID, isDirectory: true)
     }
 
@@ -213,7 +213,7 @@ enum ExtensionCatalog {
             case .noBuiltCommands(let name):
                 return String(
                     localized: """
-                        \(name) has no built command bundles. Tinycast installs prebuilt extensions — run \
+                        \(name) has no built command bundles. Ehcast installs prebuilt extensions — run \
                         `ray build` in the extension folder first, or import one from an installed Raycast.
                         """)
             case .wrongPlatform(let name):
@@ -223,7 +223,7 @@ enum ExtensionCatalog {
             case .unsafeLink(let path):
                 return String(localized: "“\(path)” links outside the extension, so it can't be installed.")
             case .outsideLibrary(let name):
-                return String(localized: "“\(name)” isn't inside Tinycast's extensions folder.")
+                return String(localized: "“\(name)” isn't inside Ehcast's extensions folder.")
             case .nameClash(let name, let installed):
                 return String(
                     localized: """

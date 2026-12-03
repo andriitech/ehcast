@@ -115,17 +115,17 @@ final class CalendarCoordinator {
     private var consentMessage: String {
         switch settings.calendarSpan {
         case .today:
-            String(localized: "Tinycast reads today's events to find join links. Nothing leaves this Mac.")
+            String(localized: "Ehcast reads today's events to find join links. Nothing leaves this Mac.")
         case .todayAndTomorrow:
             String(
                 localized: """
-                    Tinycast reads today's and tomorrow's events to find join links. \
+                    Ehcast reads today's and tomorrow's events to find join links. \
                     Nothing leaves this Mac.
                     """)
         case .nextSevenDays:
             String(
                 localized: """
-                    Tinycast reads the next 7 days' events to find join links. Nothing leaves this Mac.
+                    Ehcast reads the next 7 days' events to find join links. Nothing leaves this Mac.
                     """)
         }
     }
@@ -234,7 +234,7 @@ final class CalendarCoordinator {
         AppEntry(
             id: meeting.entryID, name: meeting.title,
             url: URL(
-                string: "tinycast://meeting/"
+                string: "ehcast://meeting/"
                     + (meeting.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
                         ?? ""))!,
             bundleID: nil, kind: .meeting,

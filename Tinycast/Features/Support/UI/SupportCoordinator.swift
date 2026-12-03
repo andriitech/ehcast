@@ -6,6 +6,8 @@ import SwiftUI
 final class SupportCoordinator {
     /// The one place the support page URL is written down; every surface links to this.
     static let supportPage = URL(string: "https://tinycast.dev/support")!
+    /// Ehcast is a fork; support goes to the upstream project it is built on.
+    static let upstreamName = "Tinycast"
 
     private let store: SupportReminderStore
     /// Environment injection and activity reads only — never for state this type owns.

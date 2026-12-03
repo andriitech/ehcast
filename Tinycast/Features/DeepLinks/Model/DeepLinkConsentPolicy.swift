@@ -88,7 +88,7 @@ enum DeepLinkConsentPolicy {
         return (entryID, [launch] + parts.map(\.excerptLine))
     }
 
-    /// Opening a Tinycast screen is harmless; acting outside Tinycast is not.
+    /// Opening an Ehcast screen is harmless; acting outside Ehcast is not.
     static func requiresConsent(_ action: HotKeyAction) -> Bool {
         switch action {
         case .command(let id):

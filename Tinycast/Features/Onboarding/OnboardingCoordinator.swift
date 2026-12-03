@@ -60,7 +60,7 @@ final class OnboardingCoordinator {
             size.height = min(size.height, bounds.height - Theme.Onboarding.inset * 2)
         }
         let controller = AppWindowController(
-            title: String(localized: "Welcome to Tinycast"), contentSize: size, activation: nil,
+            title: String(localized: "Welcome to Ehcast"), contentSize: size, activation: nil,
             onClose: { [weak self] in self?.wizardDidClose() })
         let chrome = Chrome()
         let model = OnboardingModel(

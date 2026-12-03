@@ -175,7 +175,7 @@ final class ClipboardCoordinatorTests {
         #expect(palette.selection == 2)
     }
 
-    /// Marked rows are Tinycast's own writes, which capture skips instead of recording a new entry.
+    /// Marked rows are Ehcast's own writes, which capture skips instead of recording a new entry.
     private var boardIsMarked: Bool {
         board.types?.contains(ClipboardManager.internalType) == true
     }

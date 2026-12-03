@@ -165,7 +165,7 @@ final class TextInjector {
         }
     }
 
-    /// A hotkey's target comes from `frontmostApplication`, which can be Tinycast itself.
+    /// A hotkey's target comes from `frontmostApplication`, which can be Ehcast itself.
     private func targetAcceptsInjection(_ targetApp: NSRunningApplication?) -> Bool {
         guard let targetApp,
             !targetApp.isTerminated,

@@ -57,10 +57,10 @@ struct DeepLinkConsentRequest: Equatable, Sendable {
 
     private func opening(from source: DeepLinkSource) -> String {
         switch (source, parts.isEmpty) {
-        case (.outside, true): String(localized: "An app or web page asked Tinycast to run this.")
-        case (.outside, false): String(localized: "An app or web page asked Tinycast to run this with:")
-        case (.quicklink, true): String(localized: "A quicklink asked Tinycast to run this.")
-        case (.quicklink, false): String(localized: "A quicklink asked Tinycast to run this with:")
+        case (.outside, true): String(localized: "An app or web page asked Ehcast to run this.")
+        case (.outside, false): String(localized: "An app or web page asked Ehcast to run this with:")
+        case (.quicklink, true): String(localized: "A quicklink asked Ehcast to run this.")
+        case (.quicklink, false): String(localized: "A quicklink asked Ehcast to run this with:")
         }
     }
 

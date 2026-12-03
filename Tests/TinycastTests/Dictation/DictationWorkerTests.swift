@@ -36,7 +36,7 @@ struct DictationWorkerTests {
         await worker.stop()
     }
 
-    /// The pipe breaks under the samples, which must fail the request rather than kill Tinycast.
+    /// The pipe breaks under the samples, which must fail the request rather than kill Ehcast.
     @Test func aWorkerThatCrashesFailsItsTranscription() async throws {
         let worker = try await stubWorker(mode: "crash")
         let samples = [Float](repeating: 0, count: 1_000_000)

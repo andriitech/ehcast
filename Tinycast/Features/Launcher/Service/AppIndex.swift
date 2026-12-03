@@ -241,21 +241,21 @@ extension AppEntry {
     init(_ layout: WindowLayout) {
         self.init(
             id: layout.entryID, name: layout.name,
-            url: URL(string: "tinycast://window-layout/" + layout.id.uuidString)!,
+            url: URL(string: "ehcast://window-layout/" + layout.id.uuidString)!,
             bundleID: nil, kind: .windowLayout, symbolName: layout.iconSymbol)
     }
 
     init(_ room: Room) {
         self.init(
             id: room.entryID, name: room.name,
-            url: URL(string: "tinycast://window-room/" + room.id.uuidString)!,
+            url: URL(string: "ehcast://window-room/" + room.id.uuidString)!,
             bundleID: nil, kind: .windowRoom)
     }
 
     init(_ command: WindowCommand) {
         self.init(
             id: command.entryID, name: command.name,
-            url: URL(string: "tinycast://window-command/" + command.id.rawValue)!,
+            url: URL(string: "ehcast://window-command/" + command.id.rawValue)!,
             bundleID: nil, kind: .windowCommand, alternateTitles: [command.englishName])
     }
 
@@ -263,28 +263,28 @@ extension AppEntry {
     init(_ size: CustomWindowSize) {
         self.init(
             id: size.entryID, name: size.name,
-            url: URL(string: "tinycast://window-size/" + size.id.uuidString)!,
+            url: URL(string: "ehcast://window-size/" + size.id.uuidString)!,
             bundleID: nil, kind: .windowCommand)
     }
 
     init(_ action: CustomQuickAction) {
         self.init(
             id: action.entryID, name: action.name,
-            url: URL(string: "tinycast://quick-action/" + action.id.uuidString)!,
+            url: URL(string: "ehcast://quick-action/" + action.id.uuidString)!,
             bundleID: nil, kind: .quickAction, symbolName: action.iconSymbol)
     }
 
     init(_ command: CustomCommand) {
         self.init(
             id: command.entryID, name: command.name,
-            url: URL(string: "tinycast://custom-command/" + command.id.uuidString)!,
+            url: URL(string: "ehcast://custom-command/" + command.id.uuidString)!,
             bundleID: nil, kind: .customCommand, symbolName: command.iconSymbol)
     }
 
     init(_ quicklink: Quicklink) {
         self.init(
             id: quicklink.entryID, name: quicklink.name,
-            url: URL(string: "tinycast://quicklink/" + quicklink.id.uuidString)!,
+            url: URL(string: "ehcast://quicklink/" + quicklink.id.uuidString)!,
             bundleID: nil, kind: .quicklink,
             symbolName: quicklink.iconSymbol
                 ?? QuicklinkDestination.detect(quicklink.link)?.defaultSymbol)
@@ -379,7 +379,7 @@ final class AppIndex {
         .map { command in
             AppEntry(
                 id: command.entryID, name: command.name,
-                url: URL(string: "tinycast://system-action/" + command.id.rawValue)!,
+                url: URL(string: "ehcast://system-action/" + command.id.rawValue)!,
                 bundleID: nil, kind: .systemAction, alternateTitles: [command.englishName])
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -822,7 +822,7 @@ final class AppIndex {
         return ordered
     }
 
-    /// Meetings keep their own card, AI is never pushed, and Tinycast opening itself goes nowhere.
+    /// Meetings keep their own card, AI is never pushed, and Ehcast opening itself goes nowhere.
     private func suggestions(
         from entries: [AppEntry], usage: LauncherRankingStore.Snapshot, hotKeys: HotKeyManager
     ) -> [AppEntry] {
@@ -841,7 +841,7 @@ final class AppIndex {
         }
     }
 
-    private static let ownBundlePrefix = "com.abueammar.tinycast"
+    private static let ownBundlePrefix = "io.github.andriitech.ehcast"
 
     /// A locally built copy carries its own bundle ID, so the prefix alone misses it.
     static func isTinycast(_ bundleID: String?, own: String?) -> Bool {

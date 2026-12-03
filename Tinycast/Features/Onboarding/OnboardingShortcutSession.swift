@@ -15,7 +15,7 @@ final class OnboardingShortcutSession {
 
     private enum Availability {
         case available
-        /// Spotlight holds it and no Tinycast action does; other holders surface once it is off.
+        /// Spotlight holds it and no Ehcast action does; other holders surface once it is off.
         case heldBySpotlight
         case taken
     }

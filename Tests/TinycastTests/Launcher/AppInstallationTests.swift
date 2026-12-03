@@ -87,13 +87,14 @@ struct AppInstallationTests {
     }
 
     @Test func suggestionsHideTinycastByPrefixAndByTheRunningBundleID() {
-        let hardened = "local.tinycast.hardened"
-        #expect(AppIndex.isTinycast("com.abueammar.tinycast", own: hardened))
-        #expect(AppIndex.isTinycast("com.abueammar.tinycast.dev", own: nil))
-        #expect(AppIndex.isTinycast(hardened, own: hardened))
-        #expect(!AppIndex.isTinycast(hardened, own: "com.abueammar.tinycast"))
-        #expect(!AppIndex.isTinycast(hardened + ".other", own: hardened))
-        #expect(!AppIndex.isTinycast("com.apple.Safari", own: hardened))
+        let local = "local.ehcast.build"
+        #expect(AppIndex.isTinycast("io.github.andriitech.ehcast", own: local))
+        #expect(AppIndex.isTinycast("io.github.andriitech.ehcast.dev", own: nil))
+        #expect(AppIndex.isTinycast("io.github.andriitech.ehcast.hardened", own: nil))
+        #expect(AppIndex.isTinycast(local, own: local))
+        #expect(!AppIndex.isTinycast(local, own: "io.github.andriitech.ehcast"))
+        #expect(!AppIndex.isTinycast(local + ".other", own: local))
+        #expect(!AppIndex.isTinycast("com.apple.Safari", own: local))
         #expect(!AppIndex.isTinycast(nil, own: nil))
     }
 

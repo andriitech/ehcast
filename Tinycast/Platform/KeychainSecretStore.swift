@@ -17,7 +17,7 @@ struct KeychainSecretStore: Sendable {
     static let extensionSecrets = KeychainSecretStore(scope: "extension-secrets")
 
     init(scope: String, bundleIdentifier: String? = Bundle.main.bundleIdentifier) {
-        service = "\(bundleIdentifier ?? "com.abueammar.tinycast").\(scope)"
+        service = "\(bundleIdentifier ?? "io.github.andriitech.ehcast").\(scope)"
     }
 
     func secret(for account: UUID) throws -> String? {

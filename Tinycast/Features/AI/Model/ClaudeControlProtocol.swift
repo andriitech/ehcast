@@ -2,7 +2,7 @@ import Foundation
 
 /// Claude's consent channel: the Agent SDK's undocumented wire format, kept to this one type.
 enum ClaudeControlProtocol {
-    /// One call the CLI is holding open until Tinycast answers.
+    /// One call the CLI is holding open until Ehcast answers.
     struct Request: Equatable, Sendable {
         let id: String
         /// Carries the `input` the dialog shows, so what is shown is what `input` hands back.
@@ -12,7 +12,7 @@ enum ClaudeControlProtocol {
         var input: JSONValue { call.arguments ?? .object([:]) }
     }
 
-    /// `nil` for every frame that is not a tool question on one of Tinycast's servers.
+    /// `nil` for every frame that is not a tool question on one of Ehcast's servers.
     static func request(_ object: [String: Any]) -> Request? {
         guard object["type"] as? String == "control_request",
             let id = object["request_id"] as? String,

@@ -14,7 +14,7 @@ verifying a change is [testing.md](testing.md).
 
 ## First-time setup
 
-Create the `Tinycast Self-Signed` code-signing identity once. Builds sign with it, which is what keeps
+Create the `Ehcast Self-Signed` code-signing identity once. Builds sign with it, which is what keeps
 macOS from forgetting the Accessibility grant on every rebuild. Follow **[signing.md](signing.md) §1**,
 a few `openssl`/`security` commands.
 
@@ -48,20 +48,20 @@ The app target builds and embeds `ClipboardTextHelper` under `Contents/Helpers`,
 Build the app scheme to include it; copying only the main executable omits OCR support. The helper's
 executable name stays fixed even when release builds override the app's product name for a channel.
 
-Dictation similarly embeds its Swift/Core ML helper, named `Tinycast Dev Dictation` in Debug and
-`Tinycast Dictation` in Release, in an accessory `.app` bundle without a bundled icon. Model weights
+Dictation similarly embeds its Swift/Core ML helper, named `Ehcast Dev Dictation` in Debug and
+`Ehcast Dictation` in Release, in an accessory `.app` bundle without a bundled icon. Model weights
 download on demand; none are app resources.
 
 ### The dev channel
 
-Debug builds are a separate channel: **`Tinycast Dev.app`**, bundle id `com.abueammar.tinycast.dev`.
+Debug builds are a separate channel: **`Ehcast Dev.app`**, bundle id `io.github.andriitech.ehcast.dev`.
 Every persisted thing is keyed by bundle id: `~/Library/Preferences/<id>.plist` (settings and hotkey
 bindings), `~/Library/Application Support/<id>/` (the onboarding marker, Notes, snippets, quicklinks,
 clipboard history, calculator history, launch ranking and frequent emoji; Notes and snippets unless
 a folder is chosen),
 `~/Library/Caches/<id>/` (exchange rates, the update check, staged downloads), the opt-in
-`~/.config/tinycast-dev/settings.json` (`tinycast` on stable), the `tinycast-dev://` link scheme
-(`tinycast://` on stable), the `SMAppService`
+`~/.config/ehcast-dev/settings.json` (`ehcast` on stable), the `ehcast-dev://` link scheme
+(`ehcast://` on stable), the `SMAppService`
 login item, and the Accessibility / Input Monitoring (TCC) grants, so a local build can neither read
 nor clobber an installed app's state, and both run side by side.
 
@@ -73,7 +73,7 @@ Consequences worth knowing:
 
 - The dev build asks for Accessibility on its own the first time, and starts with **no** hotkeys bound
   and onboarding unseen. Grant and bind once; it persists across rebuilds, because the fixed build path
-  and the `Tinycast Self-Signed` identity keep the TCC grant alive.
+  and the `Ehcast Self-Signed` identity keep the TCC grant alive.
 - Don't bind the same global hotkey in both; whichever registered first wins.
 - The Hyper Key's Caps Lock remap lives on the keyboards, which are **shared, not per-bundle**:
   enable Hyper in one build at a time so their keyboard owners do not compete. An identical mapping
@@ -83,27 +83,27 @@ Consequences worth knowing:
 
 Settings runs as a second instance of the app, started with `--role=settings` and linked to the main app
 over its stdin and stdout, so it cannot be launched on its own. Open Settings, then attach Xcode's
-debugger to that process (Debug › Attach to Process, the `Tinycast Dev` entry whose arguments name the
+debugger to that process (Debug › Attach to Process, the `Ehcast Dev` entry whose arguments name the
 role). See [architecture.md](architecture.md#the-settings-process).
 
 ## The hardened local build
 
 ```sh
-./Scripts/build-hardened.sh [version]   # -> build/Hardened/Tinycast Hardened.app
+./Scripts/build-hardened.sh [version]   # -> build/Hardened/Ehcast Hardened.app
 ```
 
 A Release build for personal use, with `Config/Hardened.xcconfig` layered over it by `-xcconfig`. It
-is its own channel, so it runs beside any upstream Tinycast and never shares state with one:
+is its own channel, so it runs beside any other Ehcast or upstream Tinycast and never shares state with one:
 
-- **Bundle id `local.tinycast.hardened`.** Preferences, Application Support, Caches, Keychain items,
-  `~/.config/local.tinycast.hardened/settings.json`, the login item and the TCC grants are all its own.
-  `ReleaseChannel` maps any id it does not know to `.development`, so it **never checks for or
+- **Bundle id `io.github.andriitech.ehcast.hardened`.** Preferences, Application Support, Caches, Keychain items,
+  `~/.config/ehcast-hardened/settings.json`, the login item and the TCC grants are all its own.
+  `ReleaseChannel` knows only upstream Tinycast's ids and maps every Ehcast id to `.development`, so it **never checks for or
   installs an update**: an upstream release can never replace it.
-- **Link scheme `tinycast-hardened://`**, and **no `raycast://` or `com.raycast:`**. Those two are
+- **Link scheme `ehcast-hardened://`**, and **no `raycast://` or `com.raycast:`**. Those two are
   claimed only while `TINYCAST_CLAIMS_RAYCAST_SCHEME` is `YES`, the default for Debug and Release:
   `Info.plist` is preprocessed, and an `#ifdef` on that setting's value wraps the two schemes. Raycast
   links then keep opening Raycast, and no web page can reach an extension through them.
-- **Signed with `Tinycast Self-Signed`**, with no Team ID and no iCloud entitlement, and keeps
+- **Signed with `Ehcast Self-Signed`**, with no Team ID and no iCloud entitlement, and keeps
   Release's hardened runtime. The embedded helpers are signed the same way and launch as usual.
 
 The script fails unless `codesign --verify --deep --strict` passes, the signature names the bundle id
@@ -128,7 +128,7 @@ xcodebuild -project Tinycast.xcodeproj -scheme Tinycast -configuration Debug \
 
 Both files are git-ignored because they embed absolute paths, and `sourcekit-lsp` looks for
 `buildServer.json` at the workspace root by name, so it cannot live in a subfolder. After this the
-**Build Tinycast.app (debug)** task (⌘⇧B) and **F5** re-run the script on every build, so new and
+**Build Ehcast.app (debug)** task (⌘⇧B) and **F5** re-run the script on every build, so new and
 renamed files keep resolving.
 
 **Do not run `xcode-build-server config`.** It writes `kind: xcode`, and in that mode the server ignores
@@ -142,7 +142,7 @@ also mixes Release entries in with Debug and lets them win. `Scripts/sync-lsp.sh
 ### Tests in the editor
 
 `TinycastTests` is an ordinary target of the project, so `.compile` covers the suites once a build has
-compiled them: the **Build Tinycast.app (debug)** task builds with `build-for-testing` for that reason.
+compiled them: the **Build Ehcast.app (debug)** task builds with `build-for-testing` for that reason.
 Re-run it after adding a suite, then **Swift: Restart LSP Server** from the Command Palette; an
 already-running server does not re-read `.compile`.
 

@@ -1,11 +1,11 @@
 # MCP servers
 
-Tinycast connects [Model Context Protocol](https://modelcontextprotocol.io) servers and offers their
-tools to the model during a chat. A server is either a remote HTTP endpoint or a command Tinycast
-runs on this Mac; either way it advertises tools, Tinycast namespaces them by the server's handle,
-and the model calls what it wants. On an API route Tinycast is the MCP client; on the Codex and
-Claude routes the vendor CLI is, and Tinycast supplies the servers and answers for them. OpenCode
-runs its own model loop but calls selected tools through Tinycast's per-turn local MCP bridge.
+Ehcast connects [Model Context Protocol](https://modelcontextprotocol.io) servers and offers their
+tools to the model during a chat. A server is either a remote HTTP endpoint or a command Ehcast
+runs on this Mac; either way it advertises tools, Ehcast namespaces them by the server's handle,
+and the model calls what it wants. On an API route Ehcast is the MCP client; on the Codex and
+Claude routes the vendor CLI is, and Ehcast supplies the servers and answers for them. OpenCode
+runs its own model loop but calls selected tools through Ehcast's per-turn local MCP bridge.
 `Features/MCP/` owns servers and knows nothing about chat; [AI](ai.md) owns tool calling but does
 not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
 
@@ -70,7 +70,7 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
   so the shape that could produce one is never written down. It also means a later turn sees the
   model's own answer rather than the raw tool output it was billed for once already.
 - **A dialog grants one tool, and only Settings can withhold a server.** `MCPTrust` is `.ask` by
-  default; a tool's first call in a conversation goes through Tinycast's own dialog, which names the
+  default; a tool's first call in a conversation goes through Ehcast's own dialog, which names the
   tool and shows the arguments it will be sent as sorted, indented JSON (`MCPToolCallPreview`). A
   string past 160 scalars once escaped, or a preview past 16 lines or one 1,200-scalar page, is cut
   with a marker that says so, and **Show Full Arguments** pages through every byte in the same
@@ -94,10 +94,10 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
   covers only tools annotated `readOnlyHint: true`**: a tool without it is never covered by a
   blanket grant. A tool annotated `destructiveHint: true` asks before every call, whatever was
   granted, and offers only **Allow Once** or **Don't Allow**, with Return on Don't Allow.
-  Annotations are the server's own claim, read by `MCPToolAccess`; a tool Tinycast has no listing
-  for (a CLI route starting its own copy) is `.unlisted`: it may be destructive without Tinycast
+  Annotations are the server's own claim, read by `MCPToolAccess`; a tool Ehcast has no listing
+  for (a CLI route starting its own copy) is `.unlisted`: it may be destructive without Ehcast
   knowing, so every call asks and the dialog offers only **Allow Once** (Return) or **Don't Allow**,
-  and no tool, chat or server grant reaches it. A grant applies only where Tinycast reads the tool's
+  and no tool, chat or server grant reaches it. A grant applies only where Ehcast reads the tool's
   listing. On a CLI route the dialog shows the arguments the CLI asks with: Claude's `can_use_tool`
   `input`, which an allow hands back unchanged, and Codex's `_meta.tool_params`, taken only beside
   the `_meta.tool_name` that ties it to the call. Where the CLI sends none, the dialog says the
@@ -120,8 +120,8 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
   number bounds a CLI route, in the terms its own client counts in: Claude takes it as
   `--max-turns`, which bounds model requests exactly as the loop's rounds do, and Codex (which
   names no round at all) is interrupted once a turn has spent that many **calls**, which is
-  stricter, never looser. OpenCode also counts calls and uses Tinycast's normal per-result and
-  aggregate result budgets through its bridge. On Codex and Claude neither result size is Tinycast's
+  stricter, never looser. OpenCode also counts calls and uses Ehcast's normal per-result and
+  aggregate result budgets through its bridge. On Codex and Claude neither result size is Ehcast's
   to cut: the output goes back to the model inside the CLI, and what the transcript keeps is the row.
   Unlimited reaches a CLI route
   as an `AIToolServerSession.rounds` of `nil`: Claude is given no `--max-turns`, since it has no
@@ -137,7 +137,7 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
 - **Who runs the loop is the route's own answer, and it is the only thing that differs.**
   `AIModelCapabilities.tools` follows model support for `.api` and OpenCode, is true for Codex
   and Claude, and is false
-  for Apple Intelligence, Grok and Cursor. On an API route Tinycast is
+  for Apple Intelligence, Grok and Cursor. On an API route Ehcast is
   the MCP client and `AIToolLoopProvider` runs the loop. On the two subscription routes the vendor
   CLI is the MCP client: `AIModelSelection.runsItsOwnTools` says so, and `AIChatCoordinator` hands
   the route an `AIToolServerSession` instead of wrapping it. The same servers (less an OAuth one
@@ -145,24 +145,24 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
   `ChatToolUse` rows either way. OpenCode receives an `AIToolSession` with the same narrowed catalog
   and invoke closure the API loop uses. It connects only to that turn's authenticated loopback
   bridge through exact allow rules after a deny-all rule. Its built-ins and user-configured tools
-  stay denied. `runsItsOwnTools` remains false because Tinycast still owns its server connections
+  stay denied. `runsItsOwnTools` remains false because Ehcast still owns its server connections
   and must keep them warm.
 - **A CLI is told what to run, never where to keep it.** Launch arguments, the child's environment
-  and files inside Tinycast's own workspace are the whole surface; `~/.codex` and `~/.claude` are
-  never written. The secrets Tinycast keeps never reach argv, where `ps` would show them: Codex
+  and files inside Ehcast's own workspace are the whole surface; `~/.codex` and `~/.claude` are
+  never written. The secrets Ehcast keeps never reach argv, where `ps` would show them: Codex
   reads them from the app-server's environment through the config keys that name a variable, and
   Claude reads them from a `0600` file written per turn into the private workspace and deleted when
-  the turn ends (or, when Tinycast did not live to see it end, by `InstalledAIManager` at the next
+  the turn ends (or, when Ehcast did not live to see it end, by `InstalledAIManager` at the next
   launch). A credential typed into a server's URL is not one of them: it is part of the URL, which
   Codex takes as a launch argument like the rest of its configuration. Neither
   route is ever told to persist a decision (no Codex `persist`, no Claude `updatedPermissions`),
   because only Settings may change a standing one.
-- **The user's own CLI servers stay out of a Tinycast thread, and never mix with Tinycast's.**
+- **The user's own CLI servers stay out of an Ehcast thread, and never mix with Ehcast's.**
   Codex's launch disables every one of them by name, read first by a short-lived
   `codex mcp list --json` under the same flags the app-server runs with, because that command
   starts nothing and because a name the configuration does not define cannot be disabled: naming
-  one makes the whole config refuse to load. Tinycast's own go by `tinycast-<handle>`: `-c` sets
-  single keys, so a Tinycast `github` under the reader's own name would inherit everything of theirs
+  one makes the whole config refuse to load. Ehcast's own go by `tinycast-<handle>`: `-c` sets
+  single keys, so an Ehcast `github` under the reader's own name would inherit everything of theirs
   it did not set (their `env` table with its literal secrets, `cwd`, a per-tool `approval_mode`
   that skips consent), and a remote one over their stdio one makes Codex refuse the whole config.
   A reader's server already named `tinycast-<handle>` for an armed handle refuses the launch rather
@@ -171,9 +171,9 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
   so does a name with a dot or `=`, which `-c` splits and so cannot switch off. The Providers row
   and the failed turn both say why. Claude's `--strict-mcp-config` does it in one flag. This is
   what closes the leak the route shipped with: its launch flags never touched `mcp_servers`, so
-  every server in `~/.codex/config.toml` used to start inside a Tinycast thread, invisible because
+  every server in `~/.codex/config.toml` used to start inside an Ehcast thread, invisible because
   `CodexTurnRunner` ignored the items.
-- **Every Codex tool call asks Tinycast, read-only ones included.** Left alone, the app-server runs
+- **Every Codex tool call asks Ehcast, read-only ones included.** Left alone, the app-server runs
   a tool its server annotates `readOnlyHint: true` without raising an elicitation, even under
   `approvalPolicy: "untrusted"`, and that annotation is the server's own claim. So each server is
   passed with `default_tools_approval_mode="prompt"`, which makes Codex ask for every tool; the
@@ -183,7 +183,7 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
   routes them through approval (codex-rs `spec_plan.rs`, `read_mcp_resource.rs`, 0.156). So on
   Codex **Ask Each Chat** covers a server's tools, not its resources; **Never Allow** still keeps
   the server out, because it is never passed.
-- **Tinycast exposes nothing back.** A server request (sampling, elicitation, roots) is declined
+- **Ehcast exposes nothing back.** A server request (sampling, elicitation, roots) is declined
   with a JSON-RPC error. The client advertises no capabilities in `initialize`.
 - **`Model/` stays Foundation-only.** `MCPTests` pins the shipped models' framing,
   handles, tool names, output flattening and addressing; `MCPTrustTests` pins trust, tool access,
@@ -227,7 +227,7 @@ resolved through RFC 8414, with the OIDC discovery locations as fallbacks. Its i
 a trailing slash aside (Google advertises one and publishes none), and it must advertise S256.
 A supplied client ID and optional secret take precedence, trimmed of the whitespace a paste brings;
 the secret goes as HTTP Basic, or in the form body when the server advertises
-`client_secret_post` and not Basic. Otherwise Tinycast uses RFC 7591 dynamic registration with a
+`client_secret_post` and not Basic. Otherwise Ehcast uses RFC 7591 dynamic registration with a
 native public client. CIMD and device flow are not implemented.
 
 The canonical configured MCP URL is the RFC 8707 `resource` on authorization and token requests.
@@ -291,7 +291,7 @@ enters saved chat history. Gateways and the other compatible routes keep their e
 
 On Codex and Claude the CLI is the MCP client, so there is no loop to wrap. `AIToolServer` is the
 hand-off (a server shaped for someone else to start), exactly as `AITool` is for the routes
-Tinycast runs itself, and `MCPServer.toolServer` is the one place the mapping happens.
+Ehcast runs itself, and `MCPServer.toolServer` is the one place the mapping happens.
 `AIToolServerSession` carries the three things the route needs: what to run, who to ask, and how
 many rounds it may spend. `MCPCoordinator.toolServers` builds the list from the enabled, approved
 servers honouring `@slug` and dropping `.never`; `MCPCoordinator.permit` answers with
@@ -302,7 +302,7 @@ question waits for the first dialog to close and is then decided afresh, seeing 
 made; one still waiting when its turn ends is never asked. An OAuth server with no live session is
 left out rather than passed without one: a CLI cannot turn a 401 into a sentence the model can
 work around, and a tool result is the only place that explanation would fit. A lent token always
-goes as `Authorization`, as Tinycast's own transport sends it, whatever header name the server kept
+goes as `Authorization`, as Ehcast's own transport sends it, whatever header name the server kept
 from before it switched to OAuth; and a Header server with no value is offered with no header at
 all, which both encoders omit, rather than dropped; it needs no credential on the API route either.
 
@@ -313,7 +313,7 @@ server, `url` with `bearer_token_env_var` (or `env_http_headers` when the header
 the route always passed, and one of those, `features.plugins=false`, also keeps a plugin's own
 servers out of both the listing and the launch. `CodexMCPLaunch.handle(ofServer:)` is the way
 back: an elicitation's `serverName` and an `mcpToolCall` item's `server` name a Codex server, and
-only one with the prefix is Tinycast's to ask about or to title a row with. The values live in the
+only one with the prefix is Ehcast's to ask about or to title a row with. The values live in the
 app-server's environment under `TC_MCP_<server>_<key>`, two positions in the launch's own
 list rather than any spelling of the handle and key: `github-x` + `TOKEN` and `github` + `X_TOKEN`
 would upper-case to one name, and so would `token` and `TOKEN`, a header and a local key, or two
@@ -348,8 +348,8 @@ at the next launch, which removes only `tinycast-mcp-*` and `tinycast-prompt-*` 
 that launch. The turn then runs `--input-format stream-json` so the consent channel has a
 pipe to answer on, and drops `--disallowedTools "*"`, verified to remove the MCP tools along with
 the built-ins, after which the model narrates a call it never made. The question only reaches
-Tinycast if the CLI's own permission system asks it, and the reader's settings can answer first:
-an allow rule `mcp__github` written for their own `github` server matches Tinycast's too, and a
+Ehcast if the CLI's own permission system asks it, and the reader's settings can answer first:
+an allow rule `mcp__github` written for their own `github` server matches Ehcast's too, and a
 `defaultMode` of `bypassPermissions` skips every question. So the armed turn pins
 `--permission-mode default`, which beats a settings `defaultMode`, and passes `--settings` with a
 `permissions.ask` rule `mcp__<handle>` for every armed server, which outranks an allow rule from any
@@ -361,8 +361,8 @@ one thing this leaves open.
 `ClaudeControlProtocol` is the whole of that channel: `--permission-prompt-tool stdio` puts a
 `control_request` of subtype `can_use_tool` on stdout and takes a `control_response` of `allow`,
 with the arguments untouched, or `deny` with a reason, on stdin. `updatedPermissions` is never
-sent: it would have the CLI write its own settings, and only Tinycast's Settings may change a
-standing decision. Any other control request (a subtype Tinycast does not know, or a tool that is
+sent: it would have the CLI write its own settings, and only Ehcast's Settings may change a
+standing decision. Any other control request (a subtype Ehcast does not know, or a tool that is
 not one of its servers) gets the SDK's `error` response, because the CLI holds the turn until
 something answers. **It is the Agent SDK's wire format and is not documented for a host that is not
 the SDK**; a CLI release may change it, which is why everything about it is one type. The
@@ -372,7 +372,7 @@ asks no per-call question at all, so it could not express Ask Each Chat. `tool_u
 `tool_result` blocks become the two events.
 
 While Codex or Claude is the model of every live chat (Quick AI's, the window's and any window chat
-still answering after the reader left it), Tinycast keeps no connection of its own to a local server:
+still answering after the reader left it), Ehcast keeps no connection of its own to a local server:
 the CLI starts its own copy, and a second would only run it twice.
 `MCPServer.runsInTinycast(whileCLIRouteSelected:)` is the rule,
 `AIChatCoordinator.everyChatRunsItsOwnTools` the verdict, and `AppCore` re-applies it whenever that
@@ -415,7 +415,7 @@ is approved.
 - `@filesystem list my desktop` shows the tools glyph after the text, sends without the prefix, and
   offers only that server's tools. `@nosuch hello` is sent verbatim.
 - On Apple Intelligence, Grok or Cursor, no tool is offered and the reply streams as before.
-- On OpenCode, selected tools use Tinycast's consent dialog and show the same rows. Its built-ins
+- On OpenCode, selected tools use Ehcast's consent dialog and show the same rows. Its built-ins
   and user-configured tools remain denied; titles and text rewrites offer no tools.
 - On Codex and on the Claude command the same question answers with the same rows, the same dialog
   and the same `@slug` scoping; `ps` during a turn shows no secret on either command line.

@@ -203,12 +203,12 @@ struct MenuSearchTests {
     @Test(
         arguments: [
             ("TextEdit", false, true, false, .searchable(name: "TextEdit")),
-            ("Tinycast", true, false, false, .selfTarget),
+            ("Ehcast", true, false, false, .selfTarget),
             ("Helper", false, false, false, .menuLess(name: "Helper")),
             (nil, false, true, false, .noApplication),
             ("Passwords", false, true, true, .excluded(name: "Passwords")),
             ("Helper", false, false, true, .excluded(name: "Helper")),
-            ("Tinycast", true, true, true, .selfTarget)
+            ("Ehcast", true, true, true, .selfTarget)
         ] as [(String?, Bool, Bool, Bool, MenuSearchTarget)])
     func selfAndExclusionTakePrecedenceWhenClassifyingATarget(
         _ name: String?, _ isSelf: Bool, _ hasBar: Bool, _ excluded: Bool, _ expected: MenuSearchTarget

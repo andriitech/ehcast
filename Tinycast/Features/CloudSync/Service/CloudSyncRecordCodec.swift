@@ -6,7 +6,7 @@ enum CloudSyncRecordCodec {
     static let recordType = "SyncItem"
     /// Raised only when an older build could misread a payload; it then pauses rather than guess.
     static let schemaVersion = 1
-    static let zoneID = CKRecordZone.ID(zoneName: "Tinycast")
+    static let zoneID = CKRecordZone.ID(zoneName: "Ehcast")
 
     /// CloudKit caps a record at 1 MB, so anything near it travels as an asset instead.
     private static let assetThreshold = 512 * 1024

@@ -10,7 +10,7 @@
       // database from it — that's what keeps cross-file symbols resolving in VS Code as you
       // add and rename files. pipefail preserves the xcodebuild exit code so a failed build
       // still blocks F5 / the run step.
-      "label": "Build Tinycast.app (debug)",
+      "label": "Build Ehcast.app (debug)",
       "type": "shell",
       "command": "bash -c 'set -o pipefail; xcodebuild -project Tinycast.xcodeproj -scheme Tinycast -configuration Debug -derivedDataPath build/DerivedData build-for-testing 2>&1 | tee \"${TMPDIR:-/tmp}/tinycast-build.log\"; ec=$?; ./Scripts/sync-lsp.sh \"${TMPDIR:-/tmp}/tinycast-build.log\" >/dev/null 2>&1 || true; exit $ec'",
       "options": {
@@ -22,11 +22,11 @@
     },
     {
       // Rebuild, then relaunch the menu-bar app. Default build task (⌘⇧B).
-      "label": "Build & Run Tinycast (debug)",
+      "label": "Build & Run Ehcast (debug)",
       "type": "shell",
-      "command": "killall 'Tinycast Dev' 2>/dev/null; open 'build/DerivedData/Build/Products/Debug/Tinycast Dev.app'",
+      "command": "killall 'Ehcast Dev' 2>/dev/null; open 'build/DerivedData/Build/Products/Debug/Ehcast Dev.app'",
       "options": { "cwd": "${workspaceFolder}" },
-      "dependsOn": "Build Tinycast.app (debug)",
+      "dependsOn": "Build Ehcast.app (debug)",
       "group": { "kind": "build", "isDefault": true },
       "problemMatcher": []
     },

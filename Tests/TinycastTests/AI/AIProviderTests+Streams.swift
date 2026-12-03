@@ -418,7 +418,7 @@ extension AIProviderTests {
                 + #""{\"error\":{\"message\":\"Too long for key hunter2-gateway-key\"}}"}}}"#,
             message: "Too long for key [redacted]"),
         StreamFailure(
-            "an HTML page in Tinycast's own words", shape: .openAICompatible,
+            "an HTML page in Ehcast's own words", shape: .openAICompatible,
             frame: #"data: {"error":{"message":"<html>Bad gateway</html>"}}"#,
             message: "The provider stopped the response with an error."),
         StreamFailure(

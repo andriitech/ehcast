@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   cloudflare:
-    if: github.repository == 'abue-ammar/tinycast'
+    if: github.repository == 'andriitech/ehcast'
     runs-on: ubuntu-latest
     environment:
       name: cloudflare
@@ -70,7 +70,7 @@ jobs:
   # to tinycast.dev/* at its own edge — no HTML, no meta refresh. Independent of the Cloudflare
   # job on purpose: a failed deploy there must not take the forwarder down with it.
   redirect:
-    if: github.repository == 'abue-ammar/tinycast' && github.event_name != 'schedule'
+    if: github.repository == 'andriitech/ehcast' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

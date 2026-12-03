@@ -46,7 +46,7 @@ enum UpdateDownloader {
 
     private static func request(_ url: URL) -> URLRequest {
         var request = URLRequest(url: url)
-        request.setValue("Tinycast", forHTTPHeaderField: "User-Agent")
+        request.setValue("Ehcast", forHTTPHeaderField: "User-Agent")
         return request
     }
 }

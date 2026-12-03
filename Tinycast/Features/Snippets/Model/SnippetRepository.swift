@@ -97,7 +97,7 @@ struct SnippetRepository: Sendable {
                 return String(localized: "The snippet file no longer exists. (\(fileURL.lastPathComponent))")
             case .invalidFileLocation(let fileURL):
                 return String(
-                    localized: "The snippet file is outside this Tinycast channel. (\(fileURL.path))")
+                    localized: "The snippet file is outside this Ehcast channel. (\(fileURL.path))")
             case .io(let fileURL, let message):
                 return String(localized: "Could not access \(fileURL.path): \(message)")
             }
@@ -112,7 +112,7 @@ struct SnippetRepository: Sendable {
     private let mutationHooks: MutationHooks
 
     init(
-        bundleIdentifier: String = Bundle.main.bundleIdentifier ?? "com.abueammar.tinycast",
+        bundleIdentifier: String = Bundle.main.bundleIdentifier ?? "io.github.andriitech.ehcast",
         applicationSupportRoot: URL = FileManager.default.urls(
             for: .applicationSupportDirectory,
             in: .userDomainMask

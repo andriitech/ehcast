@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 extension UTType {
     /// Not per-channel: a UTI names an interchange format, so Dev must read stable's exports.
-    static let tinycastBackup = UTType(exportedAs: "com.tinycast.backup")
+    static let tinycastBackup = UTType(exportedAs: "io.github.andriitech.ehcast.backup")
 }
 
 @MainActor
@@ -21,7 +21,7 @@ enum BackupActions {
         var missingImages: Int
     }
 
-    // MARK: - Tinycast native (own file panels; dialogs come from `AppCore`)
+    // MARK: - Ehcast native (own file panels; dialogs come from `AppCore`)
 
     /// The shared save panel; an accessory app must activate first or it opens behind.
     static func chooseSaveLocation(named base: String, type: UTType = .json) -> URL? {
@@ -48,7 +48,7 @@ enum BackupActions {
         return panel.url
     }
 
-    // MARK: - Tinycast backups
+    // MARK: - Ehcast backups
 
     /// Composes off-main, then seals — a clipboard history runs to gigabytes.
     static func exportBackup(
@@ -85,7 +85,7 @@ enum BackupActions {
     }
 
     static func runExportCommand(core: AppCore) async {
-        guard let destination = chooseSaveLocation(named: "Tinycast", type: .tinycastBackup) else { return }
+        guard let destination = chooseSaveLocation(named: "Ehcast", type: .tinycastBackup) else { return }
         do {
             let result = try await exportBackup(core: core, categories: BackupCategory.all, to: destination)
             await present(
@@ -244,7 +244,7 @@ enum BackupActions {
         String(localized: "Turn on Snippets in Settings to use their keywords.")
 
     /// Not everything an import applies settles in the running app, so say to relaunch.
-    private static let restartAfterImportText = String(localized: "Quit and reopen Tinycast to finish.")
+    private static let restartAfterImportText = String(localized: "Quit and reopen Ehcast to finish.")
 
     static func raycastText(_ outcome: RaycastOutcome) -> String {
         var parts: [String] = []

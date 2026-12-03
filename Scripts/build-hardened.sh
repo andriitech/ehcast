@@ -1,28 +1,28 @@
 #!/bin/bash
-# Build the personal "Tinycast Hardened.app" into build/Hardened/. See docs/development.md.
+# Build the personal "Ehcast Hardened.app" into build/Hardened/. See docs/development.md.
 set -euo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-IDENTITY="Tinycast Self-Signed"
-BUNDLE_ID="local.tinycast.hardened"
+IDENTITY="Ehcast Self-Signed"
+BUNDLE_ID="io.github.andriitech.ehcast.hardened"
 OUT="build/Hardened"
 DERIVED="$OUT/DerivedData"
-APP="$OUT/Tinycast Hardened.app"
+APP="$OUT/Ehcast Hardened.app"
 
 if ! security find-identity -p codesigning | grep -q "$IDENTITY"; then
     echo "✗ '$IDENTITY' code-signing identity not found — create it once (docs/signing.md)." >&2
     exit 1
 fi
 
-echo "▸ Building Tinycast Hardened.app (Release + Config/Hardened.xcconfig)…"
+echo "▸ Building Ehcast Hardened.app (Release + Config/Hardened.xcconfig)…"
 xcodebuild -project Tinycast.xcodeproj -scheme Tinycast -configuration Release \
     -derivedDataPath "$DERIVED" -xcconfig Config/Hardened.xcconfig \
     ${1:+MARKETING_VERSION="$1"} \
     build
 
 rm -rf "$APP"
-ditto "$DERIVED/Build/Products/Release/Tinycast Hardened.app" "$APP"
+ditto "$DERIVED/Build/Products/Release/Ehcast Hardened.app" "$APP"
 
 echo "▸ Verifying ${APP}"
 codesign --verify --deep --strict "$APP"

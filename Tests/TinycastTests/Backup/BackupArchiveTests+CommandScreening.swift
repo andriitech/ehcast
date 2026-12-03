@@ -124,7 +124,7 @@ extension BackupArchiveTests {
             BackupManifest(
                 appVersion: "1", createdAt: .now,
                 counts: [BackupCategory.customCommands.rawValue: commands.count]))
-        let archive = scratch.url.appending(path: "\(name).tinycast")
+        let archive = scratch.url.appending(path: "\(name).ehcast")
         try BackupArchive.seal(directory: bundle.root, into: archive)
         return archive
     }

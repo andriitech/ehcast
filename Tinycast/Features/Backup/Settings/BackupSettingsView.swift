@@ -62,7 +62,7 @@ struct BackupSettingsView: View {
                     }
                 } label: {
                     SettingsRowTitle(.backupExport, "Export Backup")
-                    Text("The ticked items, as one .tinycast file.")
+                    Text("The ticked items, as one .ehcast file.")
                 }
                 BackupCategorySelection(selection: $exportSelection)
                 if let backupStatus { statusRow(backupStatus) }
@@ -205,7 +205,7 @@ struct BackupSettingsView: View {
 
     private var backupFileSubtitle: String {
         guard let name = backupFile?.lastPathComponent else {
-            return String(localized: "A .tinycast file exported from Tinycast.")
+            return String(localized: "A .ehcast file exported from Ehcast.")
         }
         if preparingBackup != nil { return name }
         return preview == nil ? String(localized: "\(name) — couldn't be read") : name
@@ -220,7 +220,7 @@ struct BackupSettingsView: View {
 
     private func runExport() {
         guard !exporting,
-            let destination = BackupActions.chooseSaveLocation(named: "Tinycast", type: .tinycastBackup)
+            let destination = BackupActions.chooseSaveLocation(named: "Ehcast", type: .tinycastBackup)
         else { return }
         exporting = true
         backupStatus = nil

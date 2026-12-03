@@ -87,7 +87,7 @@ enum WindowLayoutRunner {
         return (entries, frontmostEntryID)
     }
 
-    /// Nil when Tinycast itself is frontmost, as it is when capturing from Settings.
+    /// Nil when Ehcast itself is frontmost, as it is when capturing from Settings.
     private static func focusedWindowHandle(in snapshot: WindowInventory.Snapshot) -> Int? {
         guard let app = NSWorkspace.shared.frontmostApplication,
             let focused = AXWindowAccess.element(

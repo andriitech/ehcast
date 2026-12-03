@@ -14,7 +14,7 @@ enum OpenCodeMCPLaunch {
             "share": "disabled", "snapshots": false,
             "agents": [
                 InstalledAIKind.openCodeAgent: [
-                    "system": "You are generating text inside Tinycast. Use only the supplied MCP tools.",
+                    "system": "You are generating text inside Ehcast. Use only the supplied MCP tools.",
                     "permissions": permissions
                 ]
             ],

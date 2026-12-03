@@ -198,7 +198,7 @@ extension MCPOAuthTests {
             let server = try stub.signedIn(
                 "Lent", accessToken: "five-minutes", refreshToken: refresh, expiresAt: Date() + 300)
             let manager = MCPOAuthManager(secrets: stub.secrets)
-            #expect(try await manager.accessToken(for: server) == "five-minutes", "Tinycast's own request")
+            #expect(try await manager.accessToken(for: server) == "five-minutes", "Ehcast's own request")
             #expect(try await manager.lentToken(for: server) == lent)
         }
 

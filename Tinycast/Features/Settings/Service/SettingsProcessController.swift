@@ -68,10 +68,10 @@ final class SettingsProcessController {
         Task {
             guard
                 await core.confirm(
-                    title: String(localized: "Relaunch Tinycast?"),
+                    title: String(localized: "Relaunch Ehcast?"),
                     message: String(
                         localized: """
-                            Tinycast was updated while it was running. \
+                            Ehcast was updated while it was running. \
                             Open Settings again after it relaunches.
                             """),
                     symbol: "arrow.down.circle", confirmTitle: String(localized: "Relaunch"), tone: .neutral,

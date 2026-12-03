@@ -24,7 +24,7 @@ enum CloudSyncUnavailability: Codable, Equatable, Sendable {
     var message: String {
         switch self {
         case .unsignedBuild:
-            String(localized: "iCloud Sync needs a signed release build of Tinycast.")
+            String(localized: "iCloud Sync needs a signed release build of Ehcast.")
         case .noAccount:
             String(localized: "Sign in to iCloud in System Settings to use iCloud Sync.")
         case .restricted:

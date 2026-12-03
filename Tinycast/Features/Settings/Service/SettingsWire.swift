@@ -44,7 +44,7 @@ enum SettingsWire {
         let errorDescription: String?
 
         static var disconnected: Self {
-            Self(errorDescription: String(localized: "Lost the connection to Tinycast."))
+            Self(errorDescription: String(localized: "Lost the connection to Ehcast."))
         }
     }
 }

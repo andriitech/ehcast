@@ -15,10 +15,10 @@ struct OnboardingShortcutView: View {
                 Group {
                     if session.isReady {
                         Text(
-                            "Press \(ShortcutNotice.keys(session.binding)) to open Tinycast, or type a new shortcut."
+                            "Press \(ShortcutNotice.keys(session.binding)) to open Ehcast, or type a new shortcut."
                         )
                     } else {
-                        Text("Type the shortcut you want to open Tinycast with.")
+                        Text("Type the shortcut you want to open Ehcast with.")
                     }
                 }
                 .foregroundStyle(.secondary)
@@ -64,7 +64,7 @@ private struct ShortcutNotice: View {
         switch notice {
         case .suggestion:
             NoticeCard(
-                title: Text("Open Tinycast with \(keys)?"),
+                title: Text("Open Ehcast with \(keys)?"),
                 detail: Text("It’s free on this Mac, and you can change it anytime.")
             ) {
                 Button(action: session.useSuggestion) { Text("Use \(keys)") }
@@ -80,20 +80,20 @@ private struct ShortcutNotice: View {
         case .heldBySpotlight:
             NoticeCard(
                 title: Text("Spotlight also uses \(keys)"),
-                detail: Text("Turn off Spotlight’s shortcut and use it for Tinycast.")
+                detail: Text("Turn off Spotlight’s shortcut and use it for Ehcast.")
             ) {
                 Button("Replace Spotlight", action: session.replaceSpotlight)
             }
         case .spotlightOff:
             NoticeCard(
-                title: Text("\(keys) now opens Tinycast"), detail: Text("Spotlight’s shortcut is turned off.")
+                title: Text("\(keys) now opens Ehcast"), detail: Text("Spotlight’s shortcut is turned off.")
             ) {
                 Button("Undo", action: session.undoSpotlightReplacement)
             }
         case .taken:
             NoticeCard(
                 title: Text("\(keys) is already in use"),
-                detail: Text("Disable or change it where it’s assigned to use it in Tinycast."),
+                detail: Text("Disable or change it where it’s assigned to use it in Ehcast."),
                 isWarning: true)
         case .rejected(let conflict):
             NoticeCard(

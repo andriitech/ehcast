@@ -38,7 +38,7 @@ enum SyncExclusion: CaseIterable, Sendable {
         case .customCommands:
             String(localized: "They run code, so each Mac keeps its own.")
         case .searchRanking:
-            String(localized: "Tinycast learns what you pick on each Mac, so ranking stays there.")
+            String(localized: "Ehcast learns what you pick on each Mac, so ranking stays there.")
         case .credentials:
             String(localized: "API keys, server credentials and extension passwords are never synced.")
         case .macSpecific:

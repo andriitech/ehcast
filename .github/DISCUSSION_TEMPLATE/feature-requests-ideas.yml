@@ -4,7 +4,7 @@ body:
     attributes:
       value: |
         > [!IMPORTANT]
-        > Many ideas have already been declined on purpose. Read [What Tinycast Won't Do](https://github.com/abue-ammar/tinycast/blob/main/docs/not-planned.md) first.
+        > Many ideas have already been declined on purpose. Read [What Ehcast Won't Do](https://github.com/andriitech/ehcast/blob/main/docs/not-planned.md) first.
         >
         > **Like an idea that's already here? Upvote it instead of opening a new one.**
   - type: textarea
@@ -16,9 +16,9 @@ body:
   - type: textarea
     id: why
     attributes:
-      label: Why does it belong in Tinycast?
+      label: Why does it belong in Ehcast?
       description: >
-        Tinycast stays minimal on purpose — quality over quantity. "Another app has it" is not a
+        Ehcast stays minimal on purpose — quality over quantity. "Another app has it" is not a
         reason on its own. Tell us why this is worth its weight.
     validations:
       required: true
@@ -27,5 +27,5 @@ body:
     attributes:
       label: "I confirm that:"
       options:
-        - label: I wrote this in my own words. If I used AI, I checked and edited the text myself ([AI usage](https://github.com/abue-ammar/tinycast/blob/main/CODE_OF_CONDUCT.md#ai-usage)).
+        - label: I wrote this in my own words. If I used AI, I checked and edited the text myself ([AI usage](https://github.com/andriitech/ehcast/blob/main/CODE_OF_CONDUCT.md#ai-usage)).
           required: true

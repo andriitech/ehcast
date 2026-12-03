@@ -7,7 +7,7 @@ struct FuzzTests {
     @Test(arguments: [
         ("s", "Safari", 4), ("s", "Clipboard History", 2), ("sa", "Safari", 6), ("sa", "Slack", 5),
         ("vsc", "Visual Studio Code", 8), ("gc", "Google Chrome", 6), ("ss", "System Settings", 6),
-        ("settings", "System Settings", 17), ("settings", "Tinycast Settings", 17),
+        ("settings", "System Settings", 17), ("settings", "Ehcast Settings", 17),
         ("sett", "System Settings", 9), ("chrome", "Google Chrome", 13),
         ("chrome", "Chrome Remote Desktop", 14), ("olu", "Set Volume", 6), ("code", "Xcode", 8),
         ("code", "Visual Studio Code", 9), ("sfr", "Safari", 6), ("notes", "Search Notes", 11),
@@ -152,7 +152,7 @@ struct FuzzTests {
         ("dev", [Entry("Desk View", priority: 4), Entry("Device Hub", priority: 1)], "Device Hub"),
         ("ap", [Entry("App Store"), Entry("AirPort Utility", frecency: 200)], "AirPort Utility"),
         (
-            "settings", [Entry("Tinycast Settings", priority: 3), Entry("System Settings", priority: 4)],
+            "settings", [Entry("Ehcast Settings", priority: 3), Entry("System Settings", priority: 4)],
             "System Settings"
         )
     ])
@@ -298,7 +298,7 @@ struct FuzzTests {
     @Test func seededAlignmentsAreDeterministicNarrowAndBounded() throws {
         let titles = [
             "Safari", "System Settings", "Visual Studio Code", "Google Chrome", "Clipboard History",
-            "Search Emoji & Symbols", "Tinycast Settings", "Activity Monitor", "Wi-Fi", "Date & Time",
+            "Search Emoji & Symbols", "Ehcast Settings", "Activity Monitor", "Wi-Fi", "Date & Time",
             "Move to Next Display", "1Password 7", "Set Volume to 25%", "微信", "Телеграм"
         ]
         let alphabet = Array("abcdefghijklmnopqrstuvwxyz -.")
@@ -343,7 +343,7 @@ struct FuzzTests {
             Entry("Contacts", alternates: ["Address Book"], priority: 4),
             Entry("Visual Studio Code", keywords: ["Code"], priority: 4),
             Entry("Game Center", priority: 1), Entry("Sound", priority: 1),
-            Entry("Tinycast Settings"), Entry("Calculator History"), Entry("AI Chat", boosts: ["ai", "chat"]),
+            Entry("Ehcast Settings"), Entry("Calculator History"), Entry("AI Chat", boosts: ["ai", "chat"]),
             Entry("Search Files"), Entry("Switch Windows"), Entry("Search Notes"), Entry("Show Notes"),
             Entry("Set Volume"),
             Entry("Search", subtitle: "Brew"), Entry("Upgrade", subtitle: "Brew"),

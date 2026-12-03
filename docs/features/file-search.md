@@ -1,6 +1,6 @@
 # Search Files
 
-Search Files is a palette screen for opening any file or folder on the disk. It searches Tinycast's own
+Search Files is a palette screen for opening any file or folder on the disk. It searches Ehcast's own
 filename index, built by crawling the search scopes and kept current from FSEvents. Spotlight is not
 involved. It is reached from the built-in Search Files launcher command, or its own global shortcut, after the
 feature is enabled in Settings; with **Show in launcher** on, root search lists the top hits too. The
@@ -40,8 +40,8 @@ design follows [fsearch](https://github.com/noahdunnagan/fsearch).
   from their saved paths, while disabling File Search hides them too.
 - **A superseded query never publishes.** The session runs one search at a time, keeps only the newest
   pending request, and checks its revision before publishing.
-- **Share is the one system popover, and the palette stays up under it.** `AGENTS.md` keeps Tinycast's
-  own dialogs because a question or a report is Tinycast's to word. A share sheet is neither: it is
+- **Share is the one system popover, and the palette stays up under it.** `AGENTS.md` keeps Ehcast's
+  own dialogs because a question or a report is Ehcast's to word. A share sheet is neither: it is
   AirDrop, Mail and Messages, and re-drawing it would mean re-implementing the transports and losing
   whatever the system adds. So this row hands off, and the two rules it does keep are that the palette
   is never hidden and that the row stays visible beside the sheet, which is what anchoring to
@@ -351,7 +351,7 @@ fitted cache, purged when the palette hides.
 Settings ▸ File Search owns the `fileSearchEnabled` switch, which is off when its preference is absent,
 the **Show in launcher** switch beneath it, along with the Full Disk Access status, the index status and **Rebuild Index**, the scope list
 with **Include hidden files** (`fileSearchIncludesHiddenFiles`), the ignore patterns and the Search Files
-command row. The lists are ordinary settings carried by Tinycast
+command row. The lists are ordinary settings carried by Ehcast
 settings backups; importing them grants no permission.
 
 `AppCore` observes the switch and asks `FileSearchCoordinator` to project `CommandID.searchFiles` into

@@ -1,6 +1,6 @@
 # AI providers and chat
 
-Tinycast has one app-wide provider layer for features that need text generation. Chat chooses its
+Ehcast has one app-wide provider layer for features that need text generation. Chat chooses its
 model from Quick AI's header or the AI Chat composer, and `AIChatCoordinator.provider(for:)`
 builds that chat's route through `AIProviderFactory` to stream an `AIRequest`.
 Chat is the first consumer and [Quick Actions](quick-actions.md) the second; the provider layer
@@ -38,18 +38,18 @@ picker. ⌘J hands a Quick AI conversation to the window.
   `.executable` or `.missing`, and `.missing` fails the check and the turn. The lookup is never a
   fallback for a path that was set: falling back would run another copy and hide the mistake the path
   was set to fix.
-- **A reader's variable never replaces one Tinycast sets.** `InstalledAIKind.managedEnvironment` is
+- **A reader's variable never replaces one Ehcast sets.** `InstalledAIKind.managedEnvironment` is
   what keeps a tool inside the chat, including OpenCode's scoped permissions and Claude's account MCP switch,
   and `InstalledAILaunch.inherited(for:)` drops a reader's variable of the same name, along with
   `NO_COLOR` and the `TC_MCP_` names that carry MCP secrets to Codex. Names are stored in
   `aiInstalledOverrides` and values in the login Keychain (`KeychainSecretStore.installedAIEnvironment`),
   read only for a tool that has variables.
-- **Every off-device request carries Tinycast's own preamble, and the user's text goes after it.**
+- **Every off-device request carries Ehcast's own preamble, and the user's text goes after it.**
   `AIInstructions.compose` builds `AIRequest.instructions`: a fixed preamble that tells the model
   where it is running and what the app can do, then whatever Settings → AI holds. The preamble
   keeps the model a general-purpose assistant (the app facts are reference for when the user asks,
   never a scope limit) and asks for honest comparisons; it does not instruct the model to favour
-  Tinycast over anything else. It is not shown in the pane, and `AIPreamble.swift` holds the only
+  Ehcast over anything else. It is not shown in the pane, and `AIPreamble.swift` holds the only
   copy of it. Edit the prompt there, not here. `compose` returns `nil` when the user has turned
   the system prompt off or the chat is on Apple Intelligence, and every transport drops a nil
   instruction, so a turn then carries none. A preset's text still rides with the switch off, never
@@ -122,7 +122,7 @@ picker. ⌘J hands a Quick AI conversation to the window.
   chat or turns
   single servers off (`ChatToolScope`, held on `AIChatState`, not stored; only a preset chat's
   stamp keeps the scope of its last send and restores it on reopen); `@server` still narrows
-  one turn inside that. The scope binds both shapes alike: Tinycast's loop is offered only the
+  one turn inside that. The scope binds both shapes alike: Ehcast's loop is offered only the
   allowed servers' tools, and a Codex or Claude turn is handed only the allowed servers. A route that
   cannot call tools shows the menu disabled and says why.
 - **A preset is stamped on the chat it starts, never linked.** `AIChatState.usePreset` copies the
@@ -173,20 +173,20 @@ picker. ⌘J hands a Quick AI conversation to the window.
   reader _removed_; a Mac with Apple Intelligence switched off keeps its stored selection and is told
   why, because silently moving someone from a free, private, local model onto a billed endpoint is
   the one redirection this feature must never perform.
-- **Installed commands reuse their own login.** Tinycast launches the user's `codex`, `claude`, `grok` or
+- **Installed commands reuse their own login.** Ehcast launches the user's `codex`, `claude`, `grok` or
   `opencode` executable without asking for or storing another key. Codex inherits the user's normal
-  home and credential-store setting; Claude, Grok, OpenCode and Cursor inherit their normal configuration. Tinycast
+  home and credential-store setting; Claude, Grok, OpenCode and Cursor inherit their normal configuration. Ehcast
   never reads those credential files, browser cookies or undocumented web endpoints. A Codex route
   with no account is ready only when `account/read` explicitly says `requiresOpenaiAuth: false`.
-- **Codex runs Tinycast's MCP servers and nothing else.** The app-server still launches with every
+- **Codex runs Ehcast's MCP servers and nothing else.** The app-server still launches with every
   feature flag off and a read-only, network-disabled sandbox, and every server request but one is
   declined. What changed is the list: the servers the reader configured for their own Codex are
-  disabled by name at launch (which they were not before, so they used to start inside Tinycast
+  disabled by name at launch (which they were not before, so they used to start inside Ehcast
   threads), and the servers [MCP](mcp.md) supplies take their place when a chat has any, under
   names of their own (`tinycast-<handle>`) so that no table of the reader's merges into one. A
   launch that cannot read the reader's list, or cannot address a name on it, does not start. A turn
   that arms none keeps `approvalPolicy: "never"`; a turn that arms some uses `"untrusted"`, where
-  a tool call becomes an elicitation Tinycast answers from the reader's own trust setting.
+  a tool call becomes an elicitation Ehcast answers from the reader's own trust setting.
 - **Tool calling is a decorator, except where the CLI is the client.** `AIToolLoopProvider` wraps a
   route and re-streams the turn until the model stops asking, so a route with no tools behaves
   exactly as it did and `AIChatState` reduces one more pair of events. Codex and the Claude command
@@ -230,20 +230,20 @@ picker. ⌘J hands a Quick AI conversation to the window.
   `--disallowedTools "*"` comes off because it removes the MCP tools too, `--max-turns` carries
   the round cap instead of the constant 1, or is left out on Unlimited, and
   `--permission-mode default` with an ask rule per server keeps the reader's own allow rules and
-  default mode from answering before Tinycast does.
+  default mode from answering before Ehcast does.
   Grok runs with `--deny *`,
   `dontAsk` permissions and a workspace sandbox, and never `--always-approve`, so a user's always-approve
   config cannot arm tools for this route. OpenCode 2 runs `--standalone`, so its private server
-  takes Tinycast's inline configuration, as a `tinycast` agent with sharing and snapshots off and
+  takes Ehcast's inline configuration, as a `tinycast` agent with sharing and snapshots off and
   a private working directory. Its deny-all rule drops every built-in and user-configured tool.
   A chat with MCP enabled adds exact allow rules for a private per-turn loopback bridge, with
   `codemode: false` so those tools do not require enabling `execute`. The bridge offers only the
-  chat's selected tools and routes calls through Tinycast's existing consent and execution path.
+  chat's selected tools and routes calls through Ehcast's existing consent and execution path.
   Cursor runs `agent -p --mode ask` with `--trust` against
-  Tinycast's private workspace and never `--force` / `--yolo` / `--approve-mcps`; ask mode blocks edits.
-  Each deletes the session or chat it created once the child exits, and Tinycast never reaches into the
+  Ehcast's private workspace and never `--force` / `--yolo` / `--approve-mcps`; ask mode blocks edits.
+  Each deletes the session or chat it created once the child exits, and Ehcast never reaches into the
   user's own config to do it. **Only Claude keeps the user's MCP servers out of the process**, through
-  `--strict-mcp-config` (whether the config it names is empty or Tinycast's own), and even that
+  `--strict-mcp-config` (whether the config it names is empty or Ehcast's own), and even that
   yields to an installed managed MCP policy, which makes the CLI reject both flags and leaves MCP
   on that route the organization's decision; the Providers row says so.
   Grok, OpenCode and Cursor load the global config either way,
@@ -341,7 +341,7 @@ picker. ⌘J hands a Quick AI conversation to the window.
   past the budget and says so, rather than letting send time drop it silently.
 - **Plan usage is read from the signed-in command, never from its credentials.** Claude's windows
   come from the CLI's own `get_usage` control request, which answers without starting a turn, and
-  ChatGPT's from Codex's `account/rateLimits/read`. Tinycast never opens either tool's credential
+  ChatGPT's from Codex's `account/rateLimits/read`. Ehcast never opens either tool's credential
   store or calls a usage endpoint itself. A plan is read only while its route is on and ready, and
   ChatGPT only when it is signed in with an account rather than an API key.
 - **Usage polling never holds the chat's Codex server.** `ChatGPTSubscriptionManager.readUsage()`
@@ -374,7 +374,7 @@ as `.codex`, so an existing selection survives the rename.
 
 The base URL stays editable for every preset because gateways and organization proxies are legitimate
 destinations. `AIHTTPConfiguration.endpointURL` accepts a complete endpoint or appends the transport's
-completion path. Gemini requests identify Tinycast through `x-goog-api-client`; OpenRouter requests
+completion path. Gemini requests identify Ehcast through `x-goog-api-client`; OpenRouter requests
 carry the app title.
 
 Only the OpenAI preset directed at `api.openai.com` uses Responses. An OpenAI preset pointed at a
@@ -389,14 +389,14 @@ sends no credential header. `AIRequestHeaders.validated` drops blank rows and re
 the HTTP token set, a name repeated in any case, and a value with a line break or control character.
 
 Each connection has an ordered, deduplicated list of exact model identifiers. While its editor is open,
-Tinycast asks the configured provider for the models available to the entered key and uses the result
+Ehcast asks the configured provider for the models available to the entered key and uses the result
 for search-as-you-type completion and validation. It never renders the whole provider catalog at once;
 selected models stay visible and search shows at most twelve additions. Discovery is debounced,
 cacheless and never persists the typed key. A
 custom gateway may not implement a model-list endpoint, so exact identifiers can always be entered
 manually. A gateway can also list an incomplete catalog under any preset, so search offers the typed
 identifier whenever no loaded model is named by it exactly, even beside partial matches; Return still
-adds only an exact catalog match, so a typed prefix never becomes a stored identifier. Tinycast does
+adds only an exact catalog match, so a typed prefix never becomes a stored identifier. Ehcast does
 not ship or guess an API catalog that can become stale. Codex gets its models and reasoning efforts
 from `model/list`; OpenCode gets identifiers, variants, input modalities and tool support from its server's
 `model.list`, and an OpenCode older than 2 fails the check with a message rather than reading as
@@ -406,14 +406,14 @@ stream-json `-p` run that then gets no prompt, so no model is called) with its o
 another), names each by the version its alias points at today ("Claude Opus 5.5"), and takes each
 one's `supportedEffortLevels`. The version is in `description` before a " · " on an older CLI and in
 `displayName` on a newer one, which describes a model without it; the name is read from whichever
-has it. The same answer carries the account, which `claudeAccount` reads for the Overview page. A model the CLI starts offering appears without a Tinycast release. Cursor lists models
+has it. The same answer carries the account, which `claudeAccount` reads for the Overview page. A model the CLI starts offering appears without an Ehcast release. Cursor lists models
 from `agent --list-models` after `agent status --format json` confirms a login.
 
 Turning thinking off is a reasoning effort, not a second control: `reasoningOptions(for:)` answers with
 the connection's catalogued or declared efforts, or, for a gateway with nothing declared, `Default`
 and `None`. `takesThinkingField` decides who gets that pair: an OpenAI-shaped preset whose base URL is
 not that preset's own, because a preset pointed away from its own API is a gateway, and a gateway is
-the only destination Tinycast can offer the switch to honestly. Picking a gateway's `None` sends
+the only destination Ehcast can offer the switch to honestly. Picking a gateway's `None` sends
 `"thinking": {"type": "disabled"}`, which is how DeepSeek and the endpoints that copied its contract
 answer without reasoning first. Every connection but OpenRouter (`takesDeclaredLevels`) takes levels
 the reader declares per model in the connection editor, kept after `Default`; OpenRouter is left out
@@ -611,8 +611,8 @@ and the Actions menu's own chords, and dies with the window.
   bare until hovered; Search gives up its word before the model's name truncates. One Attach Files…
   takes every kind; its help names what this chat's model can read. The gauge is the
   last reply's `contextTokens` against the model's window when the route reported one, and
-  `ChatSession.historyBytes` against Tinycast's history budget otherwise: orange from 80%, red at
-  100%. Hovering it raises Tinycast's own card (never a popover), drawn inside the transcript's
+  `ChatSession.historyBytes` against Ehcast's history budget otherwise: orange from 80%, red at
+  100%. Hovering it raises Ehcast's own card (never a popover), drawn inside the transcript's
   frame at its bottom edge (just above the composer and inside the window whatever its size), and
   solid under its glass so the transcript cannot show through. `ChatContextReport`
   lays it out: tokens in context of the window, input with its cached share, output with its
@@ -649,7 +649,7 @@ belonged to a process that is gone, so it reads back as failed, the same repair 
 streaming gets.
 
 `ChatHistoryStore` writes `ai-chats.sqlite3` below the bundle-specific Application Support directory.
-It uses the system SQLite already linked by Tinycast, stores no provider credentials, and repairs a
+It uses the system SQLite already linked by Ehcast, stores no provider credentials, and repairs a
 reply left streaming by a prior process into an interrupted failure when loaded.
 
 ## Palette integration
@@ -714,7 +714,7 @@ window, and every chat action either surface sends) is the nineteenth feature co
   Settings…, which lands on the Apple Intelligence & Siri pane.
 - On a Mac that does not support Apple Intelligence, its toggle in the providers panel reads off and
   cannot be changed, and no Open System Settings… button appears.
-- Install and sign in to each supported command outside Tinycast, choose one of its discovered models,
+- Install and sign in to each supported command outside Ehcast, choose one of its discovered models,
   and confirm Chat and each model-backed Quick Action use it without showing a credential field.
 - Sign out of an installed command, press Check Again, and confirm its models leave both pickers while
   the stored selection is repaired according to the normal routing rule.
@@ -826,7 +826,7 @@ deletes afterwards, Claude's title request, and Codex's app-server and its `mcp 
 `InstalledAIManager` and `CodexAppServerClient` ask for them at each launch through `launchSettings`,
 so an edit takes the next one, and `AISettingsStore.launchRevisions` lets `AppCore` check again only
 the tool that was edited (Codex by stopping its server, which restarts on demand). The
-commands are never installed by Tinycast; Settings links to their own install docs and offers a sign-in
+commands are never installed by Ehcast; Settings links to their own install docs and offers a sign-in
 command to copy. `InstalledAIManager` probes Claude, Grok, OpenCode and Cursor off-main, in parallel.
 Claude's auth status gates an `initialize` control request, and `InstalledAIModel.claudeCatalog` builds
 its model list from the answer. OpenCode answers before its plugins load and its models come from them,
@@ -839,13 +839,13 @@ Grok's `models` output is the catalog, but a signed-out CLI still exits 0 and pr
 
 `ChatGPTSubscriptionManager` retains its historical type name but now owns only the installed Codex
 app-server lifecycle and discovered account metadata. Production never sets `CODEX_HOME`, so the
-server uses the same login and credential store as the user's normal Codex command. Tinycast supplies
+server uses the same login and credential store as the user's normal Codex command. Ehcast supplies
 only a private working directory. The server stops after ten idle minutes, when AI is switched off or
 when the app terminates, and restarts on demand. Account state, model availability and rate-limit
 windows come from the supported app-server protocol. A custom Codex provider can report no account
-and `requiresOpenaiAuth: false`; Tinycast then loads its models and runs turns without inventing an
+and `requiresOpenaiAuth: false`; Ehcast then loads its models and runs turns without inventing an
 account or asking for `codex login`. A missing or true flag still requires sign-in. A running server
-rereads `config.toml` at every `account/read`, but Tinycast keeps what a check found, account or
+rereads `config.toml` at every `account/read`, but Ehcast keeps what a check found, account or
 provider, beside the models and rate limits it read with it, until the next check; a turn that finds
 nothing to run on leaves Codex signed out and stops the server, as a check does.
 
@@ -871,7 +871,7 @@ and always start fresh. Deleting a chat drops its retained context, and resettin
 helper clears every retained thread.
 
 It streams agent-message deltas, plus `item/started` for the reasoning and web-search items that feed
-the bubble's status line. System messages become developer instructions alongside Tinycast's fixed
+the bubble's status line. System messages become developer instructions alongside Ehcast's fixed
 boundary, which permits only enabled web search and the MCP tools an armed turn supplies.
 Follow-ups use existing sources and search for further detail or verification when needed.
 Cancellation interrupts the active turn, including one the server has started but
@@ -884,7 +884,7 @@ developer instructions say whether the model may reach the web so the two cannot
 out as `image` input parts with data URLs, and as `input_image` when prior turns are injected.
 
 `InstalledCLITurnRunner` handles Claude, Grok, OpenCode and Cursor behind the same provider protocol. It
-frames Tinycast's instructions and bounded conversation history as stdin (or a private `--prompt-file` for
+frames Ehcast's instructions and bounded conversation history as stdin (or a private `--prompt-file` for
 Grok, whose CLI requires a path), consumes newline-delimited JSON, and never puts prompt text on the
 process command line. Claude uses stream JSON, `--effort` and no session persistence, and takes every
 turn as one framed `stream-json` user line. With servers armed it keeps stdin open for the consent
@@ -910,7 +910,7 @@ For OpenCode chat tools, `AIChatCoordinator` supplies an `AIToolSession` rather 
 requires a random bearer credential carried only in `OPENCODE_CONFIG_CONTENT`. It rejects browser
 origins and offers only initialize, ping, tool listing and tool calls. Short indexed aliases keep
 OpenCode's prefixed tool names under provider limits while retaining the original tool routing and
-transcript labels. Calls run serially through Tinycast so permission dialogs cannot compete. The
+transcript labels. Calls run serially through Ehcast so permission dialogs cannot compete. The
 reader's round setting caps calls, and the normal tool-result size budgets still apply. Completion,
 failure and cancellation stop the listener and its pending calls. Rewrites and title requests get no
 tool session and retain the deny-all configuration.
@@ -930,7 +930,7 @@ a meter with the share used, the countdown and the clock time of the reset), the
 Each meter carries a pace mark at the share of the window already gone, so fill past it is use
 ahead of pace; once a tenth of the window has passed, a window on course to run out before its
 reset says when. **Reset ChatGPT Limits…** appears when Codex identifies an available credit.
-Tinycast confirms that credit through `DialogController` and verifies it is still available on the
+Ehcast confirms that credit through `DialogController` and verifies it is still available on the
 server that redeems it.
 
 `PlanUsageMonitor` reads every ready provider every three minutes, again when the menu opens (no
@@ -971,12 +971,12 @@ transport code at all.
 | Route               | Web search                                                                               | Images                                                                                          | PDFs                                                                                    | MCP tools                                                                                                                                                  |
 | ------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Apple Intelligence  | never: it reaches nothing                                                                | never: the model is text-only                                                                   | never                                                                                   | never                                                                                                                                                      |
-| Codex               | thread-scoped `web_search` config                                                        | `image` input part                                                                              | never: the app-server takes no document part                                            | Tinycast's servers, added as launch overrides; the reader's own are disabled by name                                                                       |
-| Claude command      | never                                                                                    | base64 `image` block in its stream-json user message                                            | never                                                                                   | Tinycast's servers, through `--strict-mcp-config` and a private config file: an empty one when there are none, and neither flag under a managed MCP policy |
+| Codex               | thread-scoped `web_search` config                                                        | `image` input part                                                                              | never: the app-server takes no document part                                            | Ehcast's servers, added as launch overrides; the reader's own are disabled by name                                                                       |
+| Claude command      | never                                                                                    | base64 `image` block in its stream-json user message                                            | never                                                                                   | Ehcast's servers, through `--strict-mcp-config` and a private config file: an empty one when there are none, and neither flag under a managed MCP policy |
 | Grok command        | never                                                                                    | never                                                                                           | never                                                                                   | the global config still loads; `--deny *` refuses the call                                                                                                 |
-| OpenCode command    | never                                                                                    | a private file per picture, through `--file`, only for models whose catalog lists `image` input | never                                                                                   | selected Tinycast tools through a per-turn authenticated loopback bridge; all other tools denied                                                           |
+| OpenCode command    | never                                                                                    | a private file per picture, through `--file`, only for models whose catalog lists `image` input | never                                                                                   | selected Ehcast tools through a per-turn authenticated loopback bridge; all other tools denied                                                           |
 | Cursor command      | never                                                                                    | never                                                                                           | never                                                                                   | the global config still loads; ask mode and withheld approval refuse the call                                                                              |
-| OpenRouter          | `plugins: [{id: "web"}]` (OpenRouter's own layer, any model)                             | `image_url` part, only for models whose catalog lists the `image` modality                      | never yet: its catalog publishes a `file` modality Tinycast does not read               | `tools` + `role: "tool"` turns                                                                                                                             |
+| OpenRouter          | `plugins: [{id: "web"}]` (OpenRouter's own layer, any model)                             | `image_url` part, only for models whose catalog lists the `image` modality                      | never yet: its catalog publishes a `file` modality Ehcast does not read               | `tools` + `role: "tool"` turns                                                                                                                             |
 | OpenAI              | the hosted `web_search` tool on the Responses route, never on a gateway                  | `image_url` part, assumed supported                                                             | `file` part with `filename` and a `file_data` data URL                                  | `tools` + `role: "tool"` turns                                                                                                                             |
 | Gemini / compatible | not offered                                                                              | `image_url` part, assumed supported                                                             | never: a gateway that has not implemented the part bills the upload before rejecting it | `tools` + `role: "tool"` turns; a call's `extra_content.google.thought_signature` goes back unchanged, or Gemini 3 rejects the next turn                   |
 | Anthropic           | the `web_search_20250305` server tool, five searches a turn, at `api.anthropic.com` only | base64 `image` block                                                                            | base64 `document` block, ahead of the text block                                        | `tools` + `tool_use` / `tool_result` blocks                                                                                                                |
@@ -1008,7 +1008,7 @@ It's still excluded from backups: which Mac may send prompts to a search engine 
 Nothing _guesses_ at a capability: images ride on what the model's own catalog said, and a vendor
 API that does not take one simply returns its error. What is gated is only what a route provably
 cannot carry (a PDF to a text transport), refused at the composer with a HUD naming the reason.
-`AIModelCapabilities.documents` is true only for the two HTTP shapes whose bodies Tinycast writes;
+`AIModelCapabilities.documents` is true only for the two HTTP shapes whose bodies Ehcast writes;
 a gateway that has not implemented the `file` part would bill the upload before rejecting it, which
 is why documents are _not_ assumed the way images are. An attachment is never dropped on the way
 out: answering a question about a document the model never received is the one outcome this must
@@ -1112,7 +1112,7 @@ attachments stay on the Mac they were added on.
 
 ## Settings and backup boundary
 
-Settings → AI is a normal grouped `Form` inside Tinycast's existing Settings window. Its top AI
+Settings → AI is a normal grouped `Form` inside Ehcast's existing Settings window. Its top AI
 section owns the feature switch and the **Providers → Manage…** action, and **Default model** below
 it picks the app-wide route and its reasoning effort. A
 pick in Quick AI's header or the AI Chat composer sets that chat's model and moves this default with
@@ -1135,7 +1135,7 @@ control (`AIProviderTab`), and the chosen page is kept from one provider to the 
   (`AIModelChecklist`): a `Form` realizes every row it holds, and OpenCode offers over four hundred.
 - **Advanced**, on an installed tool only, holds the command path and the variables, saved as each
   field is left. It stays while the tool is off, so a wrong path can be fixed before it is switched
-  on. A name Tinycast sets itself says its value is not used.
+  on. A name Ehcast sets itself says its value is not used.
 
 An API connection has the first two pages, and the on-device model, with one, shows no control. The
 panel draws its Liquid Glass behind its content rather than around it
@@ -1162,7 +1162,7 @@ preamble is the part that is billed on every turn for every user and has no othe
 disables the editor rather than hiding it, so what is being withheld stays readable. One thing it
 deliberately cannot reach: every installed CLI route prepends its own instruction never to run
 commands or touch files, and never to invoke a tool beyond the MCP tools an armed Codex or Claude
-turn supplies. That is a sandbox boundary on a local CLI, not Tinycast describing itself, and a user
+turn supplies. That is a sandbox boundary on a local CLI, not Ehcast describing itself, and a user
 switch must not be able to lift it. An armed turn's instruction lets those MCP tools do anything they
 offer, commands and files included: the CLI's own tools are already off by flag and every call
 passes consent, so forbidding it there would only make the model refuse a server the user chose.

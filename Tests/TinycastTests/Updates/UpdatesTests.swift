@@ -117,7 +117,7 @@ struct UpdatesTests {
 
     @Test(arguments: [
         Release(tag: "v0.3.0", draft: true), Release(tag: "v0.3.0", assets: []),
-        Release(tag: "v0.3.0", assets: ["Tinycast-x.dmg"]), Release(tag: "nightly"),
+        Release(tag: "v0.3.0", assets: ["Ehcast-x.dmg"]), Release(tag: "nightly"),
         Release(tag: "v0.3.0-beta.1")
     ])
     private func theFeedSkipsUninstallableReleases(_ release: Release) throws {
@@ -137,19 +137,19 @@ struct UpdatesTests {
     func eachArchitecturePrefersItsCompatibleZip(
         _ architecture: ReleaseArchitecture, _ universal: Bool
     ) throws {
-        let body = try feedWithAssets(["Tinycast-0.3.0.zip", "Tinycast-Universal-0.3.0.zip"])
+        let body = try feedWithAssets(["Ehcast-0.3.0.zip", "Ehcast-Universal-0.3.0.zip"])
         let release = try #require(
             ReleaseFeed.newest(from: body, channel: .stable, architecture: architecture))
         #expect(release.assetURL.absoluteString.contains("-Universal-") == universal)
     }
 
     @Test func aThinOnlyReleaseCannotBeOfferedToIntel() throws {
-        let body = try feedWithAssets(["Tinycast-0.3.0.zip"])
+        let body = try feedWithAssets(["Ehcast-0.3.0.zip"])
         #expect(ReleaseFeed.newest(from: body, channel: .stable, architecture: .intel) == nil)
     }
 
     @Test func appleSiliconFallsBackToUniversal() throws {
-        let body = try feedWithAssets(["Tinycast-Universal-0.3.0.zip"])
+        let body = try feedWithAssets(["Ehcast-Universal-0.3.0.zip"])
         let expected = try #require(AppVersion("0.3.0"))
         let release = try #require(
             ReleaseFeed.newest(from: body, channel: .stable, architecture: .appleSilicon))
@@ -181,14 +181,14 @@ struct UpdatesTests {
     }
 
     @Test(arguments: [
-        (ReleaseArchitecture.appleSilicon, "Tinycast-1.0.0.zip.sig"),
-        (.intel, "Tinycast-Universal-1.0.0.zip.sig")
+        (ReleaseArchitecture.appleSilicon, "Ehcast-1.0.0.zip.sig"),
+        (.intel, "Ehcast-Universal-1.0.0.zip.sig")
     ])
     func aZipUsesItsOwnSignature(_ architecture: ReleaseArchitecture, _ signatureName: String) throws {
         let body = try feedWithAssets(
             [
-                "Tinycast-1.0.0.dmg", "Tinycast-1.0.0.zip", "Tinycast-1.0.0.zip.sig",
-                "Tinycast-Universal-1.0.0.zip", "Tinycast-Universal-1.0.0.zip.sig"
+                "Ehcast-1.0.0.dmg", "Ehcast-1.0.0.zip", "Ehcast-1.0.0.zip.sig",
+                "Ehcast-Universal-1.0.0.zip", "Ehcast-Universal-1.0.0.zip.sig"
             ], tag: "v1.0.0")
         let release = try #require(
             ReleaseFeed.newest(from: body, channel: .stable, architecture: architecture))
@@ -197,7 +197,7 @@ struct UpdatesTests {
     }
 
     @Test func anUnsignedZipCanStillBeOfferedForIdentityVerification() throws {
-        let body = try feedWithAssets(["Tinycast-1.0.0.zip"], tag: "v1.0.0")
+        let body = try feedWithAssets(["Ehcast-1.0.0.zip"], tag: "v1.0.0")
         let release = try #require(
             ReleaseFeed.newest(from: body, channel: .stable, architecture: .appleSilicon))
         #expect(release.signatureURL == nil)
@@ -329,7 +329,7 @@ struct UpdatesTests {
         let publishedAt = "2026-01-05T12:00:00Z"
 
         init(
-            tag: String, prerelease: Bool = false, draft: Bool = false, assets: [String] = ["Tinycast-x.zip"]
+            tag: String, prerelease: Bool = false, draft: Bool = false, assets: [String] = ["Ehcast-x.zip"]
         ) {
             self.tag = tag
             self.prerelease = prerelease

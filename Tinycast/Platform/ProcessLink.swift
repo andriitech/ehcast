@@ -4,7 +4,7 @@ import os
 /// Generous: one defaults delta after a backup import carries every library at once.
 private let maximumFrameBytes = 32 << 20
 
-/// Typed messages both ways between two Tinycast processes, delivered on the main actor in order.
+/// Typed messages both ways between two Ehcast processes, delivered on the main actor in order.
 @MainActor
 final class ProcessLink<Outgoing: Encodable & Sendable, Incoming: Decodable & Sendable> {
     var onReceive: ((Incoming) -> Void)?
@@ -19,7 +19,7 @@ final class ProcessLink<Outgoing: Encodable & Sendable, Incoming: Decodable & Se
     private let writer = DispatchQueue(label: "com.tinycast.process-link.write")
     private var receiver: Task<Void, Never>?
     private let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "com.abueammar.tinycast", category: "ProcessLink")
+        subsystem: Bundle.main.bundleIdentifier ?? "io.github.andriitech.ehcast", category: "ProcessLink")
 
     private init(reading: FileHandle, writing: FileHandle, child: Process?) {
         self.reading = reading

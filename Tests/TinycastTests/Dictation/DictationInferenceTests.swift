@@ -53,7 +53,7 @@ struct DictationInferenceTests {
 
     // MARK: Tokenizer
 
-    private static let prompts = ["ab", "Tinycast", "é 新 🍋", "two\nlines", "1, 2, 300"]
+    private static let prompts = ["ab", "Ehcast", "é 新 🍋", "two\nlines", "1, 2, 300"]
 
     @Test func aMergedPairIsOneToken() throws {
         #expect(try Self.tokenizer().tokens(for: "ab") == [256])

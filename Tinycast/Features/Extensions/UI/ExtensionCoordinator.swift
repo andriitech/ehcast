@@ -50,9 +50,9 @@ final class ExtensionCoordinator {
                     title: String(localized: "Enable extensions?"),
                     message: String(
                         localized: """
-                            Extensions run inside Tinycast with all of its access. They can read and \
+                            Extensions run inside Ehcast with all of its access. They can read and \
                             change your files, run commands, read your clipboard and selected text, send \
-                            data over the internet, and use every permission you've given Tinycast, such \
+                            data over the internet, and use every permission you've given Ehcast, such \
                             as Accessibility, Full Disk Access, the camera and the microphone. Install \
                             extensions only from people you trust. A running command also uses \
                             noticeably more memory until you leave it.

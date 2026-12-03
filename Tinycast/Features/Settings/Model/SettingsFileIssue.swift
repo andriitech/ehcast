@@ -1,6 +1,6 @@
 import Foundation
 
-/// Something in settings.json Tinycast could not use, said the way the HUD says it.
+/// Something in settings.json Ehcast could not use, said the way the HUD says it.
 enum SettingsFileIssue: Error, Equatable, Sendable {
     /// `JSONSerialization`'s own account, which names the line and column.
     case invalidJSON(String)
@@ -18,7 +18,7 @@ enum SettingsFileIssue: Error, Equatable, Sendable {
         case .notAnObject(nil): String(localized: "the file must hold one JSON object")
         case .notAnObject(let path?): String(localized: "“\(path)” must be an object")
         case .unknownSetting(let path): String(localized: "unknown setting “\(path)”")
-        case .invalidValue(let key): String(localized: "“\(key.rawValue)” has a value Tinycast can't use")
+        case .invalidValue(let key): String(localized: "“\(key.rawValue)” has a value Ehcast can't use")
         case .invalidEntry(let key, let detail): "“\(key.rawValue)”: \(detail)"
         case .unreadable: String(localized: "couldn't be read")
         case .unwritable: String(localized: "couldn't be saved")

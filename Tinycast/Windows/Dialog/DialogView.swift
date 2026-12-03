@@ -18,7 +18,7 @@ extension DialogTone {
     }
 }
 
-/// Tinycast's Liquid Glass dialog, compact unless a native control needs more room.
+/// Ehcast's Liquid Glass dialog, compact unless a native control needs more room.
 struct DialogView: View {
     @Environment(\.metrics) private var metrics
     let request: DialogRequest

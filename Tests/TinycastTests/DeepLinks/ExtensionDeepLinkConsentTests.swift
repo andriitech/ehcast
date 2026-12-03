@@ -6,9 +6,9 @@ import Testing
 struct ExtensionDeepLinkConsentTests {
     static let entryID = "extension:octo/github/search-issues"
     static let otherEntryID = "extension:octo/github/create-issue"
-    static let base = "tinycast-dev://extensions/octo/github/search-issues"
+    static let base = "ehcast-dev://extensions/octo/github/search-issues"
     static let arguments = "arguments=%7B%22q%22%3A%22rust%22%7D"
-    static let hardened = "tinycast-hardened://extensions/octo/github/search-issues"
+    static let hardened = "ehcast-hardened://extensions/octo/github/search-issues"
     /// A link and the row it resolves to, each one step from the granted link.
     static let otherLinks: [(link: String, entryID: String)] = [
         (base, entryID),
@@ -52,7 +52,7 @@ struct ExtensionDeepLinkConsentTests {
 
     @Test func anExtensionLinkFromAQuicklinkAsksInQuicklinkWords() throws {
         let message = try Self.request(Self.base + "?" + Self.arguments).message(from: .quicklink)
-        #expect(message.hasPrefix("A quicklink asked Tinycast to run this with:\n"))
+        #expect(message.hasPrefix("A quicklink asked Ehcast to run this with:\n"))
         #expect(message.contains("GitHub"))
         #expect(!message.contains("web page"))
     }
@@ -125,7 +125,7 @@ struct ExtensionDeepLinkConsentTests {
 
     // MARK: - Channel schemes
 
-    @Test(arguments: ["tinycast-hardened", "tinycast", "tinycast-dev"])
+    @Test(arguments: ["ehcast-hardened", "ehcast", "ehcast-dev"])
     func theChannelsOwnSchemeRoutesItsCommandLinks(_ scheme: String) throws {
         let link = "\(scheme)://extensions/octo/github/search-issues?" + Self.arguments
         let url = try #require(URL(string: link))
@@ -137,23 +137,23 @@ struct ExtensionDeepLinkConsentTests {
 
     @Test func aCustomSchemeLinkStillAsks() throws {
         let link = Self.hardened + "?launchType=background&" + Self.arguments
-        let request = try Self.request(link, scheme: "tinycast-hardened")
+        let request = try Self.request(link, scheme: "ehcast-hardened")
         #expect(request.runsInBackground)
         #expect(DeepLinkConsentPolicy.asks(request, source: .outside, allowed: []))
-        let bare = try Self.request(Self.hardened, scheme: "tinycast-hardened")
+        let bare = try Self.request(Self.hardened, scheme: "ehcast-hardened")
         #expect(DeepLinkConsentPolicy.asks(bare, source: .outside, allowed: []))
     }
 
     @Test func aCustomSchemeIsMatchedWhateverItsCase() throws {
-        let url = try #require(URL(string: "Tinycast-Hardened://extensions/octo/github/search-issues"))
-        #expect(ExtensionDeepLink.claims(url, scheme: "tinycast-hardened"))
+        let url = try #require(URL(string: "Ehcast-Hardened://extensions/octo/github/search-issues"))
+        #expect(ExtensionDeepLink.claims(url, scheme: "ehcast-hardened"))
     }
 
     @Test(arguments: [
-        ("tinycast://extensions/octo/github/search-issues", "tinycast-hardened"),
-        ("tinycast-dev://extensions/octo/github/search-issues", "tinycast-hardened"),
-        ("tinycast-dev://extensions/octo/github/search-issues", "tinycast"),
-        ("tinycast-hardened://extensions/octo/github/search-issues", "tinycast")
+        ("ehcast://extensions/octo/github/search-issues", "ehcast-hardened"),
+        ("ehcast-dev://extensions/octo/github/search-issues", "ehcast-hardened"),
+        ("ehcast-dev://extensions/octo/github/search-issues", "ehcast"),
+        ("ehcast-hardened://extensions/octo/github/search-issues", "ehcast")
     ])
     func anotherChannelsSchemeIsNeverClaimed(_ link: String, _ scheme: String) throws {
         let url = try #require(URL(string: link))
@@ -167,7 +167,7 @@ struct ExtensionDeepLinkConsentTests {
         "raycastinternal://extensions/octo/github/search-issues"
     ])
     func raycastSchemesRouteOnACustomChannel(_ link: String) throws {
-        let request = try Self.request(link, scheme: "tinycast-hardened")
+        let request = try Self.request(link, scheme: "ehcast-hardened")
         #expect(DeepLinkConsentPolicy.asks(request, source: .outside, allowed: []))
     }
 
@@ -175,9 +175,9 @@ struct ExtensionDeepLinkConsentTests {
         let url = try #require(
             ExtensionDeepLink.url(
                 extensionName: "octo/github", commandName: "search-issues", arguments: ["q": "rust"],
-                scheme: "tinycast-hardened"))
-        #expect(url.scheme == "tinycast-hardened")
-        let link = try #require(ExtensionDeepLink.parse(url: url, scheme: "tinycast-hardened"))
+                scheme: "ehcast-hardened"))
+        #expect(url.scheme == "ehcast-hardened")
+        let link = try #require(ExtensionDeepLink.parse(url: url, scheme: "ehcast-hardened"))
         #expect(link.extensionCandidates == ["octo/github", "github"])
         #expect(link.arguments == ["q": "rust"])
     }
@@ -247,7 +247,7 @@ struct ExtensionDeepLinkConsentTests {
     // MARK: - Helpers
 
     private static func request(
-        _ link: String, entryID: String? = nil, scheme: String = "tinycast-dev"
+        _ link: String, entryID: String? = nil, scheme: String = "ehcast-dev"
     ) throws -> DeepLinkConsentRequest {
         let url = try #require(URL(string: link))
         let parsed = try #require(ExtensionDeepLink.parse(url: url, scheme: scheme))

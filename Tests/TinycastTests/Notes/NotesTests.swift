@@ -7,8 +7,8 @@ import Testing
 struct NotesTests {
     @Test func findsAnExistingFloatingNoteInItsChannel() throws {
         let files = try NoteFiles()
-        let stable = files.repository(in: "com.abueammar.tinycast")
-        let development = files.repository(in: "com.abueammar.tinycast.dev")
+        let stable = files.repository(in: "io.github.andriitech.ehcast")
+        let development = files.repository(in: "io.github.andriitech.ehcast.dev")
         let id = NoteID(rawValue: "Floating Note.md")
         try files.write("existing", id: id, in: stable)
 
@@ -21,7 +21,7 @@ struct NotesTests {
 
     @Test func openingAnEmptyCollectionCreatesNoNote() throws {
         let files = try NoteFiles()
-        let repository = files.repository(in: "com.abueammar.tinycast.empty")
+        let repository = files.repository(in: "io.github.andriitech.ehcast.empty")
 
         let (summaries, document) = try repository.load(preferredID: nil)
 
@@ -108,7 +108,7 @@ struct NotesTests {
 
     @Test func deletionUsesTheInjectedTrash() throws {
         let files = try NoteFiles()
-        let repository = files.repository(in: "com.abueammar.tinycast")
+        let repository = files.repository(in: "io.github.andriitech.ehcast")
         let id = try repository.create(title: "Plan").id
 
         try repository.trash(id: id)

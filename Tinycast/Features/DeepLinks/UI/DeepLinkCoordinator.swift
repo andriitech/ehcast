@@ -1,7 +1,7 @@
 import AppKit
 import OSLog
 
-/// Runs built-in `tinycast://` links, never extension ones. See docs/features/deeplinks.md.
+/// Runs built-in `ehcast://` links, never extension ones. See docs/features/deeplinks.md.
 @MainActor
 final class DeepLinkCoordinator {
     struct AllowedLink: Identifiable {
@@ -151,7 +151,7 @@ final class DeepLinkCoordinator {
     // MARK: - Running
 
     private func reportUnknownLink() {
-        core.showMessage(String(localized: "Tinycast can’t open this link"), tone: .danger)
+        core.showMessage(String(localized: "Ehcast can’t open this link"), tone: .danger)
     }
 
     /// The gate hotkeys use, reported rather than silent: a link has no other way to say no.

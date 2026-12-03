@@ -46,7 +46,7 @@ save rather than offering a second control for it. Deleting
 goes through `CustomCommandCoordinator`, which unregisters the hotkey and clears those references before removing the
 command. A native backup's Custom Commands category carries both commands and bindings; import warns
 before accepting executable content.
-Deletion from Settings or the command browser confirms through Tinycast's dialog before removing the command.
+Deletion from Settings or the command browser confirms through Ehcast's dialog before removing the command.
 
 ## Launcher integration
 
@@ -125,8 +125,8 @@ Interactive prompts still cannot block. Standard input is `/dev/null` (or, under
 pty already sent EOF), so a `read` gets EOF and
 returns non-zero, and a launchd-launched app has no controlling terminal, so `/dev/tty` fails with
 `device not configured`. A dev build launched _from a terminal_ inherits that terminal's tty, so an rc
-file reading `/dev/tty` can hang there but not for real users. There is **no timeout**: Tinycast never kills a
-running command except through the output window's Stop button, and a command outlives Tinycast
+file reading `/dev/tty` can hang there but not for real users. There is **no timeout**: Ehcast never kills a
+running command except through the output window's Stop button, and a command outlives Ehcast
 quitting.
 
 Because standard error surfaces only on a non-zero exit and only its last 8 KiB, rc-file startup noise
@@ -156,7 +156,7 @@ its aliases and functions do not. Another shell's startup files are its `#!` lin
 Values arrive as the script's own arguments (`$1` in bash, `$argv[1]` in fish, `sys.argv[1]` in
 Python), so the [never-spliced invariant](#invariants) holds. A missing interpreter fails with 127
 and `bad interpreter: <path>`. The file is removed when the command exits; one still running when
-Tinycast quits leaves its file behind in the temporary folder.
+Ehcast quits leaves its file behind in the temporary folder.
 
 ### Arguments
 
@@ -247,7 +247,7 @@ the success pill is skipped for the same reason.
 
 - **rc-file noise is now visible.** With **Load shell environment** on, anything `~/.zshrc` writes
   reaches the log. The guard is the documented `[[ -n $TINYCAST ]] && return`.
-- **Stop is the one exception** to "Tinycast never kills a running command". Only the button does it;
+- **Stop is the one exception** to "Ehcast never kills a running command". Only the button does it;
   a second command superseding the window never touches the first.
 - Escape closes the window without stopping its command.
 
@@ -286,7 +286,7 @@ so the gate lives there and neither path can bypass it. The palette hides before
 floating panel and would sit above it. The dialog shows the command text as well as its name; ↵ runs
 it and Escape cancels, with Cancel rendered on the left of the two buttons. It carries the `terminal`
 glyph the command's launcher row uses, and reads neutral rather than destructive: running a command the
-user wrote themselves wants a deliberate second tap, not a red alarm. The gate is Tinycast's own
+user wrote themselves wants a deliberate second tap, not a red alarm. The gate is Ehcast's own
 dialog, not an `NSAlert` ([ui.md](../ui.md#dialogs--hud)): presentation is `async` with no nested run loop,
 and the presenter itself refuses a second dialog while one is up, so a held shortcut can't stack them.
 
@@ -299,8 +299,8 @@ command showing its output reports through the window instead.
 
 ### Reporting
 
-Tinycast dismisses an open palette before starting a custom command. With **Show output** off, a zero
-exit status is silent; a launch failure or non-zero status opens a Tinycast dialog with the bounded
+Ehcast dismisses an open palette before starting a custom command. With **Show output** off, a zero
+exit status is silent; a launch failure or non-zero status opens an Ehcast dialog with the bounded
 error detail. When the
 status is 127 and **Load shell environment** is off, the dialog adds a one-line hint and an **Open
 Settings…** button that lands on the Commands pane; the hint is gated on the status alone, not

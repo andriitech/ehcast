@@ -3,7 +3,7 @@ import Foundation
 import System
 
 enum BackupArchive {
-    static let fileExtension = "tinycast"
+    static let fileExtension = "ehcast"
 
     enum ArchiveError: LocalizedError, Equatable {
         case cannotWrite
@@ -13,7 +13,7 @@ enum BackupArchive {
             switch self {
             case .cannotWrite: return String(localized: "Couldn't write the backup file.")
             case .cannotRead:
-                return String(localized: "This file isn't a Tinycast backup, or it's damaged.")
+                return String(localized: "This file isn't an Ehcast backup, or it's damaged.")
             }
         }
     }

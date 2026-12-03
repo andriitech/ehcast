@@ -56,7 +56,7 @@ final class MCPCoordinator {
         manager.reconcile(ownServers)
     }
 
-    /// What Tinycast runs itself; Codex and Claude start their own copy of every local server.
+    /// What Ehcast runs itself; Codex and Claude start their own copy of every local server.
     private var ownServers: [MCPServer] {
         MCPApprovalPolicy.runnable(
             store.servers, whileCLIRouteSelected: core.aiChatCoordinator.everyChatRunsItsOwnTools)
@@ -93,7 +93,7 @@ final class MCPCoordinator {
         return MCPToolName.offerable(reachable).map(\.aiTool)
     }
 
-    /// The same list for a CLI route; it starts its own copies, so Tinycast's need not be ready.
+    /// The same list for a CLI route; it starts its own copies, so Ehcast's need not be ready.
     func toolServers(scopedTo slug: String?) async -> [AIToolServer] {
         guard isActive else { return [] }
         let secrets = MCPSecretStore()
@@ -116,7 +116,7 @@ final class MCPCoordinator {
     /// Consent for a call a vendor CLI is making, through the same policy and the same dialog.
     func permit(_ call: AIToolServerCall, in chat: UUID) async -> Bool {
         guard isActive, let server = server(slug: call.handle) else { return false }
-        // The CLI started its own copy, so a listing is only here when Tinycast runs one too.
+        // The CLI started its own copy, so a listing is only here when Ehcast runs one too.
         let listed = manager.tools.first { $0.serverID == server.id && $0.name == call.tool }
         let preview = call.arguments.map { MCPToolCallPreview(arguments: $0) }
         return await isPermitted(
@@ -340,7 +340,7 @@ final class MCPCoordinator {
         }
     }
 
-    /// Page by page in Tinycast's own dialog, since another app taking focus would dismiss it.
+    /// Page by page in Ehcast's own dialog, since another app taking focus would dismiss it.
     private func showInFull(_ arguments: MCPToolCallPreview, tool: String) async {
         let pages = arguments.pages
         var page = 0

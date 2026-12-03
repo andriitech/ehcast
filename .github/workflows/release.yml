@@ -1,6 +1,6 @@
 name: Release
 
-run-name: "Tinycast ${{ inputs.version }} · ${{ inputs.channel }} #${{ github.run_number }}"
+run-name: "Ehcast ${{ inputs.version }} · ${{ inputs.channel }} #${{ github.run_number }}"
 
 # Beta builds get an auto-incrementing suffix so re-running never collides.
 on:
@@ -73,19 +73,19 @@ jobs:
           fi
           # Each channel is a distinct side-by-side app with its own name, bundle id and cask.
           case "$CHANNEL" in
-            beta)   SUFFIX="-beta.${GITHUB_RUN_NUMBER}";  DISPLAY="Tinycast Beta";  BUNDLE="com.abueammar.tinycast.beta";  CASK="tinycast@beta";  PRERELEASE=true ;;
-            stable) SUFFIX="";                            DISPLAY="Tinycast";       BUNDLE="com.abueammar.tinycast";       CASK="tinycast";       PRERELEASE=false ;;
+            beta)   SUFFIX="-beta.${GITHUB_RUN_NUMBER}";  DISPLAY="Ehcast Beta";  BUNDLE="io.github.andriitech.ehcast.beta";  CASK="tinycast@beta";  PRERELEASE=true ;;
+            stable) SUFFIX="";                            DISPLAY="Ehcast";       BUNDLE="io.github.andriitech.ehcast";       CASK="tinycast";       PRERELEASE=false ;;
             *)      echo "::error::channel must be beta or stable"; exit 1 ;;
           esac
-          PROFILE="$( [ "$CHANNEL" = beta ] && echo "Tinycast Beta Developer ID" || echo "Tinycast Developer ID")"
+          PROFILE="$( [ "$CHANNEL" = beta ] && echo "Ehcast Beta Developer ID" || echo "Ehcast Developer ID")"
           FULL="${BASE_VERSION}${SUFFIX}"
           {
             echo "full_version=${FULL}"
             echo "display_name=${DISPLAY}"
             echo "bundle_id=${BUNDLE}"
             echo "cask_name=${CASK}"
-            echo "dmg_file=Tinycast-${FULL}.dmg"
-            echo "zip_file=Tinycast-${FULL}.zip"
+            echo "dmg_file=Ehcast-${FULL}.dmg"
+            echo "zip_file=Ehcast-${FULL}.zip"
             echo "prerelease=${PRERELEASE}"
             echo "profile=${PROFILE}"
           } >> "$GITHUB_OUTPUT"
@@ -133,7 +133,7 @@ jobs:
           DISPLAY_NAME: ${{ steps.meta.outputs.display_name }}
         run: |
           APP="$RUNNER_TEMP/DerivedData/Build/Products/Release/${DISPLAY_NAME}.app"
-          for BIN in "$APP/Contents/MacOS/${DISPLAY_NAME}" "$APP/Contents/Helpers/ClipboardTextHelper" "$APP/Contents/Helpers/FileIndexHelper" "$APP/Contents/Helpers/Tinycast Dictation.app/Contents/MacOS/Tinycast Dictation"; do
+          for BIN in "$APP/Contents/MacOS/${DISPLAY_NAME}" "$APP/Contents/Helpers/ClipboardTextHelper" "$APP/Contents/Helpers/FileIndexHelper" "$APP/Contents/Helpers/Ehcast Dictation.app/Contents/MacOS/Ehcast Dictation"; do
             SLICES="$(lipo -archs "$BIN")"
             if [ "$SLICES" != "arm64" ]; then
               echo "::error::${BIN##*/}: expected arm64 alone, got '$SLICES'"
@@ -185,7 +185,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: Tinycast-${{ steps.meta.outputs.full_version }}
+          name: Ehcast-${{ steps.meta.outputs.full_version }}
           path: dist/
 
       - name: Compose release notes
@@ -340,7 +340,7 @@ jobs:
             echo "::error::expected LSMinimumSystemVersion 26.0, got $PLIST_MIN"
             exit 1
           fi
-          for BIN in "$APP/Contents/MacOS/${DISPLAY_NAME}" "$APP/Contents/Helpers/ClipboardTextHelper" "$APP/Contents/Helpers/FileIndexHelper" "$APP/Contents/Helpers/Tinycast Dictation.app/Contents/MacOS/Tinycast Dictation"; do
+          for BIN in "$APP/Contents/MacOS/${DISPLAY_NAME}" "$APP/Contents/Helpers/ClipboardTextHelper" "$APP/Contents/Helpers/FileIndexHelper" "$APP/Contents/Helpers/Ehcast Dictation.app/Contents/MacOS/Ehcast Dictation"; do
             SLICES="$(lipo -archs "$BIN")"
             echo "${BIN##*/}: arch=$SLICES"
             for A in arm64 x86_64; do
@@ -366,7 +366,7 @@ jobs:
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
         run: |
           ./Scripts/package-release.sh "$RUNNER_TEMP/DerivedData/Build/Products/Release/${DISPLAY_NAME}.app" \
-            "dist/Tinycast-Universal-${VERSION}.dmg" "dist/Tinycast-Universal-${VERSION}.zip"
+            "dist/Ehcast-Universal-${VERSION}.dmg" "dist/Ehcast-Universal-${VERSION}.zip"
 
       - name: Delete the signing keychain
         if: always()
@@ -377,11 +377,11 @@ jobs:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: |
           ./Scripts/sign-update.swift "$RUNNER_TEMP/DerivedData/Build/Products/Release/${DISPLAY_NAME}.app" \
-            "dist/Tinycast-Universal-${VERSION}.zip"
+            "dist/Ehcast-Universal-${VERSION}.zip"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: Tinycast-Universal-${{ needs.build.outputs.full_version }}
+          name: Ehcast-Universal-${{ needs.build.outputs.full_version }}
           path: dist/
 
       # Uploaded second, so clients predating arch-aware selection still take the thin zip first.
@@ -390,9 +390,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "v${VERSION}" \
-            "dist/Tinycast-Universal-${VERSION}.dmg" \
-            "dist/Tinycast-Universal-${VERSION}.zip" \
-            "dist/Tinycast-Universal-${VERSION}.zip.sig"
+            "dist/Ehcast-Universal-${VERSION}.dmg" \
+            "dist/Ehcast-Universal-${VERSION}.zip" \
+            "dist/Ehcast-Universal-${VERSION}.zip.sig"
 
       - name: Update Homebrew cask
         env:
@@ -407,7 +407,7 @@ jobs:
             echo "::error::unexpected version '$VERSION'"
             exit 1
           fi
-          SHA="$(shasum -a 256 "dist/Tinycast-Universal-${VERSION}.dmg" | awk '{print $1}')"
+          SHA="$(shasum -a 256 "dist/Ehcast-Universal-${VERSION}.dmg" | awk '{print $1}')"
           AUTH="$(printf 'x-access-token:%s' "$TAP_TOKEN" | base64 | tr -d '\n')"
           echo "::add-mask::$AUTH"
           # Passed as git config through the environment: never in a URL, argv or .git/config.

@@ -9,7 +9,7 @@ enum OnboardingSetupPages {
             VStack(spacing: compact ? Theme.Spacing.xl : Theme.Spacing.xxl) {
                 Icon(symbol: "accessibility", compact: compact)
                 Header(title: "Paste in Active App") {
-                    Text("Accessibility lets Tinycast paste clipboard items and insert snippets.")
+                    Text("Accessibility lets Ehcast paste clipboard items and insert snippets.")
                         .foregroundStyle(.secondary)
                 }
                 VStack(spacing: Theme.Spacing.lg) {

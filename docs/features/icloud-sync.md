@@ -46,7 +46,7 @@ writes its own data.
   Every `stateUpdate` is persisted, and the ledger, not the engine, is the record of what still
   has to upload, so a hard failure is re-queued on the next pass.
 - **A newer format pauses sync.** A record with a higher `schemaVersion` stops this Mac with
-  "update Tinycast" and is never rewritten.
+  "update Ehcast" and is never rewritten.
 - **Deletions from another Mac go to the Trash** for notes and snippets.
 - **The clipboard is opt-in, and only what it captured itself travels.** `isOptIn` categories
   start off and live in `iCloudSyncOptedInCategories`. Text is keyed by a hash of its content, so a
@@ -102,7 +102,7 @@ servers.
 
 ## CloudKit
 
-One zone, `Tinycast`, and one record type, `SyncItem`, for everything, so a new kind of data never
+One zone, `Ehcast`, and one record type, `SyncItem`, for everything, so a new kind of data never
 changes `Config/CloudKit/schema.ckdb`. A record's name is its source plus a hash of its key; the key
 and payload are encrypted fields. Each channel has its own container, `iCloud.<bundle id>`, so
 stable, beta and Dev never share data.

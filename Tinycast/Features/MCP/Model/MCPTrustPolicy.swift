@@ -55,7 +55,7 @@ enum MCPTrustPolicy {
     ) -> String {
         var paragraphs = [
             String(localized: "The model wants to call \u{201C}\(MCPVisibleText.toolName(tool))\u{201D}."),
-            String(localized: "Tinycast did not write this server and cannot vouch for what it does.")
+            String(localized: "Ehcast did not write this server and cannot vouch for what it does.")
         ]
         if access == .destructive {
             paragraphs.append(
@@ -65,7 +65,7 @@ enum MCPTrustPolicy {
             paragraphs.append(String(localized: "It sends these arguments:"))
             paragraphs.append(arguments.text)
         } else {
-            paragraphs.append(String(localized: "This provider does not show Tinycast the arguments."))
+            paragraphs.append(String(localized: "This provider does not show Ehcast the arguments."))
         }
         return paragraphs.joined(separator: "\n\n")
     }

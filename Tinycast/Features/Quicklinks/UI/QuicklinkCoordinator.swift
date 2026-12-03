@@ -230,7 +230,7 @@ final class QuicklinkCoordinator {
         effects.showMessage(
             effects.isAccessibilityTrusted()
                 ? String(localized: "Couldn’t get the selected text")
-                : String(localized: "Allow Tinycast to use Accessibility in System Settings"),
+                : String(localized: "Allow Ehcast to use Accessibility in System Settings"),
             .danger)
     }
 
@@ -484,7 +484,7 @@ final class QuicklinkCoordinator {
                 String(localized: "You haven’t created any quicklinks yet."), Quicklink.sfSymbol, .neutral)
             return
         }
-        guard let url = BackupActions.chooseSaveLocation(named: "Tinycast-Quicklinks") else {
+        guard let url = BackupActions.chooseSaveLocation(named: "Ehcast-Quicklinks") else {
             return
         }
         do {

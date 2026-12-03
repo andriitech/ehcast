@@ -41,7 +41,7 @@ runs the same target, down to a single test (editor setup:
 The Test action runs the host in English so assertions on localized text use the same language
 on every Mac. The Run action uses the system language.
 
-The target is hosted by `Tinycast Dev.app` and reaches the app's code with `@testable import Tinycast`.
+The target is hosted by `Ehcast Dev.app` and reaches the app's code with `@testable import Tinycast`.
 A source only a helper compiles, such as `ClipboardTextExtractor`, is listed by path in the target's
 `project.yml` sources, so a suite reaches it while the app never links Vision, PDFKit or Core ML.
 A host launched for tests does not start the app: `TinycastLaunch` sees the test session and runs a
@@ -156,7 +156,7 @@ with the reason in the message.
 ### Isolation
 
 The suites run inside a real app process, in your own login session, against the real system: no
-sandbox and no fixture world. `Bundle.main` is `Tinycast Dev.app`, so anything keyed by it is the dev
+sandbox and no fixture world. `Bundle.main` is `Ehcast Dev.app`, so anything keyed by it is the dev
 channel's real state. A test must never mutate state the machine shares with the apps you use:
 
 - **Preferences:** a `UserDefaults(suiteName:)` unique to the test, removed afterwards: a
@@ -175,7 +175,7 @@ channel's real state. A test must never mutate state the machine shares with the
 
 `NotesEditorTests` exercises native editing with `writeSelection(to:types:)` and
 `readSelection(from:)` on `NSPasteboard.withUniqueName()`. Native Copy and Cut write to the general
-pasteboard, where a running Tinycast would record test data as a genuine copy. `PasteboardTests`
+pasteboard, where a running Ehcast would record test data as a genuine copy. `PasteboardTests`
 also uses a private pasteboard. `ClipboardManager.fileURLs(on:volatileRoots:)` and
 `Paster.write(_:store:to:)` each take the thing they act on as a parameter: a seam that exists so the
 test never has to reach for the shared board. Its scratch tree lives under `temporaryDirectory`, which
@@ -306,7 +306,7 @@ If a change touches anything in the right column, the suite on the left is manda
 | `SyntaxHighlightTests`           | `AI/Model/SyntaxGrammar.swift`, `SyntaxHighlighter.swift`, `SyntaxStructuredLexers.swift`: every grammar's tokens, language aliases, the size limit and streaming prefixes                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `AIChatTests`                    | `ChatSession` requests and budgets, attachments, `ChatHistoryStore` saves, repair, retention, renames and pins, Markdown blocks and math, choices, citations, find, the tool loop and the chat surfaces                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `ChatMarkdownTests`              | Selectable Markdown rendering, find highlights, link filtering and display and inline math                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `MCPTests`                       | `MCP/Model/` and `MCPSettingsStore`: JSON-RPC framing, handles, tool names and resolving a wire name back to the listed tool, never offering a wire name two listed tools share, output flattening, `@server` addressing, the shape a vendor CLI is handed, and which servers Tinycast leaves to that CLI                                                                                                                                                                                                                                                                                                             |
+| `MCPTests`                       | `MCP/Model/` and `MCPSettingsStore`: JSON-RPC framing, handles, tool names and resolving a wire name back to the listed tool, never offering a wire name two listed tools share, output flattening, `@server` addressing, the shape a vendor CLI is handed, and which servers Ehcast leaves to that CLI                                                                                                                                                                                                                                                                                                             |
 | `MCPApprovalTests`               | `MCP/Model/MCPApprovalPolicy.swift`, `MCPServer.swift` and the `MCPCoordinator` gates: a synced server's arrival, approval, transport changes and twin hand-over, outgoing stripping, Never Allow never spawned, the command line shown with invisible scalars spelled out, and Test Connection or Sign In refused for a server awaiting approval                                                                                                                                                                                                                                                                     |
 | `MCPTrustTests`                  | `MCP/Model/MCPTrustPolicy.swift`, `MCPTool.swift`, `MCPToolCallPreview.swift`, `MCPVisibleText.swift`, `MCP/Service/MCPToolGrantStore.swift`: tool access from annotations and for unlisted (CLI-route) tools, per-tool grants and their Settings list and revoke, the consent text with tool names and server titles kept on one line, and the argument preview                                                                                                                                                                                                                                                      |
 | `MCPStdioTests`                  | `MCP/Service/` against a stub server: handshake, listing, calling, and every way one can go away                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -352,7 +352,7 @@ xcodebuild build -project Tinycast.xcodeproj -scheme Tinycast -configuration Deb
   CODE_SIGNING_ALLOWED=NO
 xcodebuild build -project Tinycast.xcodeproj -scheme Tinycast -configuration Release \
   CODE_SIGNING_ALLOWED=NO
-find ~/Library/Developer/Xcode/DerivedData -name "Tinycast*.app" -maxdepth 6 -print -quit
+find ~/Library/Developer/Xcode/DerivedData -name "Ehcast*.app" -maxdepth 6 -print -quit
 ```
 
 - Zero **new** warnings. Pre-existing ones are not your problem; new ones are.
@@ -433,7 +433,7 @@ There is no UI test suite, so this is it. Run the core sweep for any change that
 run the scoped section for whatever feature you touched. Budget about five minutes plus three per
 section.
 
-Run against the **Debug channel** (`Tinycast Dev.app`, `com.abueammar.tinycast.dev`). It has its own
+Run against the **Debug channel** (`Ehcast Dev.app`, `io.github.andriitech.ehcast.dev`). It has its own
 prefs, caches, TCC grants and login item, so this cannot disturb an installed copy.
 
 ### Core
@@ -510,7 +510,7 @@ prefs, caches, TCC grants and login item, so this cannot disturb an installed co
 - Footer menus are about 30pt wider; their row hover keeps the shared 10pt menu-row corner
 - Tab toggles launcher ↔ clipboard; bare Backspace on an empty query backs out of a sub-screen
 - Launching an app focuses it; escaping the palette returns focus to the app you came from
-- Paste from clipboard history lands in that app, not in Tinycast
+- Paste from clipboard history lands in that app, not in Ehcast
 - No flash, flicker or reflow on open, and row metrics unchanged
 
 ### Clipboard
@@ -523,7 +523,7 @@ prefs, caches, TCC grants and login item, so this cannot disturb an installed co
 - With enough pins to fill the list, opening it (the first show after launch too) highlights the
   newest clip, centred with pins above; clearing a query or the filter lands there again
 - ⌃X deletes the selected entry and ⌃⇧X clears the history, from the list and from an open ⌘K menu
-- ⌃⇧X asks first, through Tinycast's own dialog; Cancel and Esc both leave every entry in place
+- ⌃⇧X asks first, through Ehcast's own dialog; Cancel and Esc both leave every entry in place
 - ↵ pastes into the previous app; ⌥↵ pastes without closing the palette
 - ⌃⌘↵ pastes as plain text: a text entry as typed, a file entry as its path rather than the file
 - Default action ▸ Paste as Plain Text: ↵ pastes plain, ⌃⌘↵ pastes, ⌘↵ still copies; an image
@@ -584,7 +584,7 @@ prefs, caches, TCC grants and login item, so this cannot disturb an installed co
   input-source switching on, a short press switches sources only while Caps Lock is off
 - Right Command as Hyper with Left Command held keeps the chord; Left Shift as Hyper with Include
   Shift off sends ⌃⌥⇧⌘K when Right Shift is held with K
-- Run Tinycast Dev next to Tinycast: the second reads Blocked and names the first; quitting the
+- Run Ehcast Dev next to Ehcast: the second reads Blocked and names the first; quitting the
   first hands the Hyper Key over without a relaunch
 - Revoke Accessibility while Hyper is live: the key goes back to normal. Grant it again: Hyper
   returns within a couple of seconds without a relaunch
@@ -600,9 +600,9 @@ prefs, caches, TCC grants and login item, so this cannot disturb an installed co
   Compatibility: a Hyper shortcut now fires there, and Diagnostics… names the Secure Input holder
 - With Secure Input held, record Hyper+J with and without Secure Input Compatibility: both save ✦J,
   never F18 or ⌃J, and a quick Hyper+J leaves Caps Lock off
-- Quit Tinycast: Caps Lock types capitals again on every keyboard, the built-in one included
+- Quit Ehcast: Caps Lock types capitals again on every keyboard, the built-in one included
 - With Karabiner-Elements running and Caps Lock left alone there, Hyper with Caps Lock still works;
-  quit Tinycast and Karabiner's own remaps keep working. Remap Caps Lock in Karabiner instead:
+  quit Ehcast and Karabiner's own remaps keep working. Remap Caps Lock in Karabiner instead:
   Diagnostics… reports a Karabiner conflict
 - Every binding survives quit and relaunch
 - `Enable Commands` off leaves every pane-owned command listed, searchable and firing: Notes,
@@ -647,7 +647,7 @@ prefs, caches, TCC grants and login item, so this cannot disturb an installed co
 - A row's hotkey runs it with the palette closed; switching the feature off silences it
 - Unchecking a row hides it from search, and its hotkey still fires
 - Deleting a shortcut in Shortcuts frees its alias and hotkey on the next launcher open
-- A shortcut that fails shows Tinycast's dialog with the tool's error
+- A shortcut that fails shows Ehcast's dialog with the tool's error
 
 ### File Search
 
@@ -655,7 +655,7 @@ prefs, caches, TCC grants and login item, so this cannot disturb an installed co
 - Without Full Disk Access the pane shows **Required** with the hint, the palette says so, and ↵ and the
   button both open Privacy & Security › Full Disk Access; granting it starts a build with no relaunch
 - The first build shows a rising item count in Settings and the palette, then a final count and date;
-  Activity Monitor shows the helper's memory, and Tinycast's own footprint is back at its baseline after
+  Activity Monitor shows the helper's memory, and Ehcast's own footprint is back at its baseline after
 - Enabling in Settings exposes Search Files immediately; it persists across relaunch and backup import
 - Disabling during a query cancels it, returns the open screen to the launcher and deletes the index
 - File Search and Quicklinks remain independently visible in all four enabled/disabled combinations
@@ -707,7 +707,7 @@ prefs, caches, TCC grants and login item, so this cannot disturb an installed co
   autosave, in the browse list; naming it replaces that, and clearing the name brings it back
 - Inline rename updates the Markdown filename without changing source, and starts from that filename
   even where the row shows a derived title; collisions receive a suffix
-- Delete confirms through Tinycast, moves the file to Trash, and selecting another note never loses an
+- Delete confirms through Ehcast, moves the file to Trash, and selecting another note never loses an
   unsaved edit
 - An existing `Floating Note.md` appears as an ordinary note without conversion
 - A note using every construct renders in Dark and Light: sized headings, emphasis, strikethrough,
@@ -796,7 +796,7 @@ prefs, caches, TCC grants and login item, so this cannot disturb an installed co
 - Dragging the title bar moves the window and dragging an edge resizes it; both survive relaunch
 - Clicking another app leaves the panel visible; Escape, Command-W, and the red light hide it
 - Command-Q does nothing anywhere; with Settings in front, Command-W closes Settings
-- Hiding restores the previous external app or Tinycast window
+- Hiding restores the previous external app or Ehcast window
 - Open Notes Folder opens Finder with the active Markdown file selected, or the folder with no note
 - Hide a saved checklist, reset its boxes in another editor, and reopen: the boxes match the file
 - Reopen an unchanged note: Undo still works; an external content change starts fresh history
@@ -853,7 +853,7 @@ prefs, caches, TCC grants and login item, so this cannot disturb an installed co
 - Two upcoming meetings with titles in reverse alphabetical order appear earliest first in the
   launcher's Meetings section and the `Meetings` category listing, even after opening the later one
 - Import a backup taken with Calendar on: it comes back **off**, and no calendar toggle travels
-- Calendar in Menu Bar on Disabled: the calendar item is gone and Tinycast's own item is unaffected;
+- Calendar in Menu Bar on Disabled: the calendar item is gone and Ehcast's own item is unaffected;
   turning `Show in menu bar` off leaves an enabled calendar item in place, and both off leaves neither
 - On Meeting Title with Show Upcoming Events at 5 minutes, the title and countdown appear at T-5 and
   step on the minute boundary, not on a keystroke
@@ -942,11 +942,11 @@ prefs, caches, TCC grants and login item, so this cannot disturb an installed co
 
 ### Deeplinks
 
-Debug answers `tinycast-dev://`; use that scheme for every link below.
+Debug answers `ehcast-dev://`; use that scheme for every link below.
 
 - ⇧⌘C on a command, window command, system action, quicklink and extension row says Deeplink
   copied; ⌘K lists Copy Deeplink there, and not on an application or a System Settings pane. A
-  built-in row's link starts `tinycast-dev://`, and so does an extension row's
+  built-in row's link starts `ehcast-dev://`, and so does an extension row's
 - Type into a quicklink's and a custom command's argument fields, then ⇧⌘C: the link carries the
   values, and opening it fills the same fields
 - Right-click a shortcut field in Settings (a command, a quicklink, an extension command): Copy
@@ -954,9 +954,9 @@ Debug answers `tinycast-dev://`; use that scheme for every link below.
 - The note switcher's link button, and Copy Deeplink in the AI Chat sidebar and window menu, copy a
   link that reopens that note or chat; a renamed note's old link reports the missing file
 - `open -g` each copied link with the palette closed: it runs what the row's shortcut runs
-- Quit Tinycast, then `open -g` a command link: the app starts and runs it
+- Quit Ehcast, then `open -g` a command link: the app starts and runs it
 - Open a window command's link with a plain `open` (no `-g`): after the question, it moves the
-  window of the app you were in, not Tinycast
+  window of the app you were in, not Ehcast
 - Open a command's link twice: it toggles, as its shortcut does. Turn the feature off: the link shows
   a HUD naming it and runs nothing
 - Hide a command from launcher search: its link still runs. Open a mistyped link, or a quicklink
@@ -989,9 +989,9 @@ Debug answers `tinycast-dev://`; use that scheme for every link below.
   window to 800 pt by 60%; `"width":"0"` reports the link
 - `?arguments=nope` on any link: a HUD says it can't open it, and nothing runs
 - `settings/permissions` opens Settings on Permissions; `settings/nope` shows the HUD
-- A quicklink whose link is `tinycast-dev://window-command/left-half` moves the window without
+- A quicklink whose link is `ehcast-dev://window-command/left-half` moves the window without
   asking. One whose link is another quicklink's says it can't, and nothing loops
-- `raycast://extensions/<owner>/<ext>/<cmd>` and `tinycast-dev://extensions/<owner>/<ext>/<cmd>`
+- `raycast://extensions/<owner>/<ext>/<cmd>` and `ehcast-dev://extensions/<owner>/<ext>/<cmd>`
   still run an installed extension command; `?context=` with a JSON object reaches it as
   `props.launchContext`
 
@@ -1021,18 +1021,18 @@ Debug answers `tinycast-dev://`; use that scheme for every link below.
 - Settings → About shows the update row: "Last checked" with a relative time after a check, "Checking
   for updates…" while Check Now runs, and the local-build line in a Dev build
 - Every pane renders and the sidebar switches without flicker
-- Activity Monitor shows a Tinycast Dev (Settings) row while Settings is open, and it is gone a moment
+- Activity Monitor shows an Ehcast Dev (Settings) row while Settings is open, and it is gone a moment
   after the window closes; the main app's own footprint stays flat after visiting every pane
 - Settings comes to the front from the menu bar, ⌘, in the palette, the launcher's Settings command,
-  About, `tinycast-dev://settings/<pane>` sent from another app, and the Dock icon's reopen
+  About, `ehcast-dev://settings/<pane>` sent from another app, and the Dock icon's reopen
 - ⌘Q in Settings closes only Settings; quitting or killing the main app closes Settings too
 - Close Settings and immediately open it on another pane. The new process lands on the requested
   pane. Repeat after saving a shortcut and verify the shortcut is still bound.
 - Rebuild the Debug app while it runs, then open Settings: a relaunch dialog appears instead, and
-  Relaunch brings back a Tinycast whose Settings opens
-- Quit Tinycast from the app menu with dictation running and a note edited a moment before: it exits
+  Relaunch brings back an Ehcast whose Settings opens
+- Quit Ehcast from the app menu with dictation running and a note edited a moment before: it exits
   within a few seconds with the note saved, and a second ⌘Q during that wait changes nothing.
-  Relaunch from the update pill or the rebuild dialog brings back one responsive Tinycast after the
+  Relaunch from the update pill or the rebuild dialog brings back one responsive Ehcast after the
   old one has gone, and the relaunch opens the palette; opening it again from Finder shows it too
 - While a shortcut records in Settings, the main app's shortcuts stay silent (⌃Space opens nothing and
   the recorder reports the conflict); `kill -9` the Settings process mid-recording and they work again
@@ -1045,13 +1045,13 @@ Debug answers `tinycast-dev://`; use that scheme for every link below.
 - Mirrored status updates live: File Search indexing, iCloud Sync, a dictation model download,
   MCP server state, Hyper Key status and diagnostics, extension updates and install progress
 - A feature switch takes effect in the launcher immediately; every setting survives relaunch
-- Export produces a `.tinycast`; import applies it and reports a per-category summary, and the
+- Export produces a `.ehcast`; import applies it and reports a per-category summary, and the
   launcher shows the imported ranking, frequent emoji, calculator history, pins, notes and clips at once
 - Untick a category on export, and the import picker greys that row out rather than offering it
 - Untick a category on **import** and confirm it did not arrive, while the ticked ones did
 - An image clip round-trips and still renders; the archive can then be deleted without breaking it
 - A file whose `manifest.json` `format` was hand-edited is refused **with a message naming it**
-- Cancelling the save panel leaves nothing in `~/Library/Caches/com.abueammar.tinycast.dev/backup-staging/`
+- Cancelling the save panel leaves nothing in `~/Library/Caches/io.github.andriitech.ehcast.dev/backup-staging/`
 - **`snippetsEnabled` is not in the exported file**, and importing does not enable snippets
 - Nothing in the extracted tree names a Keychain item, an extension, or an AI conversation
 - Export only Quicklinks: the file holds `quicklinks.json` with their shortcuts, and importing it
@@ -1083,11 +1083,11 @@ The realistic storage failure is a store that crashes on an absent file rather t
 Wipe the Dev channel and check that path directly:
 
 ```sh
-rm -rf ~/Library/Caches/com.abueammar.tinycast.dev
-rm -rf "$HOME/Library/Application Support/com.abueammar.tinycast.dev"
-rm -rf ~/.config/tinycast-dev
-defaults delete com.abueammar.tinycast.dev 2>/dev/null || true
-tccutil reset Accessibility com.abueammar.tinycast.dev 2>/dev/null || true
+rm -rf ~/Library/Caches/io.github.andriitech.ehcast.dev
+rm -rf "$HOME/Library/Application Support/io.github.andriitech.ehcast.dev"
+rm -rf ~/.config/ehcast-dev
+defaults delete io.github.andriitech.ehcast.dev 2>/dev/null || true
+tccutil reset Accessibility io.github.andriitech.ehcast.dev 2>/dev/null || true
 ```
 
 - Launches with every store directory absent: no crash, no hang; onboarding runs
@@ -1097,28 +1097,28 @@ tccutil reset Accessibility com.abueammar.tinycast.dev 2>/dev/null || true
   the logo, at the launcher's default position on that display. The soft circular edge is the only
   part of the window that fades. The logo stays visible throughout. The menu bar and the desktop
   brighten together, and the native shadow becomes visible as the dimming clears. With Reduce
-  Motion or Tinycast animations disabled, the wizard appears directly with its shadow
+  Motion or Ehcast animations disabled, the wizard appears directly with its shadow
 - Welcome leads straight to the pasting step. Without Accessibility, Skip continues to import, and
   Grant Access or Return opens System Settings. Once access is granted, Skip goes away and the button
   becomes Next. Each short page is centered between the top of the window and the footer. Next and
   Back slide the pages in opposite directions.
   Escape leaves the wizard open on every step. Closing the wizard opens the launcher, as Get
-  Started does, and onboarding does not return on relaunch. Quit Tinycast partway, during the intro
+  Started does, and onboarding does not return on relaunch. Quit Ehcast partway, during the intro
   or on any step: the next launch shows onboarding again from the intro. Settings › General ›
   Welcome guide › Show Again replays it from the intro, in front of the Settings window.
 - Try both the Raycast file picker and a Finder drop. A recognized export shows its passphrase field.
   The passphrase field keeps the system focus ring, hidden and visible. Toggling the eye while
   editing keeps the selection.
-  Before an export is chosen, Skip is violet and Return skips the step.
+  Before an export is chosen, Skip is red and Return skips the step.
   Return activates Import once a passphrase and at least one category are set.
   Open and close the category row: check the chevron rotation and the scroll in both directions.
-  Click anywhere on a category tile to toggle it. Selected tiles and Select All use Tinycast violet.
+  Click anywhere on a category tile to toggle it. Selected tiles and Select All use Ehcast red.
   Click the selected file row to replace the export. Its × clears the passphrase and selection.
   The export stays on disk.
   Choosing an invalid file hides the passphrase and categories.
 - On the last step, check Launch at login reflects the current setting after importing or skipping.
   Without clicking anything, hold modifiers: the keys follow them. Type a shortcut: it is saved at
-  once and survives Back and Next. Type one Tinycast already uses: the card names its owner. A lone
+  once and survives Back and Next. Type one Ehcast already uses: the card names its owner. A lone
   modifier tap records nothing; a double tap does. Without Accessibility, a double tap shows the
   Grant Access notice and pressing it again does not finish onboarding; granting clears the notice.
   Press the saved shortcut and verify the keys respond before the palette opens, ready for typing.
@@ -1127,7 +1127,7 @@ tccutil reset Accessibility com.abueammar.tinycast.dev 2>/dev/null || true
   Spotlight binds ⌘ Space and unticks Spotlight in System Settings › Keyboard › Keyboard Shortcuts;
   it stays off after logging out and back in. Undo ticks it again and clears the binding. With
   another app using ⌘ Space, Replace Spotlight leaves Spotlight on and shows the warning below the
-  keys; record a different shortcut. Return activates the violet Get Started button even without a
+  keys; record a different shortcut. Return activates the red Get Started button even without a
   binding.
   Settings still adds a Dock entry while open and removes it when the last ordinary window closes
 - Palette opens and lists apps; clipboard, quicklinks, snippets and calculator history are all empty
@@ -1136,5 +1136,5 @@ tccutil reset Accessibility com.abueammar.tinycast.dev 2>/dev/null || true
 - **Every setting shows its intended default.** Walk the panes: this is what catches a broken
   absence-versus-`false` read
 - Quit and relaunch: everything created above persisted
-- Nothing was written outside `com.abueammar.tinycast.dev/`. Channel isolation is not negotiable: a
+- Nothing was written outside `io.github.andriitech.ehcast.dev/`. Channel isolation is not negotiable: a
   Dev build writing into the stable app's directory is a defect even though the data is disposable

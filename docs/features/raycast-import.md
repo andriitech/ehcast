@@ -1,6 +1,6 @@
 # Raycast import
 
-Tinycast reads the `.rayconfig` written by Raycast v2.x: a `RAYCFG3` container holding an AES-256-GCM
+Ehcast reads the `.rayconfig` written by Raycast v2.x: a `RAYCFG3` container holding an AES-256-GCM
 payload under a scrypt-derived key. It is the only format read; the v1.x export and the Raycast X beta
 between them are both gone, deleted rather than carried, as of **v0.10.5**.
 
@@ -35,7 +35,7 @@ and a `quicklinks` object holding `quicklinks` plus `openWithPlatforms`.
 
 Raycast always encrypts. Raycast 2.x asks for a passphrase (at least 8 characters) on the first run
 of its **Export Settings & Data** command; it is changed in Raycast → Settings → Advanced → Export.
-**Tinycast never reads the keychain**; the user supplies the passphrase.
+**Ehcast never reads the keychain**; the user supplies the passphrase.
 
 ## Mapping
 
@@ -52,7 +52,7 @@ import already does. Importing at least one quicklink turns `quicklinksEnabled` 
 grants no permission class.
 
 Clipboard entries with the Boolean `pinned: true` remain pinned, for both text and existing images,
-so they are exempt from Tinycast's retention pruning even when their original `createdAt` is old.
+so they are exempt from Ehcast's retention pruning even when their original `createdAt` is old.
 The pin flag has no timestamp or order in the observed v2.x clipboard payload; `pinnedAt` uses
 `createdAt` as a deterministic fallback, so imported pins sort by creation date, oldest first.
 Missing, false or malformed pin flags leave an entry unpinned and subject to the configured retention.
@@ -64,7 +64,7 @@ have their own importer, described in
 ## Layout
 
 `RaycastDecoder` unwraps the container and returns Raycast's own values; `RaycastImportReader` turns
-those into Tinycast's domain types. That is the same pure-layer / platform-layer split
+those into Ehcast's domain types. That is the same pure-layer / platform-layer split
 `Features/WindowManagement/` uses: the reader needs AppKit, so it lives in `Service/` and is covered by
 the app build. `RaycastClipboardImport` holds the clipboard mapping with an injected clock and file
 existence check; `RaycastTests` runs it into the real `ClipboardStore` to cover pin metadata and

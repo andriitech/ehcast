@@ -40,7 +40,7 @@ enum MCPApprovalPolicy {
         servers.filter { $0.isEnabled && !$0.isAwaitingApproval }
     }
 
-    /// What Tinycast starts itself; a Never Allow server could only sit there unused.
+    /// What Ehcast starts itself; a Never Allow server could only sit there unused.
     static func runnable(_ servers: [MCPServer], whileCLIRouteSelected cliRoute: Bool) -> [MCPServer] {
         offered(servers).filter {
             $0.trust != .never && $0.runsInTinycast(whileCLIRouteSelected: cliRoute)

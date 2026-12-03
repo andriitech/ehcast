@@ -355,8 +355,8 @@ struct SettingsFileTests {
     }
 
     @Test(arguments: [
-        ("com.abueammar.tinycast", "tinycast"), ("com.abueammar.tinycast.dev", "tinycast-dev"),
-        ("com.abueammar.tinycast.beta", "tinycast-beta"), ("org.example.cast", "org.example.cast")
+        ("io.github.andriitech.ehcast", "ehcast"), ("io.github.andriitech.ehcast.dev", "ehcast-dev"),
+        ("io.github.andriitech.ehcast.beta", "ehcast-beta"), ("org.example.cast", "org.example.cast")
     ])
     func bundleIDsDetermineTheSettingsPath(_ bundleID: String, _ folder: String) {
         #expect(AppPaths.settingsFile(bundleID: bundleID).path.hasSuffix("/.config/\(folder)/settings.json"))
