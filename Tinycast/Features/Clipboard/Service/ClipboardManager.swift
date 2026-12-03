@@ -42,6 +42,13 @@ final class ClipboardManager: PasteboardCaptureControlling {
         let capture: UUID
     }
 
+    /// The newest HTML conversion still to land; copies polled after it wait behind it.
+    private var landing: (id: Int, task: Task<Void, Never>)?
+    private var landingCount = 0
+
+    /// True while an HTML copy is converting, so history is not yet what was copied.
+    var hasPendingCopies: Bool { landing != nil }
+
     init(
         store: ClipboardStore, settings: AppSettings, pasteboard: NSPasteboard = .general,
         workspaceCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
@@ -174,6 +181,11 @@ final class ClipboardManager: PasteboardCaptureControlling {
         }
     }
 
+    /// For a caller that reads history after a drain: lands every copy polled so far, in copy order.
+    func landPendingCopies() async {
+        while let task = landing?.task { await task.value }
+    }
+
     /// For a ⌘C Ehcast sends itself, whose copy is read and restored but never recorded.
     func pauseCapture() {
         prepareForTinycastPasteboardMutation()
@@ -246,7 +258,7 @@ final class ClipboardManager: PasteboardCaptureControlling {
         // Ahead of the text branch: Finder puts the file's *name* on `.string` beside its URL.
         let roots = Self.volatileRoots(on: pb, copiedFrom: sourceBundleID)
         if let paths = Self.fileURLs(on: pb, volatileRoots: roots) {
-            store.addFiles(paths, sourceBundleID: sourceBundleID)
+            record { $0.store.addFiles(paths, sourceBundleID: sourceBundleID) }
             return
         }
 
@@ -254,7 +266,7 @@ final class ClipboardManager: PasteboardCaptureControlling {
             !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         {
             guard text.count <= ClipboardStore.maxTextLength else { return }
-            store.addText(text, sourceBundleID: sourceBundleID)
+            record { $0.store.addText(text, sourceBundleID: sourceBundleID) }
             return
         }
 
@@ -268,17 +280,41 @@ final class ClipboardManager: PasteboardCaptureControlling {
         }
 
         switch Self.richText(on: pb) {
-        case .text(let text): addRichText(text, sourceBundleID: sourceBundleID)
+        case .text(let text): record { $0.addRichText(text, sourceBundleID: sourceBundleID) }
         case .html(let html):
+            // Converted at once, but landed only after whatever was copied before it.
+            let ahead = landing?.task
             let capture = store.captureGeneration
-            Task { [weak self] in
-                guard let text = try? await ClipboardTextWorker.plainText(fromHTML: html),
-                    let self, store.captureGeneration == capture
-                else { return }
-                addRichText(text, sourceBundleID: sourceBundleID)
+            enqueueLanding { manager in
+                let text = try? await ClipboardTextWorker.plainText(fromHTML: html)
+                await ahead?.value
+                guard let text, manager.store.captureGeneration == capture else { return }
+                manager.addRichText(text, sourceBundleID: sourceBundleID)
             }
         case nil: return
         }
+    }
+
+    /// A copy lands at once unless an HTML copy polled before it is still converting.
+    private func record(_ add: @escaping @MainActor (ClipboardManager) -> Void) {
+        guard let ahead = landing?.task else { return add(self) }
+        let capture = store.captureGeneration
+        enqueueLanding { manager in
+            await ahead.value
+            // A Clear History since the copy was polled would have taken it too.
+            guard manager.store.captureGeneration == capture else { return }
+            add(manager)
+        }
+    }
+
+    private func enqueueLanding(_ land: @escaping @MainActor (ClipboardManager) async -> Void) {
+        landingCount += 1
+        let id = landingCount
+        let task = Task { [weak self] in
+            if let self { await land(self) }
+            if self?.landing?.id == id { self?.landing = nil }
+        }
+        landing = (id, task)
     }
 
     private func readPendingImage(_ changeCount: Int, onPasteboard board: String) {
