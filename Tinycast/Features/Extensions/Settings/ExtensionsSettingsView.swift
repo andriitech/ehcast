@@ -19,6 +19,9 @@ struct ExtensionsSettingsView: View {
     @State private var importSummary: String?
     /// What a cleanup would reclaim, rescanned whenever the installed set changes.
     @State private var reclaimable = ExtensionCleanup.Report()
+    /// The synced extension an Install press is fetching, one at a time.
+    @State private var installingFromOtherMac: String?
+    @State private var otherMacError: String?
 
     var body: some View {
         @Bindable var settings = core.settings
@@ -35,6 +38,7 @@ struct ExtensionsSettingsView: View {
                 showsIcon: true)
 
             Group {
+                fromOtherMacs
                 install
                 installedSection
                 compatibility
@@ -85,6 +89,54 @@ struct ExtensionsSettingsView: View {
             await measureReclaimable()
             await findPending()
             await library.checkForUpdates()
+        }
+    }
+
+    // MARK: - From other Macs
+
+    /// Sync only queues these: the download waits for this Mac's own Install.
+    @ViewBuilder private var fromOtherMacs: some View {
+        if !library.fromOtherMacs.isEmpty {
+            Section {
+                ForEach(library.fromOtherMacs) { entry in
+                    SettingsRow(
+                        title: entry.name,
+                        subtitle: String(localized: "Installed on another Mac, published by \(entry.handle).")
+                    ) {
+                        ExtensionSettingsIcon(systemName: "icloud.and.arrow.down")
+                    } trailing: {
+                        if installingFromOtherMac == entry.name {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Button("Dismiss") { library.dismissFromOtherMac(entry) }
+                            Button("Install") { installFromOtherMac(entry) }
+                                .disabled(installingFromOtherMac != nil)
+                        }
+                    }
+                }
+            } header: {
+                Text("From Your Other Macs")
+            } footer: {
+                if let otherMacError {
+                    Label(otherMacError, systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+            }
+        }
+    }
+
+    private func installFromOtherMac(_ entry: PendingSyncedExtension) {
+        otherMacError = nil
+        installingFromOtherMac = entry.name
+        Task {
+            do {
+                try await library.installFromOtherMac(entry)
+            } catch {
+                otherMacError = String(
+                    localized: "Couldn't install \(entry.name): \(error.localizedDescription)")
+            }
+            installingFromOtherMac = nil
         }
     }
 
