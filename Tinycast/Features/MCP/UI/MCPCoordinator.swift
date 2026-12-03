@@ -287,7 +287,7 @@ final class MCPCoordinator {
         let message = MCPTrustPolicy.consentMessage(tool: tool, access: access, arguments: arguments)
         while true {
             let index = await core.choose(
-                title: String(localized: "Let \(server.title) run a tool?"),
+                title: String(localized: "Let \(MCPVisibleText.name(server.title)) run a tool?"),
                 message: message, symbol: "wrench.and.screwdriver",
                 options: options.map(\.action), defaultIndex: defaultIndex,
                 tone: access == .destructive ? .danger : .neutral)
@@ -317,7 +317,7 @@ final class MCPCoordinator {
             }
             options.append(DialogAction(title: String(localized: "Back"), role: .cancel))
             let index = await core.choose(
-                title: String(localized: "Arguments for \u{201C}\(tool)\u{201D}"),
+                title: String(localized: "Arguments for \u{201C}\(MCPVisibleText.name(tool))\u{201D}"),
                 message: String(localized: "Page \(page + 1) of \(pages.count)") + "\n\n"
                     + pages[page],
                 symbol: "curlybraces", options: options, defaultIndex: 0)
