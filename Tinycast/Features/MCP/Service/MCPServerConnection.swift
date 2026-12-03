@@ -13,18 +13,21 @@ final class MCPServerConnection {
     @ObservationIgnored private let secrets: MCPSecretStore.Secrets
     /// Where a stdio server's bare command is looked for once the login shell has no answer.
     @ObservationIgnored private let searchEnvironment: [String: String]
+    @ObservationIgnored private let locate: MCPStdioTransport.Locator
     @ObservationIgnored private var transport: (any MCPTransport)?
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var listTask: Task<Void, Never>?
 
     init(
         server: MCPServer, secrets: MCPSecretStore.Secrets, oauth: MCPOAuthManager? = nil,
-        searchEnvironment: [String: String] = ProcessInfo.processInfo.environment
+        searchEnvironment: [String: String] = ProcessInfo.processInfo.environment,
+        locate: @escaping MCPStdioTransport.Locator = MCPStdioTransport.shellLocator
     ) {
         self.oauth = oauth
         self.server = server
         self.secrets = secrets
         self.searchEnvironment = searchEnvironment
+        self.locate = locate
     }
 
     /// A failed server is startable again: the next visit to chat is where a blip gets retried.
@@ -39,24 +42,26 @@ final class MCPServerConnection {
         guard isIdle else { return }
         status = .connecting
         let generation = generation
+        var made: (any MCPTransport)?
         do {
             let transport = try makeTransport()
+            made = transport
             self.transport = transport
             try await transport.connect()
             _ = try await transport.request("initialize", Self.handshake)
-            guard self.generation == generation, !Task.isCancelled else { return }
+            guard isCurrent(generation, transport), !Task.isCancelled else { return }
             try transport.notify("notifications/initialized", nil)
             let result = try await transport.request("tools/list")
-            guard self.generation == generation, !Task.isCancelled else { return }
+            guard isCurrent(generation, transport), !Task.isCancelled else { return }
             tools = MCPTool.list(
                 result, serverID: server.id,
                 serverSlug: server.slug, serverTitle: server.title)
             status = .ready(tools: tools.count)
         } catch MCPOAuth.Failure.signInRequired {
-            guard self.generation == generation else { return }
+            guard isCurrent(generation, made) else { return }
             requireSignIn()
         } catch {
-            guard self.generation == generation else { return }
+            guard isCurrent(generation, made) else { return }
             fail(error.localizedDescription)
         }
     }
@@ -81,6 +86,14 @@ final class MCPServerConnection {
         transport = nil
         tools = []
         status = .stopped
+    }
+
+    /// A `stop()` during an await outranks this start. Its close may have come before the launch,
+    /// so the start closes its own transport again, or the server would run with nobody holding it.
+    private func isCurrent(_ generation: UUID, _ transport: (any MCPTransport)?) -> Bool {
+        guard self.generation != generation else { return true }
+        transport?.close()
+        return false
     }
 
     private func requireSignIn() {
@@ -115,7 +128,7 @@ final class MCPServerConnection {
         case .stdio(let command, let arguments, _):
             let transport = MCPStdioTransport(
                 command: command, arguments: arguments, environment: secrets.environment,
-                searchEnvironment: searchEnvironment)
+                searchEnvironment: searchEnvironment, locate: locate)
             transport.onNotification = { [weak self] method, _ in self?.received(method) }
             transport.onExit = { [weak self] message in self?.fail(message) }
             return transport
