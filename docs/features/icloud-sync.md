@@ -34,8 +34,11 @@ writes its own data.
   edits keeps them.
 - **No executable and no grant crosses.** Custom commands never sync. An MCP server's trust and
   approval are each Mac's own: one that arrives, or whose command or URL changes, does not run until
-  approved in Settings. A synced fallback list can turn Run Shell Command off, never on. An extension
-  installs only where Extensions is on, since that switch is the consent to run third-party code.
+  approved in Settings. A synced fallback list can turn Run Shell Command off, never on. A store
+  extension from another Mac never installs on arrival: where Extensions is on it waits under
+  Settings → Extensions → From Your Other Macs and downloads only on this Mac's own Install; Dismiss
+  stops it asking. `SyncedExtensionQueue` keeps one file per writer, the main app's queue and
+  Settings' dismissals. A removal on another Mac still uninstalls here.
   Every feature switch (`*.enabled`) stays per Mac.
 - **Secrets never sync.** AI keys, MCP credentials, extension passwords, OAuth tokens and anything
   in the Keychain stay where they are. User content travels in `encryptedValues`.

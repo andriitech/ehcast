@@ -324,13 +324,6 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
         return installed.filter { tracked.contains($0.manifest.name) }
     }
 
-    func installFromStore(handle: String, name: String) async throws {
-        guard let listing = try await ExtensionStoreClient().lookup(handle: handle, name: name) else {
-            throw ExtensionStoreError.notAnExtension
-        }
-        try await install(listing, onProgress: { _ in })
-    }
-
     /// Replaces only the extension's directory, so its preferences and storage carry over.
     private func installFromStore(
         _ listing: ExtensionListing,
