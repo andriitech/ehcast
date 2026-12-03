@@ -119,8 +119,11 @@ final class MCPCoordinator {
         guard isActive, let server = server(slug: call.handle) else { return false }
         // The CLI started its own copy, so a listing is only here when Tinycast runs one too.
         let listed = manager.tools.first { $0.serverID == server.id && $0.name == call.tool }
+        let preview = call.arguments.map { MCPToolCallPreview(arguments: $0) }
+        // Unlisted is `.writes`: a server's Always Allow skips it; a tool grant still allows it.
         return await isPermitted(
-            server, tool: call.tool, access: listed?.access ?? .writes, arguments: nil, in: chat)
+            server, tool: call.tool, access: listed?.access ?? .writes, arguments: preview,
+            in: chat)
     }
 
     func invoke(_ call: AIToolCall, in chat: UUID) async -> AIToolResult {

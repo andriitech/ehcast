@@ -85,7 +85,11 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
   annotated `destructiveHint: true` asks before every call, whatever was granted, and offers only
   **Allow Once** or **Don't Allow**, with Return on Don't Allow. Annotations are the server's own
   claim, read by `MCPToolAccess`; a tool Tinycast has no listing for (a CLI route starting its own
-  copy) counts as unannotated, and there the dialog says the provider does not show the arguments.
+  copy) counts as unannotated (`.writes`), so the server's Always Allow never covers it, yet a tool
+  grant there allows it without knowing whether the server marks it destructive. On a CLI route the
+  dialog shows the arguments the CLI asks with: Claude's `can_use_tool` `input`, which an allow hands
+  back unchanged, and Codex's `_meta.tool_params`, taken only beside the `_meta.tool_name` that ties
+  it to the call. Where the CLI sends none, the dialog says the provider does not show them.
   Escape is never allowed to persist a decision, and `.never` is set on the server's row in
   Settings. `MCPTrustPolicy` is the whole rule and it is pure.
 - **A refused or failed call is content, never a thrown error.** It comes back as an `AIToolResult`
