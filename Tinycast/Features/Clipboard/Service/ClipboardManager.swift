@@ -177,18 +177,18 @@ final class ClipboardManager: PasteboardCaptureControlling {
             return
         }
 
-        if let type = pb.availableType(from: [.png, .tiff]), let data = pb.data(forType: type) {
-            let isPNG = type == .png
+        // Never read here: the pixels and any TIFF→PNG re-encode stay in `ClipboardTextHelper`.
+        if pb.availableType(from: [.png, .tiff]) != nil {
             let store = store
             let capture = store.captureGeneration
-            // A big TIFF→PNG re-encode can take 100ms+, so keep the poll off that path.
-            Task.detached(priority: .utility) {
-                let png =
-                    isPNG
-                    ? data
-                    : NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
-                guard let png else { return }
-                await store.addImage(png, sourceBundleID: sourceBundleID, capture: capture)
+            let board = pb.name.rawValue
+            let changeCount = lastChangeCount
+            Task {
+                guard
+                    let png = try? await ClipboardTextWorker.png(
+                        onPasteboard: board, changeCount: changeCount)
+                else { return }
+                store.addImage(png, sourceBundleID: sourceBundleID, capture: capture)
             }
             return
         }

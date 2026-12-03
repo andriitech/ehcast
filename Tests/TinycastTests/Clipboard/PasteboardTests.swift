@@ -259,6 +259,55 @@ struct PasteboardTests {
         #expect(ClipboardManager.richText(on: boards.make()) == nil)
     }
 
+    // MARK: Images
+
+    /// The helper reads the board by name, so a private board stands in for the general one.
+    @Test func aCopiedTIFFComesBackAsAPNGOfTheSamePixels() async throws {
+        let board = boards.make()
+        board.declareTypes([.tiff], owner: nil)
+        board.setData(try Self.bitmap(width: 6, height: 4).tiffRepresentation, forType: .tiff)
+        let png = try await ClipboardTextWorker.png(
+            onPasteboard: board.name.rawValue, changeCount: board.changeCount)
+        #expect(png.starts(with: [0x89, 0x50, 0x4E, 0x47]))
+        let decoded = try #require(NSBitmapImageRep(data: png))
+        #expect((decoded.pixelsWide, decoded.pixelsHigh) == (6, 4))
+        let pixel = try #require(decoded.colorAt(x: 1, y: 1))
+        #expect(pixel.redComponent > 0.99 && pixel.greenComponent < 0.01)
+    }
+
+    @Test func aCopiedPNGComesBackUntouched() async throws {
+        let original = try #require(
+            try Self.bitmap(width: 3, height: 3).representation(using: .png, properties: [:]))
+        let board = boards.make()
+        board.declareTypes([.png, .tiff], owner: nil)
+        board.setData(original, forType: .png)
+        board.setData(Data("not an image".utf8), forType: .tiff)
+        let png = try await ClipboardTextWorker.png(
+            onPasteboard: board.name.rawValue, changeCount: board.changeCount)
+        #expect(png == original)
+    }
+
+    /// The poll that saw the pixels may be overtaken by the next copy before the helper reads them.
+    @Test func aBoardThatMovedOnYieldsNoImage() async throws {
+        let board = boards.make()
+        board.declareTypes([.tiff], owner: nil)
+        board.setData(try Self.bitmap(width: 2, height: 2).tiffRepresentation, forType: .tiff)
+        let seen = board.changeCount
+        board.declareTypes([.tiff], owner: nil)
+        board.setData(try Self.bitmap(width: 2, height: 2).tiffRepresentation, forType: .tiff)
+        await #expect(throws: ClipboardTextWorker.Failure.self) {
+            try await ClipboardTextWorker.png(onPasteboard: board.name.rawValue, changeCount: seen)
+        }
+    }
+
+    @Test func aBoardWithoutPixelsYieldsNoImage() async {
+        let board = boards.text("no pixels")
+        await #expect(throws: ClipboardTextWorker.Failure.self) {
+            try await ClipboardTextWorker.png(
+                onPasteboard: board.name.rawValue, changeCount: board.changeCount)
+        }
+    }
+
     // MARK: Writing entries back
 
     @Test func aFileEntryWritesBackAsTheFileAndItsPath() throws {
@@ -303,6 +352,18 @@ struct PasteboardTests {
     nonisolated static func unprefixed(_ directory: URL) -> String {
         let path = directory.resolvingSymlinksInPath().path
         return path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : path
+    }
+
+    /// Opaque red, so a decoded copy can be told from an empty one.
+    private static func bitmap(width: Int, height: Int) throws -> NSBitmapImageRep {
+        let rep = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8,
+            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: width * 4, bitsPerPixel: 32))
+        for x in 0..<width {
+            for y in 0..<height { rep.setColor(.init(deviceRed: 1, green: 0, blue: 0, alpha: 1), atX: x, y: y) }
+        }
+        return rep
     }
 
     private static func loadedWebKitImages() -> Int {
