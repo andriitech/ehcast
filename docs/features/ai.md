@@ -538,7 +538,15 @@ and the Actions menu's own chords, and dies with the window.
   that strip, above the code. The text view's tracking area hears the pointer under that strip and
   under anything floated over the transcript, such as Jump to Latest, and `NSTextView` would claim
   an I-beam there; its `mouseMoved` and `cursorUpdate` set the arrow unless the window's hit test
-  lands on the text itself. Thinking folds, search
+  lands on the text itself. A streaming reply is drawn a top-level block at a time
+  (`ChatRenderedText.pieces`): each flush re-renders only blocks that changed, normally the last,
+  and replaces just that tail of the text storage, so TextKit keeps the layout of everything
+  before it. SwiftUI asks each text for its size at about five widths per pass (the column, 0,
+  the reading cap, the ideal and the ideal again), and every reply in the transcript is asked on
+  each flush, so `ChatSelectableTextView` keeps one measuring layout per width asked (at most six),
+  each re-laid only from the edit on; two seconds after the last probe a text keeps just one.
+  `ChatImageThumbnail` decodes a sent picture off the main thread at its tile's pixel size.
+  Thinking folds, search
   and tool rows stay separate views, so a drag spans one segment's text. A fold holding a match
   opens. A glass counter at the transcript's top edge says "3 of 17" with the same steps as
   Return / ⇧↩ in the field and ⌘G / ⇧⌘G anywhere. The sidebar's own filter is still there, by click.

@@ -1,5 +1,7 @@
 import Foundation
+import ImageIO
 import Testing
+import UniformTypeIdentifiers
 
 @testable import Tinycast
 
@@ -11,6 +13,35 @@ extension AIChatTests {
     nonisolated private static let pdf = AIDocument(
         data: Data(repeating: 3, count: 1_024), mimeType: "application/pdf", name: "a.pdf")
     private static let fullStage = Array(repeating: small, count: AIAttachmentBudget.maxCount)
+
+    // MARK: Thumbnail
+
+    @Test(arguments: [(400, 200, 384, 192), (200, 400, 192, 384), (50, 20, 50, 20)])
+    func aSentImageIsDecodedOnlyLargeEnoughToFillItsTile(
+        _ width: Int, _ height: Int, _ thumbWidth: Int, _ thumbHeight: Int
+    ) async throws {
+        let png = try #require(Self.png(width: width, height: height))
+        let thumbnail = try #require(await ChatImageThumbnail.thumbnail(of: png, covering: 192))
+        #expect(thumbnail.width == thumbWidth)
+        #expect(thumbnail.height == thumbHeight)
+    }
+
+    nonisolated private static func png(width: Int, height: Int) -> Data? {
+        guard
+            let context = CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+            let image = context.makeImage()
+        else { return nil }
+        let data = NSMutableData()
+        guard
+            let destination = CGImageDestinationCreateWithData(
+                data, UTType.png.identifier as CFString, 1, nil)
+        else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
+    }
 
     // MARK: Budget
 

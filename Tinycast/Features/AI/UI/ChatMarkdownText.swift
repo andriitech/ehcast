@@ -65,10 +65,13 @@ final class ChatSelectableTextView: NSTextView {
     private var headers: [ChatCodeHeader] = []
     private var codeBoxes: [CGRect] = []
     private var reportedMatch: CGRect?
-    /// A second layout of the same storage, so SwiftUI's size probes never re-wrap the drawn one.
-    private let measurer = NSLayoutManager()
-    private let measuringContainer = NSTextContainer(size: .zero)
-    private var measured: (width: CGFloat?, size: CGSize)?
+    /// SwiftUI's size probes, a layout of the same storage per width asked, most recent last.
+    private var measurers: [Measurer] = []
+    private var trimming: Task<Void, Never>?
+    private var lastProbe = ContinuousClock.now
+    /// One pass asks about five widths; fewer would re-lay a growing reply in full at each.
+    private static let measurerLimit = 6
+    private static let idleBeforeTrim: Duration = .seconds(2)
 
     init() {
         let storage = NSTextStorage()
@@ -79,9 +82,6 @@ final class ChatSelectableTextView: NSTextView {
         container.widthTracksTextView = true
         container.lineFragmentPadding = 0
         layout.addTextContainer(container)
-        measuringContainer.lineFragmentPadding = 0
-        measurer.addTextContainer(measuringContainer)
-        storage.addLayoutManager(measurer)
         super.init(frame: .zero, textContainer: container)
         isEditable = false
         isSelectable = true
@@ -105,24 +105,58 @@ final class ChatSelectableTextView: NSTextView {
     func show(_ next: ChatMarkdownSource) {
         guard next != source else { return }
         source = next
-        let output = ChatMarkdownRenderer(next).render()
+        let previous = rendered
+        let output = ChatMarkdownRenderer(next).render(reusing: previous)
         rendered = output
-        measured = nil
-        textStorage?.setAttributedString(output.string)
+        for measurer in measurers { measurer.size = nil }
+        // A growing reply edits only its end, so TextKit keeps the layout of the text before it.
+        if let previous, let edit = output.edit(from: previous) {
+            textStorage?.replaceCharacters(in: edit.range, with: edit.replacement)
+        } else {
+            textStorage?.setAttributedString(output.string)
+        }
         layoutOverlays()
         needsDisplay = true
     }
 
-    /// `nil` is the ideal width. SwiftUI asks the same width repeatedly, so the last answer is kept.
+    /// `nil` is the ideal width. SwiftUI asks the same widths repeatedly, so each answer is kept.
     func measure(width: CGFloat?) -> CGSize {
-        if let measured, measured.width == width { return measured.size }
-        measuringContainer.size = CGSize(
-            width: width ?? .greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-        measurer.ensureLayout(for: measuringContainer)
-        let used = measurer.usedRect(for: measuringContainer)
+        let measurer: Measurer
+        if let index = measurers.firstIndex(where: { $0.width == width }) {
+            measurer = measurers.remove(at: index)
+        } else {
+            if measurers.count >= Self.measurerLimit {
+                textStorage?.removeLayoutManager(measurers.removeFirst().layout)
+            }
+            measurer = Measurer(width: width)
+            textStorage?.addLayoutManager(measurer.layout)
+        }
+        measurers.append(measurer)
+        lastProbe = .now
+        trimWhenIdle()
+        if let size = measurer.size { return size }
+        measurer.layout.ensureLayout(for: measurer.container)
+        let used = measurer.layout.usedRect(for: measurer.container)
         let size = CGSize(width: ceil(used.width), height: ceil(used.height))
-        measured = (width, size)
+        measurer.size = size
         return size
+    }
+
+    /// Every reply in the transcript is probed on each pass while one streams; once they stop,
+    /// each keeps only the layout it was last asked for, as a single measurer always did.
+    private func trimWhenIdle() {
+        guard trimming == nil, measurers.count > 1 else { return }
+        trimming = Task { [weak self] in
+            try? await Task.sleep(for: Self.idleBeforeTrim, tolerance: Self.idleBeforeTrim / 2)
+            guard let self, !Task.isCancelled else { return }
+            trimming = nil
+            guard ContinuousClock.now - lastProbe >= Self.idleBeforeTrim else {
+                trimWhenIdle()
+                return
+            }
+            for spare in measurers.dropLast() { textStorage?.removeLayoutManager(spare.layout) }
+            measurers.removeFirst(measurers.count - 1)
+        }
     }
 
     /// An equation copies, drags and serves as the LaTeX the reply wrote rather than as a picture.
@@ -263,6 +297,23 @@ final class ChatSelectableTextView: NSTextView {
                 x: box.minX + inset, y: box.minY + metrics.spacing.md,
                 width: max(box.width - inset * 2, 0), height: ChatCodeHeader.height)
         }
+    }
+}
+
+/// One width's layout of a text view's storage; edits to the storage re-lay only what changed.
+private final class Measurer {
+    let width: CGFloat?
+    let layout = NSLayoutManager()
+    let container: NSTextContainer
+    /// Cleared by every edit; asked again, the layout catches up from the edit on.
+    var size: CGSize?
+
+    init(width: CGFloat?) {
+        self.width = width
+        container = NSTextContainer(
+            size: CGSize(width: width ?? .greatestFiniteMagnitude, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
     }
 }
 
