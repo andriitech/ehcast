@@ -189,9 +189,38 @@ struct DeepLinkTests {
         let request = DeepLinkConsentRequest(name: "Shut Down", key: "system-action/shut-down", asks: true)
         #expect(DeepLinkConsentPolicy.asks(request, source: source, allowed: []))
         #expect(DeepLinkConsentPolicy.asks(request, source: source, allowed: ["system-action/sleep"]))
-        #expect(!DeepLinkConsentPolicy.asks(request, source: source, allowed: [request.key]))
+        let granted = DeepLinkConsentPolicy.grantKey(request.key, from: source)
+        #expect(!DeepLinkConsentPolicy.asks(request, source: source, allowed: [granted]))
         let harmless = DeepLinkConsentRequest(name: "Clipboard History", key: "command/x", asks: false)
         #expect(!DeepLinkConsentPolicy.asks(harmless, source: source, allowed: []))
+    }
+
+    @Test func aQuicklinkGrantNeverSilencesALinkFromOutside() {
+        let request = DeepLinkConsentRequest(name: "Shut Down", key: "system-action:shut-down", asks: true)
+        let granted = DeepLinkConsentPolicy.grantKey(request.key, from: .quicklink)
+        #expect(!DeepLinkConsentPolicy.asks(request, source: .quicklink, allowed: [granted]))
+        #expect(DeepLinkConsentPolicy.asks(request, source: .outside, allowed: [granted]))
+    }
+
+    @Test func anOutsideGrantNeverSilencesAQuicklink() {
+        let request = DeepLinkConsentRequest(name: "Shut Down", key: "system-action:shut-down", asks: true)
+        let granted = DeepLinkConsentPolicy.grantKey(request.key, from: .outside)
+        #expect(granted == request.key)
+        #expect(!DeepLinkConsentPolicy.asks(request, source: .outside, allowed: [granted]))
+        #expect(DeepLinkConsentPolicy.asks(request, source: .quicklink, allowed: [granted]))
+    }
+
+    @Test(arguments: [DeepLinkSource.outside, .quicklink])
+    func aStoredGrantReadsBackAsItsSourceAndKey(_ source: DeepLinkSource) {
+        let key = DeepLinkConsentPolicy.key(entryID: "command:search-files", input: DeepLinkInput(fallbackText: "a"))
+        let grant = DeepLinkConsentPolicy.grant(DeepLinkConsentPolicy.grantKey(key, from: source))
+        #expect(grant.source == source)
+        #expect(grant.key == key)
+    }
+
+    @Test func noRowCanSpellAQuicklinkGrant() {
+        let forged = DeepLinkConsentPolicy.key(entryID: "quicklink|system-action:shut-down", input: .none)
+        #expect(DeepLinkConsentPolicy.grant(forged).source == .outside)
     }
 
     @Test func theQuestionSaysAQuicklinkAskedWhenOneDid() {

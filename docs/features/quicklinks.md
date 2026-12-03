@@ -54,7 +54,8 @@ A `.deeplink` in Tinycast's own scheme never leaves the process: `QuicklinkCoord
 as a link from a web page would, its question saying a quicklink asked: a quicklink's link may have
 been written by a create-quicklink link or arrived by iCloud sync, so having it in the library is not
 consent. **Always Allow** silences a trusted one for that exact target and input, so a link with an
-`{argument}` asks again for each new value. A link to another quicklink is refused before that
+`{argument}` asks again for each new value, and only when a quicklink opens it: the same link from
+a web page still asks. An extension link in the own scheme goes the same way. A link to another quicklink is refused before that
 (`DeepLinkConsentPolicy.mayRun(_:from:)`), since once allowed, one reaching itself would recurse
 forever. See [deeplinks.md](deeplinks.md).
 

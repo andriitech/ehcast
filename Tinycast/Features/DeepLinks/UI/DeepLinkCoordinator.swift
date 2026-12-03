@@ -122,18 +122,25 @@ final class DeepLinkCoordinator {
     }
 
     /// An extension command's row is named only while it is installed; until then, the raw key.
-    private func consentName(forKey key: String) -> String {
-        if key == DeepLink.windowSizeHost { return String(localized: "Custom Size") }
+    private func consentName(forKey stored: String) -> String {
+        let grant = DeepLinkConsentPolicy.grant(stored)
+        guard var pieces = consentPieces(forKey: grant.key) else { return stored }
+        pieces.insert(grant.source.grantLabel, at: 1)
+        return pieces.joined(separator: " · ")
+    }
+
+    /// The target's name first, then what the grant covers of it.
+    private func consentPieces(forKey key: String) -> [String]? {
+        if key == DeepLink.windowSizeHost { return [String(localized: "Custom Size")] }
         if let grant = DeepLinkConsentPolicy.extensionGrant(ofKey: key) {
-            guard let name = hotKeys.displayName?(.extensionCommand(entryID: grant.entryID)) else {
-                return key
+            return hotKeys.displayName?(.extensionCommand(entryID: grant.entryID)).map {
+                [DeepLinkConsentRequest.visible($0)] + grant.details
             }
-            return ([DeepLinkConsentRequest.visible(name)] + grant.details).joined(separator: " · ")
         }
         guard let parts = DeepLinkConsentPolicy.parts(ofKey: key),
             let name = rowName(forEntryID: parts.entryID)
-        else { return key }
-        return parts.input.isEmpty ? name : name + " · " + parts.input.summary
+        else { return nil }
+        return parts.input.isEmpty ? [name] : [name, parts.input.summary]
     }
 
     private func rowName(forEntryID entryID: String) -> String? {
@@ -238,9 +245,8 @@ final class DeepLinkCoordinator {
             case .cancel, .copyInput:
                 return
             case .alwaysAllow:
-                if !settings.allowedDeepLinks.contains(request.key) {
-                    settings.allowedDeepLinks.append(request.key)
-                }
+                let key = DeepLinkConsentPolicy.grantKey(request.key, from: source)
+                if !settings.allowedDeepLinks.contains(key) { settings.allowedDeepLinks.append(key) }
             case .runOnce:
                 break
             }

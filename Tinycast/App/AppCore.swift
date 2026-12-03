@@ -125,8 +125,8 @@ final class AppCore {
                 self.textInjector.captureExpansionContext(target: $0, clipboardHistory: $1)
             },
             copySelection: { [unowned self] in await self.textInjector.copySelection(from: $0) },
-            handlesDeepLink: { [unowned self] in self.deepLinkCoordinator.handles($0) },
-            openDeepLink: { [unowned self] in self.deepLinkCoordinator.open($0, source: $1) },
+            handlesDeepLink: { $0.scheme?.lowercased() == AppURLScheme.current },
+            openDeepLink: { [unowned self] in self.openLink($0, source: $1) },
             sendToMainApp: { [unowned self] action in
                 guard let mainApp = self.mainApp else { return false }
                 mainApp.send(action)
@@ -591,8 +591,14 @@ final class AppCore {
             pendingURLs?.append(url)
             return
         }
+        // Every URL that reaches here came through LaunchServices; a quicklink's own never does.
+        openLink(url, source: .outside)
+    }
+
+    /// Built-in and extension links alike, so a quicklink's extension link asks as a quicklink.
+    private func openLink(_ url: URL, source: DeepLinkSource) {
         if deepLinkCoordinator.handles(url) {
-            deepLinkCoordinator.open(url)
+            deepLinkCoordinator.open(url, source: source)
             return
         }
         guard ExtensionDeepLink.claims(url, scheme: AppURLScheme.current) else { return }
@@ -602,8 +608,7 @@ final class AppCore {
         }
         switch route {
         case .command(let link):
-            // Every URL that reaches here came through LaunchServices; in-app opens never do.
-            extensionCoordinator.runDeepLink(link, source: .outside)
+            extensionCoordinator.runDeepLink(link, source: source)
         case .storeInstall(let install):
             extensionCoordinator.showStoreInstall(install)
         }

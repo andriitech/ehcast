@@ -9,9 +9,24 @@ enum DeepLinkConsentPolicy {
 
     /// No source skips the question: a quicklink may have come from a page or by iCloud sync.
     static func asks(_ request: DeepLinkConsentRequest, source: DeepLinkSource, allowed: [String]) -> Bool {
+        request.asks && !allowed.contains(grantKey(request.key, from: source))
+    }
+
+    /// `|` is never in an encoded row, so no link from outside can spell a quicklink's grant.
+    private static let quicklinkGrantPrefix = "quicklink|"
+
+    /// What Always Allow stores: a grant chosen for one source never silences the other.
+    static func grantKey(_ key: String, from source: DeepLinkSource) -> String {
         switch source {
-        case .outside, .quicklink: request.asks && !allowed.contains(request.key)
+        case .outside: key
+        case .quicklink: quicklinkGrantPrefix + key
         }
+    }
+
+    /// The source a stored grant was chosen for, and the key it covers.
+    static func grant(_ stored: String) -> (source: DeepLinkSource, key: String) {
+        guard stored.hasPrefix(quicklinkGrantPrefix) else { return (.outside, stored) }
+        return (.quicklink, String(stored.dropFirst(quicklinkGrantPrefix.count)))
     }
 
     /// A quicklink reaching a quicklink could reach itself, and once allowed that never unwinds.

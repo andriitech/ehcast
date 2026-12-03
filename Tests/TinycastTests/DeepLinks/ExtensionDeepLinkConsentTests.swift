@@ -44,7 +44,17 @@ struct ExtensionDeepLinkConsentTests {
     @Test func aLinkAQuicklinkOpensAsksAsOneFromOutside() throws {
         let request = try Self.request(Self.base + "?launchType=background&" + Self.arguments)
         #expect(DeepLinkConsentPolicy.asks(request, source: .quicklink, allowed: []))
-        #expect(!DeepLinkConsentPolicy.asks(request, source: .quicklink, allowed: [request.key]))
+        #expect(DeepLinkConsentPolicy.asks(request, source: .quicklink, allowed: [request.key]))
+        let granted = DeepLinkConsentPolicy.grantKey(request.key, from: .quicklink)
+        #expect(!DeepLinkConsentPolicy.asks(request, source: .quicklink, allowed: [granted]))
+        #expect(DeepLinkConsentPolicy.asks(request, source: .outside, allowed: [granted]))
+    }
+
+    @Test func anExtensionLinkFromAQuicklinkAsksInQuicklinkWords() throws {
+        let message = try Self.request(Self.base + "?" + Self.arguments).message(from: .quicklink)
+        #expect(message.hasPrefix("A quicklink asked Tinycast to run this with:\n"))
+        #expect(message.contains("GitHub"))
+        #expect(!message.contains("web page"))
     }
 
     @Test func theQuestionNamesTheCommandAndItsExtension() throws {

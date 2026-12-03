@@ -299,6 +299,18 @@ struct QuicklinkCoordinatorTests {
         #expect(scenario.interactions.deepLinks.map(\.source) == [.quicklink])
     }
 
+    @Test func ownSchemeExtensionLinkRoutesInternallyAsAQuicklinkLink() async throws {
+        let destination = "tinycast://extensions/octo/github/search-issues?arguments=%7B%7D"
+        let scenario = try makeScenario(template: destination)
+        scenario.interactions.handledDeepLink = URL(string: destination)
+
+        await scenario.coordinator.openQuicklink(id: scenario.quicklink.id)?.value
+
+        #expect(scenario.interactions.launched.isEmpty)
+        #expect(scenario.interactions.deepLinks.map(\.url.absoluteString) == [destination])
+        #expect(scenario.interactions.deepLinks.map(\.source) == [.quicklink])
+    }
+
     @Test(arguments: [
         (HotKeyAction.systemAction(id: .shutDown), DeepLinkInput.none),
         (.customCommand(id: UUID()), DeepLinkInput(arguments: .positional(["; rm -rf ~"])))

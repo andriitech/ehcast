@@ -680,7 +680,8 @@ as `<extension>/<command>`; three-segment command links keep running even with t
 A command link from outside asks before it runs, through the same question a built-in's link asks
 (`DeepLinkCoordinator.runAfterConsent`), with or without input: the page picked third-party code.
 `AppCore.handleOpenURL` passes `source: .outside`, since every URL it gets came through
-LaunchServices. The question names the command and its extension, shows every part of the input
+LaunchServices; a quicklink's own-scheme command link is routed in-process as `source: .quicklink`,
+so it asks in a quicklink's words and its grant never covers the link from outside. The question names the command and its extension, shows every part of the input
 labelled (`ExtensionDeepLink.consentParts`), and says when `launchType=background` will run it
 unseen. Always Allow stores `ExtensionDeepLink.consentKey(entryID:)`: the resolved command's row
 with its exact `arguments`, `context` as the link spelled it, `fallbackText` and launch type.

@@ -173,13 +173,18 @@ Always Allow stores `DeepLinkConsentPolicy.key(entryID:input:)`: the row alone, 
 exact input, the row's ID percent-encoded so a `?` in a snippet path cannot fake the split. A grant
 never covers different input, so a Karabiner key with fixed text asks once and an attacker's text
 still asks. A search link's row is `search`. A size spelled out in a link is one target,
-`window-size`, whatever the size.
+`window-size`, whatever the size. A grant holds for the source it was chosen at
+(`DeepLinkConsentPolicy.grantKey(_:from:)`): an outside grant is the key itself, a quicklink's is
+the key behind `quicklink|`, which no encoded row can spell. So the reader allowing their own
+quicklink never lets a web page run the same link unasked, nor the reverse. Settings names each
+grant's source next to its target.
 Destructive system actions still ask their own question after it. One question shows at a time: a
 link that arrives meanwhile is logged and dropped. The gate is checked again after the answer, so a
 feature turned off during the question still wins.
 
-A link Tinycast opens itself (a quicklink whose link is the channel's own scheme) runs in-process,
-never through LaunchServices, with `source: .quicklink`. `DeepLinkConsentPolicy.asks` lets no source
+A link Tinycast opens itself (a quicklink whose link is the channel's own scheme, an extension's
+included) runs in-process through `AppCore.openLink(_:source:)`, never through LaunchServices, with
+`source: .quicklink`. `DeepLinkConsentPolicy.asks` lets no source
 skip the question: a create-quicklink link or iCloud sync may have written it, so it asks like any
 other link until the reader chooses Always Allow. Its question opens "A quicklink asked Tinycast to
 run this" rather than naming an app or web page.
