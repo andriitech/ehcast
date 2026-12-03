@@ -58,7 +58,9 @@ enum RaycastScriptImport {
 
     /// The line lands unquoted in zsh, so one `;` or `$(` would run code the file never shows.
     private static func isInertShellWord(_ word: Substring) -> Bool {
-        word.unicodeScalars.allSatisfy { scalar in
+        // zsh's EQUALS turns a leading `=` into a PATH lookup; mid-word it stays literal.
+        guard !word.hasPrefix("=") else { return false }
+        return word.unicodeScalars.allSatisfy { scalar in
             scalar.isASCII
                 && (CharacterSet.alphanumerics.contains(scalar) || inertPunctuation.contains(scalar))
         }
