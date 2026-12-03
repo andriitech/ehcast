@@ -189,14 +189,18 @@ final class CustomCommandCoordinator: CustomCommandHandling {
         store.remove(id: id)
     }
 
+    /// A `gated` command stays, but loses any shortcut or alias bound to the code it replaced.
     @discardableResult
-    func replaceCustomCommands(_ commands: [CustomCommand]) -> Int {
+    func replaceCustomCommands(_ commands: [CustomCommand], gating gated: Set<UUID>) -> Int {
         let previous = Dictionary(uniqueKeysWithValues: store.commands.map { ($0.id, $0) })
         let count = store.replace(with: commands)
         let liveIDs = Set(store.commands.map(\.id))
         let removed = Set(previous.keys).subtracting(liveIDs)
         let removedEntryIDs = Set(removed.compactMap { previous[$0]?.entryID })
         removeCustomCommandReferences(ids: removed, entryIDs: removedEntryIDs)
+        let unbound = gated.intersection(liveIDs)
+        unbindShortcuts(ids: unbound)
+        aliases.removeKeys(Set(unbound.compactMap { store.command(id: $0)?.entryID }))
         return count
     }
 
@@ -363,16 +367,20 @@ final class CustomCommandCoordinator: CustomCommandHandling {
     }
 
     private func removeCustomCommandReferences(ids: Set<UUID>, entryIDs: Set<String>) {
-        for id in ids {
-            let action = HotKeyAction.customCommand(id: id)
-            if hotKeys.recordingAction == action { hotKeys.recordingAction = nil }
-            hotKeys.setBinding(nil, for: action)
-        }
+        unbindShortcuts(ids: ids)
         favorites.remove(keys: entryIDs)
         visibility.removeItemKeys(entryIDs)
         aliases.removeKeys(entryIDs)
         for entryID in entryIDs {
             ranking.reset(itemKey: entryID)
+        }
+    }
+
+    private func unbindShortcuts(ids: Set<UUID>) {
+        for id in ids {
+            let action = HotKeyAction.customCommand(id: id)
+            if hotKeys.recordingAction == action { hotKeys.recordingAction = nil }
+            hotKeys.setBinding(nil, for: action)
         }
     }
 

@@ -130,6 +130,8 @@ struct SettingsBackup: Codable {
         var windowLayouts = 0
         var windowRooms = 0
         var customWindowSizes = 0
+        /// Carried across slices, so a later one cannot alias what an earlier one gated.
+        var gatedCustomCommands: Set<UUID> = []
     }
 }
 

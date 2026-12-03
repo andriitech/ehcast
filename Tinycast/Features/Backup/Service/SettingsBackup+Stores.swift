@@ -138,9 +138,16 @@ extension SettingsBackup {
     }
 
     func apply(to core: AppCore, into summary: inout ApplySummary) {
+        let screened = screeningCustomCommands(against: core.customCommands.commands)
+        summary.gatedCustomCommands.formUnion(screened.gated)
+        screened.backup.applyScreened(to: core, into: &summary)
+    }
+
+    private func applyScreened(to core: AppCore, into summary: inout ApplySummary) {
         if let s = settings { summary.settingsFields += applySettings(s, to: core) }
         if let customCommands {
-            summary.customCommands += core.customCommandCoordinator.replaceCustomCommands(customCommands)
+            summary.customCommands += core.customCommandCoordinator.replaceCustomCommands(
+                customCommands, gating: summary.gatedCustomCommands)
         }
         // Before the hotkeys, so a restored binding has its quicklink to attach to.
         if let quicklinks {
@@ -170,7 +177,8 @@ extension SettingsBackup {
             summary.hiddenItems += items.count
         }
         if let launcherAliases {
-            core.aliases.replace(launcherAliases)
+            core.aliases.replace(
+                Self.launcherAliases(launcherAliases, excluding: summary.gatedCustomCommands))
             // Counted after the store, which drops blanks the file may carry.
             summary.aliases += core.aliases.aliases.count
         }

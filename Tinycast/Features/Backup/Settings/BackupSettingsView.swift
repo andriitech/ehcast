@@ -256,7 +256,8 @@ struct BackupSettingsView: View {
     }
 
     private func runBackupImport() {
-        guard let preview, !importingBackup, !importSelection.isEmpty else { return }
+        guard let preview, let file = backupFile, !importingBackup, !importSelection.isEmpty
+        else { return }
         importingBackup = true
         let categories = importSelection
         Task {
@@ -265,13 +266,13 @@ struct BackupSettingsView: View {
                 backupFile = nil
                 importingBackup = false
             }
-            if categories.contains(.customCommands) {
-                guard
-                    await BackupActions.confirmExecutableImport(
-                        core: core, commands: preview.customCommands, shortcuts: preview.globalShortcuts)
-                else { return }
-            }
             do {
+                if categories.contains(.customCommands) {
+                    let commands = try await BackupActions.readCustomCommands(
+                        at: file, expecting: preview)
+                    guard await BackupActions.confirmExecutableImport(core: core, commands: commands)
+                    else { return }
+                }
                 let message = try await mainApp.runBackup(.apply(preview.id, categories))
                 backupStatus = .success(message)
             } catch is CancellationError {

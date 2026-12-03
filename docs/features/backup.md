@@ -28,6 +28,15 @@ forgotten.
   `slice(for:)`, so a crafted `settings.json` that also names custom commands cannot restore them
   unless **Custom Commands** is ticked and `confirmExecutableImport` is answered. `BackupArchiveTests`
   writes one file holding every field under each category's name and checks what each reads back.
+- **An import never grants trust to shell code.** `screeningCustomCommands(against:)` compares each
+  incoming command with the library: one that runs the same code (command, working directory, shell
+  environment) under the same ID is restored as it was, and may add a confirmation but never lift
+  one. Every other command arrives with `requiresConfirmation` on and without its shortcut; the
+  coordinator unbinds any shortcut and alias the old code had, and `ApplySummary.gatedCustomCommands`
+  carries the IDs to Settings & Shortcuts so its aliases cannot name one either. Before any of that,
+  `confirmExecutableImport` lists each command's name and code. Settings holds only the preview's
+  counts, so it extracts `custom-commands.json` alone to build that list, and refuses the import if
+  what it reads does not match the counts the main app staged.
 - **No absolute path may enter a `.tinycast`.** A clip's `imagePath` names a file on the Mac that wrote
   it, so `BackupClipboardItem` carries a bundle-relative `imageName` instead. `BackupArchiveTests`
   asserts the produced file contains neither `/Users` nor `/Library`, the analogue of
@@ -59,6 +68,7 @@ forgotten.
 | `Model/BackupClipboardItem.swift`                         | The portable clip, with no path in it                                                  |
 | `Model/SettingsBackup.swift`                              | The settings, hotkey payloads, one slice per JSON category, and their `Codable` shape  |
 | `Model/SettingsBackupCoverage.swift`                      | The coverage declaration checked by `SettingsBackupTests`                                            |
+| `Model/SettingsBackup+CommandScreening.swift`             | Which imported commands are gated, their aliases, and the dialog's listing             |
 | `Model/RaycastImport.swift`                               | The importable categories, the `Result` and its per-category trim                      |
 | `Model/RaycastImportError.swift`                          | The three failures an import reports                                                   |
 | `Service/BackupStaging.swift`                             | One scratch tree, created on init and removed on discard                               |
@@ -148,7 +158,8 @@ Per category:
 
 - **Settings & Shortcuts** merge field by field.
 - **Quicklinks**, **Custom Commands** and **Window Management** replace their libraries, then bind the
-  shortcuts their slice carries. Importing custom commands hits `confirmExecutableImport` first.
+  shortcuts their slice carries. Importing custom commands hits `confirmExecutableImport` first, and a
+  new or changed command keeps no shortcut or alias and asks before every run (see Invariants).
 - **Clipboard** streams through `ClipboardStore.importStoredItems`, off the main actor and on its own
   connection: a restored history runs past the memory window and must never sit in memory or freeze the
   UI. A row is deduped on its text, or on the path its image takes; the blob keeps the name the bundle
