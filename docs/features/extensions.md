@@ -459,6 +459,12 @@ off no directory is scanned, no launcher row is published and no JavaScript cont
 on confirms first: it is consent to run third-party code, and a running command holds a JavaScript
 engine in memory until you leave it, which is the one standing cost this app has.
 
+That confirmation states the access plainly, because nothing narrows it: an extension runs in
+Tinycast's own process, so it can read and change files, run commands, read the clipboard and the
+selected text, and use every privacy grant Tinycast holds (Accessibility, Full Disk Access, camera,
+microphone). The GitHub install panel says the same beside its build-script warning; keep both in
+step with what the runtime exposes.
+
 `Show in launcher` is separate, and independent: it decides whether the commands reach launcher search
 at all, without unloading anything. Below it, each extension has a `Show in launcher` switch of its
 own, and each command a checkbox beside its shortcut: an extension ships many commands, and a user

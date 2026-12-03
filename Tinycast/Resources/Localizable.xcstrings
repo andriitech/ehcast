@@ -58567,58 +58567,6 @@
         }
       }
     },
-    "Extensions are third-party JavaScript, run on this Mac. A running command holds a JavaScript engine in memory until you leave it — expect Tinycast to use noticeably more RAM while one is open." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Erweiterungen sind JavaScript von Drittanbietern, das auf diesem Mac ausgeführt wird. Ein laufender Befehl hält eine JavaScript-Engine im Speicher, bis du ihn verlässt – rechne damit, dass Tinycast spürbar mehr RAM verbraucht, solange einer geöffnet ist."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Las extensiones son JavaScript de terceros que se ejecuta en este Mac. Un comando en ejecución mantiene un motor de JavaScript en memoria hasta que sales de él; Tinycast usará notablemente más RAM mientras haya uno abierto."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les extensions sont du JavaScript tiers, exécuté sur ce Mac. Une commande en cours d’exécution garde un moteur JavaScript en mémoire jusqu’à ce que vous la quittiez ; attendez-vous à ce que Tinycast utilise nettement plus de RAM tant qu’elle est ouverte."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "拡張機能はサードパーティのJavaScriptで、このMac上で実行されます。実行中のコマンドは、終了するまでJavaScriptエンジンをメモリに保持するため、開いている間はTinycastのRAM使用量が目に見えて増えます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "확장 프로그램은 이 Mac에서 실행되는 서드 파티 JavaScript입니다. 실행 중인 명령은 종료할 때까지 JavaScript 엔진을 메모리에 유지하므로, 명령이 열려 있는 동안 Tinycast의 RAM 사용량이 눈에 띄게 늘어날 수 있습니다."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "As extensões são JavaScript de terceiros, executado neste Mac. Um comando em execução mantém um mecanismo JavaScript na memória até você sair dele — espere que o Tinycast use bem mais RAM enquanto um estiver aberto."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Расширения — это сторонний код JavaScript, выполняемый на этом Mac. Запущенная команда держит движок JavaScript в памяти, пока вы её не покинете, поэтому пока она открыта, Tinycast использует заметно больше оперативной памяти."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "扩展是在这台 Mac 上运行的第三方 JavaScript。运行中的命令会在内存中保留一个 JavaScript 引擎，直到你离开它，因此在其打开期间，Tinycast 会明显占用更多内存。"
-          }
-        }
-      }
-    },
     "Extensions are third-party code, so they and their data stay on this Mac." : {
       "localizations" : {
         "de" : {
@@ -58667,6 +58615,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "扩展是第三方代码，因此扩展及其数据会保留在这台 Mac 上。"
+          }
+        }
+      }
+    },
+    "Extensions run inside Tinycast with all of its access. They can read and change your files, run commands, read your clipboard and selected text, and use every permission you've given Tinycast, such as Accessibility, Full Disk Access, the camera and the microphone. Install extensions only from people you trust. A running command also uses noticeably more memory until you leave it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erweiterungen laufen in Tinycast mit allen seinen Zugriffsrechten. Sie können deine Dateien lesen und ändern, Befehle ausführen, deine Zwischenablage und markierten Text lesen und jede Berechtigung nutzen, die du Tinycast erteilt hast, etwa Bedienungshilfen, Festplattenvollzugriff, Kamera und Mikrofon. Installiere Erweiterungen nur von Personen, denen du vertraust. Ein laufender Befehl braucht außerdem spürbar mehr Speicher, bis du ihn verlässt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las extensiones se ejecutan dentro de Tinycast con todo su acceso. Pueden leer y modificar tus archivos, ejecutar comandos, leer tu portapapeles y el texto seleccionado, y usar cualquier permiso que hayas dado a Tinycast, como Accesibilidad, Acceso total al disco, la cámara y el micrófono. Instala extensiones solo de personas de confianza. Además, un comando en ejecución usa notablemente más memoria hasta que sales de él."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les extensions s’exécutent dans Tinycast avec tous ses accès. Elles peuvent lire et modifier vos fichiers, exécuter des commandes, lire votre presse-papiers et le texte sélectionné, et utiliser chaque autorisation accordée à Tinycast, comme l’accessibilité, l’accès complet au disque, la caméra et le micro. N’installez des extensions que de personnes en qui vous avez confiance. Une commande en cours d’exécution utilise aussi nettement plus de mémoire jusqu’à ce que vous la quittiez."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拡張機能はTinycastの中で、Tinycastと同じアクセス権をすべて持って実行されます。ファイルの読み取りと変更、コマンドの実行、クリップボードや選択中のテキストの読み取りができ、アクセシビリティ、フルディスクアクセス、カメラ、マイクなど、Tinycastに許可したすべての権限を使用できます。拡張機能は信頼できる人が作ったものだけをインストールしてください。また、実行中のコマンドは終了するまでメモリ使用量が目に見えて増えます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "확장 프로그램은 Tinycast 안에서 Tinycast의 모든 접근 권한을 가지고 실행됩니다. 파일을 읽고 변경하고, 명령을 실행하고, 클립보드와 선택한 텍스트를 읽을 수 있으며, 손쉬운 사용, 전체 디스크 접근 권한, 카메라, 마이크 등 Tinycast에 허용한 모든 권한을 사용할 수 있습니다. 신뢰하는 사람이 만든 확장 프로그램만 설치하십시오. 또한 실행 중인 명령은 종료할 때까지 메모리를 눈에 띄게 더 사용합니다."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As extensões são executadas dentro do Tinycast com todo o acesso dele. Elas podem ler e alterar seus arquivos, executar comandos, ler a área de transferência e o texto selecionado, e usar todas as permissões que você deu ao Tinycast, como Acessibilidade, Acesso Total ao Disco, a câmera e o microfone. Instale extensões somente de pessoas em quem você confia. Um comando em execução também usa bem mais memória até você sair dele."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расширения работают внутри Tinycast со всеми его правами доступа. Они могут читать и изменять ваши файлы, выполнять команды, читать буфер обмена и выделенный текст и пользоваться любым разрешением, которое вы дали Tinycast, например универсальным доступом, полным доступом к диску, камерой и микрофоном. Устанавливайте расширения только от тех, кому доверяете. Кроме того, запущенная команда заметно увеличивает расход памяти, пока вы её не покинете."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "扩展在 Tinycast 内部运行，拥有 Tinycast 的全部访问权限。它们可以读取和更改你的文件、运行命令、读取剪贴板和所选文本，并使用你授予 Tinycast 的所有权限，例如辅助功能、完全磁盘访问权限、摄像头和麦克风。请仅安装来自你信任的人的扩展。此外，运行中的命令在你离开之前会明显占用更多内存。"
           }
         }
       }
@@ -70721,54 +70721,54 @@
         }
       }
     },
-    "Installing runs your package manager and the extension's own build script. Install only from someone you trust." : {
+    "Installing runs your package manager and the extension's own build script. The extension then runs with all of Tinycast's access to your files, commands and permissions. Install only from people you trust." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Beim Installieren werden dein Paketmanager und das eigene Build-Skript der Erweiterung ausgeführt. Installiere nur von jemandem, dem du vertraust."
+            "value" : "Beim Installieren werden dein Paketmanager und das eigene Build-Skript der Erweiterung ausgeführt. Danach läuft die Erweiterung mit allen Zugriffsrechten von Tinycast auf deine Dateien, Befehle und Berechtigungen. Installiere nur von Personen, denen du vertraust."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La instalación ejecuta tu gestor de paquetes y el propio script de compilación de la extensión. Instala solo de alguien de confianza."
+            "value" : "La instalación ejecuta tu gestor de paquetes y el propio script de compilación de la extensión. Después, la extensión se ejecuta con todo el acceso de Tinycast a tus archivos, comandos y permisos. Instala solo de personas de confianza."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’installation exécute votre gestionnaire de paquets et le script de compilation propre à l’extension. N’installez que depuis une source de confiance."
+            "value" : "L’installation exécute votre gestionnaire de paquets et le script de compilation propre à l’extension. L’extension s’exécute ensuite avec tous les accès de Tinycast à vos fichiers, commandes et autorisations. N’installez que depuis des personnes en qui vous avez confiance."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "インストールすると、パッケージマネージャと拡張機能自体のビルドスクリプトが実行されます。信頼できる提供元からのみインストールしてください。"
+            "value" : "インストールすると、パッケージマネージャと拡張機能自体のビルドスクリプトが実行されます。その後、拡張機能はファイル、コマンド、権限に対するTinycastのアクセス権をすべて持って実行されます。信頼できる人が作ったものだけをインストールしてください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "설치하면 패키지 관리자와 확장 프로그램 자체의 빌드 스크립트가 실행됩니다. 신뢰하는 사용자의 확장 프로그램만 설치하십시오."
+            "value" : "설치하면 패키지 관리자와 확장 프로그램 자체의 빌드 스크립트가 실행됩니다. 이후 확장 프로그램은 파일, 명령, 권한에 대한 Tinycast의 모든 접근 권한을 가지고 실행됩니다. 신뢰하는 사람이 만든 확장 프로그램만 설치하십시오."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A instalação executa seu gerenciador de pacotes e o próprio script de compilação da extensão. Instale somente de alguém em quem você confia."
+            "value" : "A instalação executa seu gerenciador de pacotes e o próprio script de compilação da extensão. Depois, a extensão é executada com todo o acesso do Tinycast aos seus arquivos, comandos e permissões. Instale somente de pessoas em quem você confia."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Установка запускает ваш менеджер пакетов и собственный сценарий сборки расширения. Устанавливайте только от тех, кому доверяете."
+            "value" : "Установка запускает ваш менеджер пакетов и собственный сценарий сборки расширения. После этого расширение работает со всеми правами доступа Tinycast к вашим файлам, командам и разрешениям. Устанавливайте только от тех, кому доверяете."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "安装时会运行你的包管理器和扩展自带的构建脚本。请仅从你信任的来源安装。"
+            "value" : "安装时会运行你的包管理器和扩展自带的构建脚本。之后，扩展会以 Tinycast 对你的文件、命令和权限的全部访问权限运行。请仅从你信任的人那里安装。"
           }
         }
       }
