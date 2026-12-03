@@ -241,8 +241,11 @@ sign-in; it does not revoke the provider-side grant.
 `MCPToolName` is the one place a server's handle and a tool's own name become a single identifier the
 providers accept: `slug__tool`, sanitized to `[A-Za-z0-9_-]` and capped at 64 characters, OpenAI's
 limit and the tighter of the two. When it has to trim, the handle is the half that survives, because
-it is what routes the call back. `MCPTool.aiTool` also carries the display pair (the server's title
-and the tool's own name), so the AI layer renders a row without ever parsing a wire name.
+it is what routes the call back. Because that makes the tail lossy, `MCPToolName.resolve` maps a
+call back to the one listed tool with that wire name, and its own name is what is called, consented
+to and granted; a wire name two listed tools collapse into is refused. `MCPTool.aiTool` also
+carries the display pair (the server's title and the tool's own name), so the AI layer renders a row
+without ever parsing a wire name.
 
 ## The loop
 

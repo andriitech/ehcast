@@ -130,19 +130,24 @@ final class MCPCoordinator {
         else {
             return .failure(call.id, "That tool is no longer connected.")
         }
+        let tool: MCPTool
+        switch MCPToolName.resolve(call.name, among: connection.tools) {
+        case .tool(let resolved): tool = resolved
+        case .missing: return .failure(call.id, "That tool is no longer connected.")
+        case .ambiguous:
+            return .failure(call.id, "That name matches more than one of the server's tools.")
+        }
         let arguments = JSONValue(data: Data(call.arguments.utf8)) ?? .object([:])
-        // The tool the server will run, not the first whose sanitized wire name happens to match.
-        let access = connection.tools.first { $0.name == route.tool }?.access ?? .writes
         guard
             await isPermitted(
-                server, tool: route.tool, access: access,
+                server, tool: tool.name, access: tool.access,
                 arguments: MCPToolCallPreview(arguments: arguments), in: chat)
         else {
             return .failure(call.id, "The user declined this tool call.")
         }
         manager.markUsed()
         do {
-            let (content, isError) = try await connection.call(route.tool, arguments: arguments)
+            let (content, isError) = try await connection.call(tool.name, arguments: arguments)
             return AIToolResult(callID: call.id, content: content, isError: isError)
         } catch {
             return .failure(call.id, error.localizedDescription)

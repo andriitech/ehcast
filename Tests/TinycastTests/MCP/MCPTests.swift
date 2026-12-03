@@ -103,6 +103,34 @@ struct MCPTests {
         #expect(MCPToolName.parse(long)?.slug == "github")
     }
 
+    /// A wire name's tail is sanitized and trimmed, so the call goes out under the listed name.
+    @Test(arguments: [
+        "files.read", "lire_le_café", "ファイル読む", "read_" + String(repeating: "x", count: 70)
+    ])
+    func aCallResolvesToTheNameTheServerListed(_ name: String) throws {
+        let tools = [Self.tool(name), Self.tool("write_file"), Self.tool(name, slug: "other")]
+        let wire = MCPToolName.compose(slug: "fs", tool: name)
+        #expect(MCPToolName.parse(wire)?.tool != name, "the parsed tail is not a name to call")
+        #expect(MCPToolName.resolve(wire, among: tools) == .tool(tools[0]))
+    }
+
+    @Test func aWireNameTwoListedToolsShareIsNeverGuessed() {
+        let tools = [Self.tool("files.read"), Self.tool("files_read"), Self.tool("files read")]
+        #expect(MCPToolName.resolve("fs__files_read", among: tools) == .ambiguous)
+    }
+
+    @Test func aWireNameNoListedToolHasIsMissing() {
+        let tools = [Self.tool("read_file")]
+        #expect(MCPToolName.resolve("fs__write_file", among: tools) == .missing)
+        #expect(MCPToolName.resolve("other__read_file", among: tools) == .missing)
+    }
+
+    private static func tool(_ name: String, slug: String = "fs") -> MCPTool {
+        MCPTool(
+            serverID: UUID(), serverSlug: slug, serverTitle: slug, name: name, description: "",
+            inputSchema: .object([:]), access: MCPToolAccess(annotations: nil))
+    }
+
     // MARK: Tool lists
 
     @Test func aListedToolWithoutANameIsDroppedAndTheRestAreRoutable() throws {
