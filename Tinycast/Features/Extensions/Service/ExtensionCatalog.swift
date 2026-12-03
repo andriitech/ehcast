@@ -18,11 +18,25 @@ struct InstalledExtension: Sendable, Hashable, Identifiable {
     /// Assets usually live in `assets/`, but a few manifests point at the extension root.
     var iconPath: String? {
         guard let icon = manifest.icon else { return nil }
-        let candidates = [
-            directory.appendingPathComponent("assets").appendingPathComponent(icon),
-            directory.appendingPathComponent(icon)
-        ]
-        return candidates.first { FileManager.default.fileExists(atPath: $0.path) }?.path
+        return containedFile(
+            among: [
+                directory.appendingPathComponent("assets").appendingPathComponent(icon),
+                directory.appendingPathComponent(icon)
+            ])
+    }
+
+    func commandIconPath(_ command: ExtensionCommand) -> String? {
+        guard let icon = command.icon else { return nil }
+        return containedFile(
+            among: [directory.appendingPathComponent("assets").appendingPathComponent(icon)])
+    }
+
+    /// The manifest is untrusted, so an icon that resolves outside the extension is no icon.
+    private func containedFile(among candidates: [URL]) -> String? {
+        candidates.first {
+            ExtensionCatalog.isInside($0, of: directory)
+                && FileManager.default.fileExists(atPath: $0.path)
+        }?.path
     }
 
     var assetsPath: String { directory.appendingPathComponent("assets").path }
@@ -296,6 +310,13 @@ enum ExtensionCatalog {
         let name = url.lastPathComponent
         guard !name.isEmpty, name != ".", name != "..", !name.contains("/") else { return false }
         return canonicalComponents(of: url.deletingLastPathComponent()) == canonicalComponents(of: root)
+    }
+
+    /// Strictly below `root` once `..` and links resolve, so a manifest path can't reach past it.
+    nonisolated static func isInside(_ url: URL, of root: URL) -> Bool {
+        let base = canonicalComponents(of: root)
+        let resolved = canonicalComponents(of: url)
+        return resolved.count > base.count && resolved.starts(with: base)
     }
 
     /// A relative link that stays inside survives a copy, as `node_modules/.bin` needs; nothing else.

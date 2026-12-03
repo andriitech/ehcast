@@ -532,6 +532,8 @@ crafted `..` is never installed, scanned, run or uninstalled, and install and un
 that what they replace or remove is a direct entry of its own root. **No copied file may link out of
 the package**: an absolute link, or a relative one that climbs above it, refuses the install. A store
 archive is checked the same way as soon as `ditto` unpacks it, since `ditto` keeps links as they are.
+An extension's or a command's `icon` is a manifest path too, so one that resolves outside the
+extension's directory, through `..` or a link, shows no icon rather than an arbitrary local file.
 A relative link that stays inside, as in `node_modules/.bin`, is kept.
 
 ## Installing from GitHub

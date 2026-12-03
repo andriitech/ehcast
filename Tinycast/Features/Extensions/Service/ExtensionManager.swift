@@ -204,16 +204,10 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
         if let appearance {
             return .tile(symbol: appearance.symbol, tint: SettingsTab.extensions.tint)
         }
-        guard let path = commandIconPath(command, in: owner) ?? owner.iconPath else {
+        guard let path = owner.commandIconPath(command) ?? owner.iconPath else {
             return .symbol("puzzlepiece.extension")
         }
         return .artwork(path: path, extent: ExtensionIconCache.extent)
-    }
-
-    private func commandIconPath(_ command: ExtensionCommand, in owner: InstalledExtension) -> String? {
-        guard let icon = command.icon else { return nil }
-        let candidate = owner.directory.appendingPathComponent("assets").appendingPathComponent(icon)
-        return FileManager.default.fileExists(atPath: candidate.path) ? candidate.path : nil
     }
 
     // MARK: - Install / uninstall
