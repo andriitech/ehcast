@@ -7,14 +7,26 @@ enum MCPVisibleText {
     /// Scalars of a tool name or server title shown once escaped, so a name cannot fill a dialog.
     static let nameLimit = 80
 
-    /// A tool name or server title on one line, cut with an ellipsis past `nameLimit`.
-    static func name(_ string: String) -> String {
-        let (body, isCut) = escaped(string, limit: nameLimit, quotingJSON: false)
+    /// Every localization quotes a tool name, so no quote mark of its own may close those quotes.
+    static func toolName(_ string: String) -> String {
+        oneLine(string, spellingQuotes: true)
+    }
+
+    /// A title's smart apostrophe is common, and it still cannot add a line, so its quotes stay.
+    static func title(_ string: String) -> String {
+        oneLine(string, spellingQuotes: false)
+    }
+
+    private static func oneLine(_ string: String, spellingQuotes: Bool) -> String {
+        let (body, isCut) = escaped(
+            string, limit: nameLimit, quotingJSON: false, spellingQuotes: spellingQuotes)
         return isCut ? body + "…" : body
     }
 
     /// Line breaks and invisible scalars spelled out; `quotingJSON` also escapes `"` and `\`.
-    static func escaped(_ string: String, limit: Int?, quotingJSON: Bool) -> (String, isCut: Bool) {
+    static func escaped(
+        _ string: String, limit: Int?, quotingJSON: Bool, spellingQuotes: Bool = false
+    ) -> (String, isCut: Bool) {
         var result = ""
         var length = 0
         var marks = 0
@@ -29,7 +41,9 @@ enum MCPVisibleText {
             case "\r": piece = "\\r"
             case "\t": piece = "\\t"
             default:
-                if isInvisible(scalar) || marks > stackedMarkLimit {
+                if isInvisible(scalar) || marks > stackedMarkLimit
+                    || spellingQuotes && isTypographicQuote(scalar)
+                {
                     piece = String(scalar).utf16.map { unit in
                         let hex = String(unit, radix: 16, uppercase: true)
                         return "\\u" + String(repeating: "0", count: 4 - hex.count) + hex
@@ -44,6 +58,11 @@ enum MCPVisibleText {
             length += pieceLength
         }
         return (result, false)
+    }
+
+    /// ASCII quotes stay: no localization quotes a tool name with them.
+    private static func isTypographicQuote(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.properties.isQuotationMark && scalar != "\"" && scalar != "'"
     }
 
     static func isInvisible(_ scalar: Unicode.Scalar) -> Bool {
