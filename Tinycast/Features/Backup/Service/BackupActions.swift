@@ -75,33 +75,13 @@ enum BackupActions {
                     manifest.categories.contains(.customCommands)
                     ? SettingsBackup.read(.customCommands, from: bundle) : nil
                 let preview = BackupPreview(
-                    id: id, manifest: manifest, customCommands: commands?.customCommands?.count ?? 0,
-                    globalShortcuts: commands?.hotkeys?.customCommands?.count ?? 0)
+                    id: id, manifest: manifest, commands: SettingsBackup.CommandListing(commands))
                 return (staging, preview)
             } catch {
                 staging.discard()
                 throw error
             }
         }.value
-    }
-
-    /// Settings holds only the preview's counts, so it reads the commands itself for the dialog.
-    static func readCustomCommands(
-        at file: URL, expecting preview: BackupPreview
-    ) async throws -> SettingsBackup? {
-        let slice = try await Task.detached(priority: .userInitiated) {
-            let staging = try BackupStaging()
-            defer { staging.discard() }
-            try BackupArchive.open(
-                file: file, into: staging.root,
-                only: [BackupCategory.customCommands.descriptor.subpath])
-            return SettingsBackup.read(.customCommands, from: staging.bundle)
-        }.value
-        // The main app applies its own staged copy, so the dialog must describe that same file.
-        guard (slice?.customCommands?.count ?? 0) == preview.customCommands,
-            (slice?.hotkeys?.customCommands?.count ?? 0) == preview.globalShortcuts
-        else { throw BackupArchive.ArchiveError.cannotRead }
-        return slice
     }
 
     static func runExportCommand(core: AppCore) async {
@@ -124,10 +104,9 @@ enum BackupActions {
         do {
             let (staging, preview) = try await openBackup(at: file)
             defer { staging.discard() }
-            let commands =
-                preview.manifest.categories.contains(.customCommands)
-                ? SettingsBackup.read(.customCommands, from: staging.bundle) : nil
-            guard await confirmExecutableImport(core: core, commands: commands) else { return }
+            if preview.manifest.categories.contains(.customCommands) {
+                guard await confirmExecutableImport(core: core, listing: preview.commands) else { return }
+            }
             let summary = await BackupApplier.apply(
                 preview.manifest.categories, from: staging.bundle, to: core)
             await present(
@@ -357,19 +336,18 @@ enum BackupActions {
     }
 
     /// Names each command with its code, so trusting the file is a choice made after reading it.
-    static func confirmExecutableImport(core: AppCore, commands slice: SettingsBackup?) async -> Bool {
-        let commands = slice?.customCommands ?? []
-        let shortcuts = slice?.hotkeys?.customCommands?.count ?? 0
-        guard !commands.isEmpty || shortcuts > 0 else { return true }
+    static func confirmExecutableImport(
+        core: AppCore, listing: SettingsBackup.CommandListing
+    ) async -> Bool {
+        guard !listing.isEmpty else { return true }
         var paragraphs = [
             String(
                 localized: """
-                    This backup contains \(commands.count) custom commands and \(shortcuts) global \
+                    This backup contains \(listing.commands) custom commands and \(listing.shortcuts) global \
                     shortcuts. Custom commands can run arbitrary shell code. Only import files you trust.
                     """),
             gatedText
         ]
-        let listing = SettingsBackup.commandListing(commands)
         if !listing.lines.isEmpty { paragraphs.append(listing.lines.joined(separator: "\n")) }
         if listing.remaining > 0 {
             paragraphs.append(String(localized: "And \(listing.remaining) more commands."))

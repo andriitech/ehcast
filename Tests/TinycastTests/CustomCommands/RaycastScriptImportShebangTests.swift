@@ -36,7 +36,9 @@ struct RaycastScriptImportShebangTests {
         "#!bash",
         "#!-x /bin/bash",
         "#!=bash",
-        "#!/usr/bin/env =python3"
+        "#!/usr/bin/env =python3",
+        "#!/bin/bash;\r touch /tmp/pwned",
+        "#!/bin/bash $(touch)\r"
     ])
     func aShebangThatIsNotAPlainInterpreterLineIsNotImported(_ shebang: String) {
         let source = "\(shebang)\n# @raycast.title Sneaky\necho hi\n"

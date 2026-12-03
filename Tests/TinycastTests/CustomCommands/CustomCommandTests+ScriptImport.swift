@@ -59,6 +59,18 @@ extension CustomCommandTests {
             ])
     }
 
+    @Test func aScriptSavedWithWindowsLineEndingsImportsItsDirectives() throws {
+        let source = Self.appleScriptSource.replacingOccurrences(of: "\n", with: "\r\n")
+        let command = try #require(
+            RaycastScriptImport.command(at: URL(fileURLWithPath: "/tmp/facebook.applescript"), source: source))
+        #expect(command.name == "Facebook")
+        #expect(command.command == #"/usr/bin/osascript '/tmp/facebook.applescript' "$@""#)
+        #expect(command.showsOutput)
+        #expect(command.requiresConfirmation)
+        #expect(command.workingDirectory == "~/Sites")
+        #expect(command.arguments.count == 2)
+    }
+
     @Test(arguments: [
         ("/tmp/notes.txt", "# @raycast.title Notes\n"),
         ("/tmp/helper.sh", "#!/bin/bash\n# @raycast.schemaVersion 1\necho hi\n")

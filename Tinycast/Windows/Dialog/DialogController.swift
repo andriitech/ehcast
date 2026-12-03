@@ -31,11 +31,11 @@ final class DialogController: NSObject, NSWindowDelegate {
 
     /// More than two ways forward; `options` is in dispatch order and the last one is the cancel.
     func choose(
-        title: String, message: String?, symbol: String?, tone: DialogTone,
+        title: String, message: String?, code: String? = nil, symbol: String?, tone: DialogTone,
         options: [DialogAction], defaultIndex: Int
     ) async -> Int {
         let request = DialogRequest(
-            title: title, message: message, symbol: symbol, tone: tone, actions: options,
+            title: title, message: message, code: code, symbol: symbol, tone: tone, actions: options,
             defaultIndex: defaultIndex, cancelIndex: options.count - 1)
         return await present(request)
     }
@@ -114,6 +114,7 @@ final class DialogController: NSObject, NSWindowDelegate {
             onPresentationChanged(true)
             let width =
                 switch request.accessory {
+                case nil where request.code != nil: metrics.size.dialogWidth
                 case nil, .volume: metrics.size.dialogCompactWidth
                 case .snippetArguments(let arguments) where arguments.asksOnlyForChoices:
                     metrics.size.dialogCompactWidth

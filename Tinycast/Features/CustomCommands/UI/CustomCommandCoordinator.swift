@@ -312,15 +312,7 @@ final class CustomCommandCoordinator: CustomCommandHandling {
         if paletteCoordinator.isVisible { paletteCoordinator.hidePalette(restoreFocus: false) }
         Task {
             if command.requiresConfirmation {
-                guard
-                    // Neutral, not destructive: their own command just wants a second tap.
-                    await core.confirm(
-                        title: command.name,
-                        message: String(
-                            localized: "Are you sure you want to run this command?\n\n\(command.command)"),
-                        symbol: command.symbol, confirmTitle: String(localized: "Run"),
-                        tone: .neutral, confirmRole: .standard)
-                else { return }
+                guard await confirmRun(command) else { return }
             }
             guard !command.showsOutput else {
                 await streamOutput(of: command, arguments: arguments)
@@ -333,6 +325,36 @@ final class CustomCommandCoordinator: CustomCommandHandling {
             await report(command, result: result)
         }
     }
+
+    /// An imported command's only gate: Cancel takes ↵, and the code shows every hidden scalar.
+    private func confirmRun(_ command: CustomCommand) async -> Bool {
+        let code = CommandExcerpt(command.command, limit: Self.confirmationCodeLength)
+        let title = CommandExcerpt(command.name, layout: .singleLine, limit: Self.confirmationTitleLength)
+        var options = [
+            DialogAction(title: String(localized: "Run")),
+            DialogAction(title: String(localized: "Cancel"), role: .cancel)
+        ]
+        if code.isAbridged {
+            options.insert(DialogAction(title: String(localized: "Copy Full Command")), at: 1)
+        }
+        while true {
+            // Neutral, not destructive: their own command just wants a second look.
+            let answer = await core.choose(
+                title: title.text, message: String(localized: "Are you sure you want to run this command?"),
+                code: code.text, symbol: command.symbol, options: options,
+                defaultIndex: options.count - 1)
+            guard answer > 0, answer < options.count - 1 else { return answer == 0 }
+            guard Paster.copyPlainText(command.command) else {
+                core.showMessage(String(localized: "Couldn’t copy command"), tone: .danger)
+                return false
+            }
+            core.showMessage(String(localized: "Command copied"))
+        }
+    }
+
+    /// Past this the box still scrolls, but a megabyte of text would stall the dialog's layout.
+    private static let confirmationCodeLength = 4_000
+    private static let confirmationTitleLength = 80
 
     /// Opens the window before the first byte, so a long command is visible while it works.
     private func streamOutput(of command: CustomCommand, arguments: [String]) async {

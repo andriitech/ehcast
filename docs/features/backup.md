@@ -34,9 +34,9 @@ forgotten.
   one. Every other command arrives with `requiresConfirmation` on and without its shortcut; the
   coordinator unbinds any shortcut and alias the old code had, and `ApplySummary.gatedCustomCommands`
   carries the IDs to Settings & Shortcuts so its aliases cannot name one either. Before any of that,
-  `confirmExecutableImport` lists each command's name and code. Settings holds only the preview's
-  counts, so it extracts `custom-commands.json` alone to build that list, and refuses the import if
-  what it reads does not match the counts the main app staged.
+  `confirmExecutableImport` lists each command's name and code through `CommandExcerpt`. The main
+  app builds that `SettingsBackup.CommandListing` from the very slice it staged and sends it in
+  `BackupPreview`, so Settings asks about exactly what will apply and never reads the file again.
 - **No absolute path may enter a `.tinycast`.** A clip's `imagePath` names a file on the Mac that wrote
   it, so `BackupClipboardItem` carries a bundle-relative `imageName` instead. `BackupArchiveTests`
   asserts the produced file contains neither `/Users` nor `/Library`, the analogue of

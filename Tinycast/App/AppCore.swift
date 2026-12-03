@@ -1144,11 +1144,11 @@ final class AppCore {
 
     /// A question with more than two answers; the returned index is into `options`.
     func choose(
-        title: String, message: String?, symbol: String?, options: [DialogAction],
-        defaultIndex: Int, tone: DialogTone = .neutral
+        title: String, message: String?, code: String? = nil, symbol: String?,
+        options: [DialogAction], defaultIndex: Int, tone: DialogTone = .neutral
     ) async -> Int {
         await dialogs.choose(
-            title: title, message: message, symbol: symbol, tone: tone, options: options,
+            title: title, message: message, code: code, symbol: symbol, tone: tone, options: options,
             defaultIndex: defaultIndex)
     }
 

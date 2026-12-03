@@ -256,7 +256,7 @@ struct BackupSettingsView: View {
     }
 
     private func runBackupImport() {
-        guard let preview, let file = backupFile, !importingBackup, !importSelection.isEmpty
+        guard let preview, backupFile != nil, !importingBackup, !importSelection.isEmpty
         else { return }
         importingBackup = true
         let categories = importSelection
@@ -268,9 +268,8 @@ struct BackupSettingsView: View {
             }
             do {
                 if categories.contains(.customCommands) {
-                    let commands = try await BackupActions.readCustomCommands(
-                        at: file, expecting: preview)
-                    guard await BackupActions.confirmExecutableImport(core: core, commands: commands)
+                    guard
+                        await BackupActions.confirmExecutableImport(core: core, listing: preview.commands)
                     else { return }
                 }
                 let message = try await mainApp.runBackup(.apply(preview.id, categories))

@@ -19,6 +19,12 @@ shortcut again. "Show in launcher" only hides the section; shortcuts keep workin
   lives in `CustomCommandCoordinator` and not in the runner.
 - A command that runs arbitrary shell is a security surface: the confirmation step cannot be bypassed, and
   an import of executable commands warns before it applies.
+- **The confirmation shows the code it gates as zsh reads it.** `Model/CommandExcerpt.swift` names
+  every invisible scalar (default-ignorables, bidi controls, Hangul and Braille fillers, controls,
+  any space but U+0020), counts a run of one as `⟨U+3164×200⟩`, collapses padding and blank-line runs,
+  and cuts only with "(N more characters)". The dialog scrolls the code in a capped box, ↵ cancels,
+  and an abridged command offers **Copy Full Command**. The backup import listing uses the same
+  excerpt, one line per command, so neither place can push a payload out of view.
 - **A disabled command is inert, not gone.** `isEnabled == false` takes it out of the launcher slice
   and `runCustomCommand` refuses it, and its shortcut leaves Carbon, so neither a row nor a key runs it.
   Name, command text, arguments, alias, favorite slot and shortcut stay exactly as they were, and the
@@ -306,10 +312,12 @@ on grepping stderr, since 127 is equally a plain typo. The command string itself
 `CustomCommandTests`. Verify by hand:
 
 1. Activating a gated command from the palette hides the palette _before_ the dialog appears.
-2. ↵ at the dialog runs the command; Escape or clicking **Cancel** cancels.
-3. Pressing the command's hotkey while its dialog is up does not stack a second dialog.
-4. A gated command triggered by hotkey with no palette open still confirms.
-5. An rc-file-only alias with the flag off shows the 127 hint, and **Open Settings…** opens the pane.
+2. ↵, Escape or clicking **Cancel** cancels; only clicking **Run** runs the command.
+3. A command padded with thousands of blank lines or fillers shows its payload, and the buttons stay
+   on screen.
+4. Pressing the command's hotkey while its dialog is up does not stack a second dialog.
+5. A gated command triggered by hotkey with no palette open still confirms.
+6. An rc-file-only alias with the flag off shows the 127 hint, and **Open Settings…** opens the pane.
 6. A command with arguments triggered by hotkey opens root search on that row alone, first required
    field focused, including a command hidden from the launcher.
 7. A gated command with arguments asks for every value first, and confirms only once.
