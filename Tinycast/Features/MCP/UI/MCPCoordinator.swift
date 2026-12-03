@@ -172,6 +172,9 @@ final class MCPCoordinator {
             try? secrets.save(secrets.secrets(for: twin.id), for: synced.id)
         }
         let server = MCPApprovalPolicy.arriving(synced, local: local, twin: twin)
+        if local?.transport != synced.transport {
+            for chat in chatGrants.keys { chatGrants[chat]?.remove(server.id) }
+        }
         manager.disconnect(server.id)
         store.save(server)
         applyEnabled()
@@ -221,7 +224,11 @@ final class MCPCoordinator {
         case .refuse: return false
         case .ask: break
         }
-        switch await ask(server, tool: tool) {
+        let choice = await ask(server, tool: tool)
+        // A sync may have changed or withheld the server while the dialog was open.
+        guard offeredServers.contains(where: { $0.id == server.id && $0.transport == server.transport })
+        else { return false }
+        switch choice {
         case .always:
             store.setTrust(.always, for: server.id)
             return true

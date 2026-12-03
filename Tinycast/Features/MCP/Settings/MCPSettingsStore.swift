@@ -29,10 +29,6 @@ final class MCPSettingsStore {
         servers.first { $0.slug == slug }
     }
 
-    var enabledServers: [MCPServer] {
-        servers.filter(\.isEnabled)
-    }
-
     func save(_ server: MCPServer) {
         let server = normalized(server)
         if let index = servers.firstIndex(where: { $0.id == server.id }) {

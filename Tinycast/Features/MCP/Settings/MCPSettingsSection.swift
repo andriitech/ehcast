@@ -134,7 +134,8 @@ private struct MCPServerRow: View {
     var body: some View {
         SettingsRow(
             title: server.title, subtitle: subtitle,
-            subtitleLineLimit: server.isAwaitingApproval ? 4 : 1
+            // Truncation, middle-first, could hide the very argument being approved.
+            subtitleLineLimit: server.isAwaitingApproval ? .max : 1
         ) {
             Image(systemName: "wrench.and.screwdriver")
                 .foregroundStyle(.primary)

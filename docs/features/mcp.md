@@ -28,13 +28,14 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
   every arrival, so a peer cannot send its way past it. A new server, or a known one whose synced
   transport (command, arguments, variable names, URL or header name) differs from this Mac's, is
   marked awaiting approval: it is not started, not offered to a chat and not handed to a CLI route,
-  which would start it itself. A changed one is stopped and its trust drops to Ask Each Chat, never
-  out of Never Allow. Settings shows the row as **Needs Approval** with the whole command line,
-  each argument quoted and each invisible character spelled out; **Approve**, or saving it from the
+  which would start it itself. A changed one is stopped, loses its Allow This Chat grants, and its
+  trust drops to Ask Each Chat, never out of Never Allow; a dialog still open for it refuses.
+  Settings shows the row as **Needs Approval** with the whole command line, untruncated, each
+  argument quoted and each invisible character spelled out; **Approve**, or saving it from the
   editor, approves exactly what it shows. A rename keeps this Mac's approval and trust, and so does
   an arrival that replaces the same server set up here, whose credentials it also takes over. Adding
   or editing a server here is the approval, and a server stored before the flag existed reads as
-  approved, since it already ran. `MCPApprovalTests` pins all of it.
+  approved, since it already ran. `MCPApprovalTests` pins the policy.
 - **A Never Allow server is never started.** Nothing could call it, so `MCPApprovalPolicy.runnable`
   leaves it out of what `MCPServerManager` runs; Settings still lists it.
 - **Credentials live only in the login Keychain.** `MCPServer` persists the endpoint, authentication
@@ -256,8 +257,8 @@ On Codex and Claude the CLI is the MCP client, so there is no loop to wrap. `AIT
 hand-off (a server shaped for someone else to start), exactly as `AITool` is for the routes
 Tinycast runs itself, and `MCPServer.toolServer` is the one place the mapping happens.
 `AIToolServerSession` carries the three things the route needs: what to run, who to ask, and how
-many rounds it may spend. `MCPCoordinator.toolServers` builds the list from `enabledServers`
-honouring `@slug` and dropping `.never`; `MCPCoordinator.permit` answers with `MCPTrustPolicy` and
+many rounds it may spend. `MCPCoordinator.toolServers` builds the list from the enabled, approved
+servers honouring `@slug` and dropping `.never`; `MCPCoordinator.permit` answers with `MCPTrustPolicy` and
 the same three-way dialog. The session asks one question at a time: a CLI can hold two calls
 open at once, where the API loop never does, and `DialogController` shows one dialog and refuses
 the next, which read as the reader declining a call nobody showed them. So a second question waits
