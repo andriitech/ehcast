@@ -76,6 +76,21 @@ struct EmojiTests {
             includingPropertiesForKeys: nil)
     }
 
+    @Test func everyShippedPackIsCompressedAndListedByTheIndex() throws {
+        let packs = try keywordPacks()
+        #expect(packs.allSatisfy { $0.pathExtension == "zlib" })
+        #expect(
+            Set(EmojiIndex.keywordPackURLs(in: .main).map(\.lastPathComponent))
+                == Set(packs.map(\.lastPathComponent)))
+    }
+
+    @Test func aPackThatIsNotAZlibStreamIsSkipped() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).zlib")
+        try Data("😀|plain text, not compressed".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(EmojiIndex.keywordPack(at: file) == nil)
+    }
+
     @Test func theAppShipsKeywordPacksForEverySupportedSearchLanguage() throws {
         let packs = try keywordPacks()
         #expect(Set(packs.map { $0.deletingPathExtension().lastPathComponent }) == Set(Self.languages))
@@ -86,8 +101,8 @@ struct EmojiTests {
         let packs = try keywordPacks()
         let available = packs.map { $0.deletingPathExtension().lastPathComponent }
         let pack = try #require(
-            Bundle.main.url(forResource: language, withExtension: "txt", subdirectory: "EmojiKeywords"))
-        let lines = try String(contentsOf: pack, encoding: .utf8).split(separator: "\n")
+            Bundle.main.url(forResource: language, withExtension: "zlib", subdirectory: "EmojiKeywords"))
+        let lines = try #require(EmojiIndex.keywordPack(at: pack)).split(separator: "\n")
         let glyphs = Set(catalog.map(\.glyph))
         #expect(lines.count > 1500)
         #expect(
