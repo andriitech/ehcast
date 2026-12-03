@@ -57,6 +57,26 @@ enum MCPToolName {
         return (slug, String(wireName[range.upperBound...]))
     }
 
+    enum Resolution: Equatable {
+        case tool(MCPTool)
+        case missing
+        /// Sanitizing and trimming collapsed two listed names into this one wire name.
+        case ambiguous
+    }
+
+    /// The listed tool a wire name stands for; its parsed tail is lossy, so never a name to call.
+    static func resolve(_ wireName: String, among tools: [MCPTool]) -> Resolution {
+        let matches = tools.filter { $0.wireName == wireName }
+        guard let tool = matches.first else { return .missing }
+        return matches.count == 1 ? .tool(tool) : .ambiguous
+    }
+
+    /// Providers reject a request whose tool names repeat, and `resolve` refuses such a name too.
+    static func offerable(_ tools: [MCPTool]) -> [MCPTool] {
+        let counts = Dictionary(tools.map { ($0.wireName, 1) }, uniquingKeysWith: +)
+        return tools.filter { counts[$0.wireName] == 1 }
+    }
+
     private static func sanitize(_ value: String) -> String {
         let cleaned = value.map { character -> Character in
             character.isASCII && (character.isLetter || character.isNumber || character == "-")

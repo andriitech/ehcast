@@ -84,14 +84,13 @@ final class MCPCoordinator {
     /// What this turn may reach: everything enabled, or one server when `@slug` named it.
     func tools(scopedTo slug: String?) -> [AITool] {
         guard isActive else { return [] }
-        return manager.tools
-            .filter { tool in
-                guard slug == nil || tool.serverSlug == slug,
-                    let server = store.server(id: tool.serverID)
-                else { return false }
-                return server.trust != .never && !server.isAwaitingApproval
-            }
-            .map(\.aiTool)
+        let reachable = manager.tools.filter { tool in
+            guard slug == nil || tool.serverSlug == slug,
+                let server = store.server(id: tool.serverID)
+            else { return false }
+            return server.trust != .never && !server.isAwaitingApproval
+        }
+        return MCPToolName.offerable(reachable).map(\.aiTool)
     }
 
     /// The same list for a CLI route; it starts its own copies, so Tinycast's need not be ready.
@@ -130,19 +129,24 @@ final class MCPCoordinator {
         else {
             return .failure(call.id, "That tool is no longer connected.")
         }
+        let tool: MCPTool
+        switch MCPToolName.resolve(call.name, among: connection.tools) {
+        case .tool(let resolved): tool = resolved
+        case .missing: return .failure(call.id, "That tool is no longer connected.")
+        case .ambiguous:
+            return .failure(call.id, "That name matches more than one of the server's tools.")
+        }
         let arguments = JSONValue(data: Data(call.arguments.utf8)) ?? .object([:])
-        // The tool the server will run, not the first whose sanitized wire name happens to match.
-        let access = connection.tools.first { $0.name == route.tool }?.access ?? .writes
         guard
             await isPermitted(
-                server, tool: route.tool, access: access,
+                server, tool: tool.name, access: tool.access,
                 arguments: MCPToolCallPreview(arguments: arguments), in: chat)
         else {
             return .failure(call.id, "The user declined this tool call.")
         }
         manager.markUsed()
         do {
-            let (content, isError) = try await connection.call(route.tool, arguments: arguments)
+            let (content, isError) = try await connection.call(tool.name, arguments: arguments)
             return AIToolResult(callID: call.id, content: content, isError: isError)
         } catch {
             return .failure(call.id, error.localizedDescription)
@@ -151,14 +155,35 @@ final class MCPCoordinator {
 
     func signIn(_ server: MCPServer, credentials: MCPOAuth.Credentials) async throws {
         guard isActive else { throw MCPOAuth.Failure.signInRequired }
-        let isSavedEndpoint =
-            store.server(id: server.id).map {
-                $0.oauth == true && $0.transport == server.transport
-            } ?? false
-        if isSavedEndpoint { manager.disconnect(server.id) }
-        defer { if isSavedEndpoint { applyEnabled() } }
-        let credentials = resolvedSecrets(.init(oauth: credentials), for: server).oauth ?? credentials
-        try await core.mcpOAuth.signIn(server: server, credentials: credentials)
+        try await Self.signIn(server, stored: store.server(id: server.id)) {
+            let isSavedEndpoint =
+                store.server(id: server.id).map {
+                    $0.oauth == true && $0.transport == server.transport
+                } ?? false
+            if isSavedEndpoint { manager.disconnect(server.id) }
+            defer { if isSavedEndpoint { applyEnabled() } }
+            let credentials =
+                resolvedSecrets(.init(oauth: credentials), for: server).oauth ?? credentials
+            try await core.mcpOAuth.signIn(server: server, credentials: credentials)
+        }
+    }
+
+    /// Discovery and client registration reach the synced URL, so they wait for approval too.
+    static func signIn(
+        _ server: MCPServer, stored: MCPServer?, contact: () async throws -> Void
+    ) async throws {
+        guard !server.isAwaitingApproval, stored?.isAwaitingApproval != true else {
+            throw ApprovalRequired.beforeSignIn
+        }
+        try await contact()
+    }
+
+    enum ApprovalRequired: LocalizedError {
+        case beforeSignIn
+
+        var errorDescription: String? {
+            String(localized: "Approve this server before signing in to it.")
+        }
     }
 
     func signOut(_ id: UUID) throws {
@@ -216,9 +241,22 @@ final class MCPCoordinator {
     }
 
     func test(_ server: MCPServer, secrets: MCPSecretStore.Secrets) async -> MCPServerStatus {
-        let resolved = resolvedSecrets(secrets, for: server)
+        await Self.probe(
+            server, stored: store.server(id: server.id),
+            secrets: { resolvedSecrets(secrets, for: server) }, oauth: core.mcpOAuth)
+    }
+
+    /// The stored record decides too, so a draft that dropped the flag cannot run a synced command.
+    static func probe(
+        _ server: MCPServer, stored: MCPServer?, secrets: () -> MCPSecretStore.Secrets,
+        oauth: MCPOAuthManager?
+    ) async -> MCPServerStatus {
+        guard !server.isAwaitingApproval, stored?.isAwaitingApproval != true else {
+            return .failed(String(localized: "Approve this server before testing its connection."))
+        }
+        let resolved = secrets()
         if server.oauth == true, resolved.oauth?.token == nil { return .signInRequired }
-        let connection = MCPServerConnection(server: server, secrets: resolved, oauth: core.mcpOAuth)
+        let connection = MCPServerConnection(server: server, secrets: resolved, oauth: oauth)
         defer { connection.stop() }
         await connection.start()
         return connection.status

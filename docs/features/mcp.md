@@ -32,10 +32,13 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
   trust drops to Ask Each Chat, never out of Never Allow; a dialog still open for it refuses.
   Settings shows the row as **Needs Approval** with the whole command line, untruncated, each
   argument quoted and each invisible character spelled out; **Approve**, or saving it from the
-  editor, approves exactly what it shows. A rename keeps this Mac's approval and trust, and so does
-  an arrival that replaces the same server set up here, whose credentials it also takes over. Adding
-  or editing a server here is the approval, and a server stored before the flag existed reads as
-  approved, since it already ran. `MCPApprovalTests` pins the policy.
+  editor, approves exactly what it shows. Until then Test Connection and Sign In are disabled in the
+  editor, and `MCPCoordinator.probe` and `MCPCoordinator.signIn` refuse them by the draft's flag or
+  the stored record's, since a handshake runs the command and OAuth discovery contacts the URL. A
+  rename keeps this Mac's approval and trust, and so does an arrival that replaces the same server
+  set up here, whose credentials it also takes over. Adding or editing a server here is the
+  approval, and a server stored before the flag existed reads as approved, since it already ran.
+  `MCPApprovalTests` pins the policy.
 - **A Never Allow server is never started.** Nothing could call it, so `MCPApprovalPolicy.runnable`
   leaves it out of what `MCPServerManager` runs; Settings still lists it.
 - **Credentials live only in the login Keychain.** `MCPServer` persists the endpoint, authentication
@@ -243,8 +246,11 @@ sign-in; it does not revoke the provider-side grant.
 `MCPToolName` is the one place a server's handle and a tool's own name become a single identifier the
 providers accept: `slug__tool`, sanitized to `[A-Za-z0-9_-]` and capped at 64 characters, OpenAI's
 limit and the tighter of the two. When it has to trim, the handle is the half that survives, because
-it is what routes the call back. `MCPTool.aiTool` also carries the display pair (the server's title
-and the tool's own name), so the AI layer renders a row without ever parsing a wire name.
+it is what routes the call back. Because that makes the tail lossy, `MCPToolName.resolve` maps a
+call back to the one listed tool with that wire name, and its own name is what is called, consented
+to and granted; a wire name two listed tools collapse into is neither offered nor called.
+`MCPTool.aiTool` also carries the display pair (the server's title and the tool's own name), so the
+AI layer renders a row without ever parsing a wire name.
 
 ## The loop
 
@@ -373,7 +379,8 @@ transport. `MCPServerEditor` reaches `MCPCoordinator` through its environment. T
 HTTP or command, Header or OAuth authentication, optional client ID/secret, one Sign In / Cancel / Sign Out button and live
 sign-in status, enabled, trust, and a Test Connection button that runs a real handshake so a typo is
 caught there rather than in the middle of a conversation. A server awaiting approval says so in the
-editor too, because saving it there approves it.
+editor too, because saving it there approves it, and cannot be tested or signed in to until it is
+approved.
 
 ## Manual sweep
 
