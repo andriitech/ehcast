@@ -8,6 +8,12 @@ final class MCPStdioTransport: MCPTransport {
         let timeout: Task<Void, Never>
     }
 
+    /// Resolves a command against a search environment; a test injects one to hold a lookup open.
+    typealias Locator =
+        @Sendable (_ command: String, _ searchEnvironment: [String: String]) async -> URL?
+
+    static let shellLocator: Locator = { await ExecutableLocator.locate($0, environment: $1) }
+
     var onNotification: ((String, JSONValue) -> Void)?
     var onExit: ((String) -> Void)?
 
@@ -15,7 +21,10 @@ final class MCPStdioTransport: MCPTransport {
     private let arguments: [String]
     private let environment: [String: String]
     private let searchEnvironment: [String: String]
+    private let locate: Locator
     private var process: Process?
+    /// Set by `close()`, so a lookup still in flight never launches a child nobody will stop.
+    private var isClosed = false
     private var input: FileHandle?
     private var outputBuffer = Data()
     private var stderrBuffer = Data()
@@ -28,23 +37,31 @@ final class MCPStdioTransport: MCPTransport {
 
     init(
         command: String, arguments: [String], environment: [String: String],
-        searchEnvironment: [String: String]
+        searchEnvironment: [String: String], locate: @escaping Locator = shellLocator
     ) {
         self.command = command
         self.arguments = arguments
         self.environment = environment
         self.searchEnvironment = searchEnvironment
+        self.locate = locate
+    }
+
+    /// Dropped without `close()`, a running child would keep its pipes and live until Ehcast quits.
+    isolated deinit {
+        stop(error: MCPTransportError.notRunning)
     }
 
     var isRunning: Bool { process?.isRunning == true }
 
     func connect() async throws {
+        guard !isClosed else { throw MCPTransportError.notRunning }
         if isRunning { return }
-        guard let executable = await ExecutableLocator.locate(command, environment: searchEnvironment)
-        else {
+        guard let executable = await locate(command, searchEnvironment) else {
             throw MCPTransportError.launchFailed(
                 String(localized: "`\(command)` was not found on this Mac."))
         }
+        // The lookup can take seconds, and a `close()` during it outranks this launch.
+        guard !isClosed else { throw MCPTransportError.notRunning }
         // A second caller may have started it during the lookup.
         if isRunning { return }
         let process = Process()
@@ -116,6 +133,7 @@ final class MCPStdioTransport: MCPTransport {
     }
 
     func close() {
+        isClosed = true
         stop(error: MCPTransportError.notRunning)
     }
 
