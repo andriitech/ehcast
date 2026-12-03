@@ -22,6 +22,8 @@ enum DialogTone: Sendable {
 struct DialogRequest {
     let title: String
     var message: String?
+    /// Code to read before answering, in a box that scrolls past a cap rather than grow the panel.
+    var code: String?
     /// Nil where the title already names the subject and a glyph would repeat it.
     let symbol: String?
     var tone: DialogTone = .neutral

@@ -46,6 +46,8 @@ struct DialogView: View {
                     }
                 }
 
+                if let code = request.code { DialogCode(text: code) }
+
                 switch request.accessory {
                 case .volume(let volume): VolumeSlider(state: volume)
                 case .snippetArguments(let arguments):
@@ -147,6 +149,28 @@ private struct DialogSymbol: View {
     /// Neutral glyphs need the same legibility as a key-cap symbol; semantic colours stay intact.
     private var symbolTint: Color {
         tone == .neutral ? Theme.Colors.textSecondary : tone.tint
+    }
+}
+
+/// Capped, so however long the code runs the buttons below stay on screen.
+private struct DialogCode: View {
+    @Environment(\.metrics) private var metrics
+    let text: String
+
+    var body: some View {
+        ScrollView {
+            Text(verbatim: text)
+                .font(metrics.typography.code)
+                .foregroundStyle(Theme.Colors.textPrimary)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(metrics.spacing.md)
+        }
+        .frame(maxHeight: metrics.size.dialogTextHeight)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(
+            Theme.Colors.controlSurface,
+            in: RoundedRectangle(cornerRadius: metrics.radius.row, style: .continuous))
     }
 }
 

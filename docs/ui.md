@@ -592,7 +592,10 @@ alike.
   `onChoose(index)` still dispatches against `DialogRequest.actions`' original order, so a caller
   never has to think about layout position when it builds a request. Every role uses the regular
   callout face; semantic roles change colour, never weight. `dialogButtonHeight 34` is shared by the
-  actions and dialog text fields. The fields use the non-pill `row 10` radius.
+  actions and dialog text fields. The fields use the non-pill `row 10` radius. A request's `code`
+  (a custom command's script) sits under the message in a monospaced `controlSurface` box that
+  scrolls past `dialogTextHeight 180` and widens the dialog to `dialogWidth 420`, so however long
+  the code runs, the actions stay on screen.
 - **Keys.** `DialogPanel.sendEvent` intercepts Esc and ↵ directly instead of relying on SwiftUI
   `onKeyPress`, so the keys work without anything inside the dialog holding focus. Buttons don't
   print a key cap; after `tooltipDelay` of deliberate hover, `.tooltip(keyCaps:)` fades in the shared
