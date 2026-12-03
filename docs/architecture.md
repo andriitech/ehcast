@@ -341,7 +341,7 @@ Tinycast/
                     NotificationToken, AppPaths, Signposts, HealthTicker, Memo, ActivationPolicy,
                     PipeFraming, ProcessLink, ProcessDisplayName, LaunchedExecutable,
                     Images/, Compression/
-  Resources/        RaycastRuntime.generated.js, the embedded extension runtime
+  Resources/        RaycastRuntime.generated.js.gz, the embedded extension runtime (gzipped)
   Palette/          the palette shell: PalettePanel, PaletteWindowController, RootPaletteView,
                     the PaletteScreen protocol, PaletteCoordinator, PaletteState, PaletteMode
   Windows/          the non-palette AppKit surfaces: AppWindowController, Dialog/, HUD/, About/

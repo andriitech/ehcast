@@ -26,12 +26,12 @@ import * as fs from "node:fs";
 import * as zlib from "node:zlib";
 
 const runtimePath = [
-  resolve("Tinycast/Resources/RaycastRuntime.generated.js"),
-  resolve("../../Tinycast/Resources/RaycastRuntime.generated.js"),
-  fileURLToPath(new URL("../../Tinycast/Resources/RaycastRuntime.generated.js", import.meta.url)),
+  resolve("Tinycast/Resources/RaycastRuntime.generated.js.gz"),
+  resolve("../../Tinycast/Resources/RaycastRuntime.generated.js.gz"),
+  fileURLToPath(new URL("../../Tinycast/Resources/RaycastRuntime.generated.js.gz", import.meta.url)),
 ].find(existsSync);
 
-const runtime = readFileSync(runtimePath, "utf8");
+const runtime = zlib.gunzipSync(readFileSync(runtimePath)).toString("utf8");
 
 export function createHarness({ onRender, onFail, verbose = false, stubs = {} } = {}) {
   const context = createContext({});

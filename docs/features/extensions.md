@@ -28,8 +28,9 @@ produces, rendered natively into the palette. No Electron, no browser, no Node.j
 - **`ExtensionRuntime`'s `@unchecked Sendable` is load-bearing.** Every `JSContext` / `JSValue` touch
   happens on its private serial queue, and only plain `Sendable` values (`RenderValue`, `RenderTree`,
   JSON strings) cross in or out. Keep that boundary.
-- **`Resources/RaycastRuntime.generated.js` is emitted by `Scripts/raycast-runtime/build.mjs`** and
-  committed. Never edit it by hand; change `Scripts/raycast-runtime/src/` and rebuild.
+- **`Resources/RaycastRuntime.generated.js.gz` is emitted by `Scripts/raycast-runtime/build.mjs`** and
+  committed, gzipped; `ExtensionRuntime.runtimeSource()` inflates it at boot. Never edit it by hand;
+  change `Scripts/raycast-runtime/src/` and rebuild.
 - **`ExtensionScreen` is the only place extension row order is decided**, so the flat palette selection
   keeps matching the visible rows, the same invariant every other palette screen holds.
 - **Off means off.** `extensionsEnabled` is opt-in, and `ExtensionManager.setEnabled(false)` stops the
@@ -51,7 +52,7 @@ resolves any third-party packages shipped under `node_modules/`, then renders th
   <command>.js  (esbuild output, deps inlined or in node_modules)
         │  require("@raycast/api"), require("react"), require("node:fs"), …
         ▼
-  RaycastRuntime.generated.js          ← in the app bundle; React 19 + react-reconciler
+  RaycastRuntime.generated.js.gz       ← in the app bundle; React 19 + react-reconciler
         │                                 + the @raycast/api shim + Node/web polyfills
         │  render tree as JSON      ▲  dispatch(handlerId, args)
         ▼                          │
@@ -87,8 +88,10 @@ timers, `fetch`, `URL`, `URLSearchParams`, `Blob`/`File`/`FormData`, `DOMExcepti
 
 ## The JS runtime
 
-`Tinycast/Resources/RaycastRuntime.generated.js` (~200 KB minified) is **generated and committed**, the
-same arrangement as `EmojiData.generated.swift`: building Ehcast never needs Node. Sources live in
+`Tinycast/Resources/RaycastRuntime.generated.js.gz` (~265 KB minified, ~85 KB gzipped) is **generated
+and committed**, the same arrangement as `EmojiData.generated.swift`: building Ehcast never needs Node.
+It ships gzipped because the app only reads it once per boot, and inflating costs under a millisecond
+next to the ~8 ms JavaScriptCore spends evaluating it. Read it with `gunzip -c`. Sources live in
 [`Scripts/raycast-runtime/`](../../Scripts/raycast-runtime):
 
 | File                                             | What it is                                                                                                             |
@@ -929,7 +932,7 @@ extensions / 114 of 147 view commands** boot and render. `Scripts/raycast-runtim
 cd Scripts/raycast-runtime
 pnpm install
 node gen-enums.mjs        # only after bumping the @raycast/api devDependency
-node build.mjs            # → Tinycast/Resources/RaycastRuntime.generated.js (commit it)
+node build.mjs            # → Tinycast/Resources/RaycastRuntime.generated.js.gz (commit it)
 node build.mjs --dev       # unminified, React in development mode (better error messages)
 ```
 
