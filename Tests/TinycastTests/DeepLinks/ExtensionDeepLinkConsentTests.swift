@@ -80,6 +80,29 @@ struct ExtensionDeepLinkConsentTests {
         #expect(parts.input == DeepLinkInput(arguments: .named(["q": "rust"])))
     }
 
+    @Test func aGrantListsItsLaunchType() throws {
+        let background = try Self.request(Self.base + "?launchType=background&" + Self.arguments).key
+        let foreground = try Self.request(Self.base + "?" + Self.arguments).key
+        let backgroundGrant = try #require(DeepLinkConsentPolicy.extensionGrant(ofKey: background))
+        let foregroundGrant = try #require(DeepLinkConsentPolicy.extensionGrant(ofKey: foreground))
+        #expect(backgroundGrant.entryID == Self.entryID)
+        #expect(backgroundGrant.details == [#"Arguments: {"q":"rust"}"#, "Runs in the background"])
+        #expect(foregroundGrant.details == [#"Arguments: {"q":"rust"}"#, "Runs in the foreground"])
+    }
+
+    @Test func aGrantWithANestedContextListsItAsSpelled() throws {
+        let context = #"{"a":{"b":[1,2]}}"#
+        let encoded = try #require(context.addingPercentEncoding(withAllowedCharacters: .alphanumerics))
+        let key = try Self.request(Self.base + "?fallbackText=hi&context=" + encoded).key
+        let grant = try #require(DeepLinkConsentPolicy.extensionGrant(ofKey: key))
+        #expect(grant.details == ["Text: hi", "Context: " + context, "Runs in the foreground"])
+    }
+
+    @Test(arguments: ["system-action:lock-screen", "search?fallbackText=hi", "window-size"])
+    func aBuiltInKeyIsNoExtensionGrant(_ key: String) {
+        #expect(DeepLinkConsentPolicy.extensionGrant(ofKey: key) == nil)
+    }
+
     // MARK: - Channel schemes
 
     @Test(arguments: ["tinycast-hardened", "tinycast", "tinycast-dev"])

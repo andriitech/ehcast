@@ -683,7 +683,10 @@ A command link from outside asks before it runs, through the same question a bui
 LaunchServices. The question names the command and its extension, shows every part of the input
 labelled (`ExtensionDeepLink.consentParts`), and says when `launchType=background` will run it
 unseen. Always Allow stores `ExtensionDeepLink.consentKey(entryID:)`: the resolved command's row
-with its exact `arguments`, `context` as the link spelled it, `fallbackText` and launch type. A
+with its exact `arguments`, `context` as the link spelled it, `fallbackText` and launch type.
+Settings lists that grant by its command, its input as spelled and whether it runs in the
+background or foreground (`DeepLinkConsentPolicy.extensionGrant(ofKey:)`), a nested `context`
+included; an uninstalled command's grant shows its raw key. A
 disabled feature or an unknown command is reported before any question. After the answer the link
 resolves again and runs only if it still names the same command.
 An extension's own `open("raycast://…")` resolves through the same

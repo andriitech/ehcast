@@ -121,19 +121,24 @@ final class DeepLinkCoordinator {
         settings.allowedDeepLinks.removeAll { $0 == link.id }
     }
 
+    /// An extension command's row is named only while it is installed; until then, the raw key.
     private func consentName(forKey key: String) -> String {
         if key == DeepLink.windowSizeHost { return String(localized: "Custom Size") }
+        if let grant = DeepLinkConsentPolicy.extensionGrant(ofKey: key) {
+            guard let name = hotKeys.displayName?(.extensionCommand(entryID: grant.entryID)) else {
+                return key
+            }
+            return ([name] + grant.details).joined(separator: " · ")
+        }
         guard let parts = DeepLinkConsentPolicy.parts(ofKey: key),
             let name = rowName(forEntryID: parts.entryID)
         else { return key }
         return parts.input.isEmpty ? name : name + " · " + parts.input.summary
     }
 
-    /// An extension command's row is named only while it is installed; nil keeps the raw key.
     private func rowName(forEntryID entryID: String) -> String? {
         if entryID == DeepLink.searchHost { return hotKeys.displayName(of: .togglePalette) }
-        if let action = HotKeyAction(entryID: entryID) { return hotKeys.displayName(of: action) }
-        return hotKeys.displayName?(.extensionCommand(entryID: entryID))
+        return HotKeyAction(entryID: entryID).map { hotKeys.displayName(of: $0) }
     }
 
     // MARK: - Running

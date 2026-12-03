@@ -47,6 +47,30 @@ enum DeepLinkConsentPolicy {
         return (entryID, input)
     }
 
+    /// An extension grant as Settings lists it; nil for a built-in row, which `parts(ofKey:)` reads.
+    static func extensionGrant(ofKey key: String) -> (entryID: String, details: [String])? {
+        let split = key.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        guard let entryID = split.first.flatMap({ String($0).removingPercentEncoding }),
+            entryID != DeepLink.searchHost, entryID != DeepLink.windowSizeHost,
+            HotKeyAction(entryID: entryID) == nil
+        else { return nil }
+        var components = URLComponents()
+        components.percentEncodedQuery = split.count == 2 ? String(split[1]) : nil
+        let items = components.queryItems ?? []
+        // The context stays as spelled: it may nest, which `DeepLinkInput` can't hold.
+        let labels: [(String, DeepLinkConsentRequest.Part.Label)] = [
+            ("arguments", .arguments), ("fallbackText", .text), ("context", .context)
+        ]
+        let parts = labels.compactMap { name, label in
+            items.first { $0.name == name }?.value.map { DeepLinkConsentRequest.Part(label: label, value: $0) }
+        }
+        let runsInBackground = items.contains { $0.name == "launchType" && $0.value == "background" }
+        let launch =
+            runsInBackground
+            ? String(localized: "Runs in the background") : String(localized: "Runs in the foreground")
+        return (entryID, parts.map(\.excerptLine) + [launch])
+    }
+
     /// Opening a Tinycast screen is harmless; acting outside Tinycast is not.
     static func requiresConsent(_ action: HotKeyAction) -> Bool {
         switch action {
