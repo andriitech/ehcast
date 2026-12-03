@@ -142,9 +142,17 @@ private final class Host: ExtensionSyncHost {
     var storeInstalled: [InstalledExtension] { installed }
     let storage: ExtensionStorage
     private(set) var uninstalled: [String] = []
+    private let secretStore = ExtensionSecretStore(
+        keychain: KeychainSecretStore(scope: "ExtensionSyncTests-\(UUID().uuidString)"))
 
     init(storage directory: URL) {
-        storage = ExtensionStorage(directory: directory)
+        storage = ExtensionStorage(directory: directory, secretStore: secretStore)
+    }
+
+    isolated deinit {
+        for account in (try? secretStore.accounts()) ?? [] {
+            try? secretStore.remove(account: account)
+        }
     }
 
     func extensionNamed(_ name: String) -> InstalledExtension? {

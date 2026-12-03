@@ -62,8 +62,14 @@ struct ExtensionSecretStore: Sendable {
         }
     }
 
-    static let keychain = ExtensionSecretStore(
-        keychain: KeychainSecretStore(scope: "extension-secrets"))
+    /// The app's real items; a test host stops here, so no suite reaches a developer's own.
+    static var keychain: ExtensionSecretStore {
+        precondition(!isTestHost, "A suite passes an ExtensionSecretStore with a scope of its own")
+        return ExtensionSecretStore(keychain: KeychainSecretStore(scope: "extension-secrets"))
+    }
+
+    private static let isTestHost =
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     private let keychain: KeychainSecretStore
 

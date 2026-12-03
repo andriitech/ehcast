@@ -60,7 +60,7 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
     @ObservationIgnored private var searchState = ExtensionSearchState()
 
     init(clipboardStore: ClipboardStore) {
-        storage = ExtensionStorage(directory: ExtensionCatalog.storageDirectory())
+        storage = ExtensionStorage(directory: ExtensionCatalog.storageDirectory(), secretStore: .keychain)
         bridge = ExtensionHostBridge(clipboardStore: clipboardStore)
         runtime = ExtensionRuntime(hostAPI: bridge)
         bridge.context = self

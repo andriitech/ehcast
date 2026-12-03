@@ -89,7 +89,7 @@ final class ExtensionStorage {
     private var dirtySecrets: Set<String> = []
     private var flushTask: Task<Void, Never>?
 
-    init(directory: URL, secretStore: ExtensionSecretStore = .keychain) {
+    init(directory: URL, secretStore: ExtensionSecretStore) {
         self.directory = directory
         self.secretStore = secretStore
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

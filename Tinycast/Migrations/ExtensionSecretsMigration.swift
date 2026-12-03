@@ -32,8 +32,7 @@ enum ExtensionSecretsMigration {
     private static let markers = movedKeys.map { Data("\"\($0)\"".utf8) }
 
     static func run(
-        directory: URL = ExtensionCatalog.storageDirectory(),
-        secretStore: ExtensionSecretStore = .keychain
+        directory: URL = ExtensionCatalog.storageDirectory(), secretStore: ExtensionSecretStore
     ) {
         let files =
             (try? FileManager.default.contentsOfDirectory(

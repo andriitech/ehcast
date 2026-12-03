@@ -40,7 +40,8 @@ final class ExtensionLibrary {
     private var editedPreferences: [String: ExtensionPreferenceValue?] = [:]
 
     @ObservationIgnored private let mainApp: MainAppLink
-    @ObservationIgnored private let storage = ExtensionStorage(directory: ExtensionCatalog.storageDirectory())
+    @ObservationIgnored private let storage = ExtensionStorage(
+        directory: ExtensionCatalog.storageDirectory(), secretStore: .keychain)
     @ObservationIgnored private let syncQueue = SyncedExtensionQueue()
 
     init(mainApp: MainAppLink) {
