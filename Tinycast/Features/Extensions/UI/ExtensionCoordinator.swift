@@ -50,9 +50,12 @@ final class ExtensionCoordinator {
                     title: String(localized: "Enable extensions?"),
                     message: String(
                         localized: """
-                            Extensions are third-party JavaScript, run on this Mac. A running command \
-                            holds a JavaScript engine in memory until you leave it — expect Tinycast \
-                            to use noticeably more RAM while one is open.
+                            Extensions run inside Tinycast with all of its access. They can read and \
+                            change your files, run commands, read your clipboard and selected text, send \
+                            data over the internet, and use every permission you've given Tinycast, such \
+                            as Accessibility, Full Disk Access, the camera and the microphone. Install \
+                            extensions only from people you trust. A running command also uses \
+                            noticeably more memory until you leave it.
                             """),
                     symbol: "puzzlepiece.extension", confirmTitle: String(localized: "Enable"),
                     tone: .neutral, confirmRole: .standard)
