@@ -398,13 +398,13 @@ cue to delete it. See [migrations.md](migrations.md).
 
 ## Performance measurement
 
-`Platform/Signposts.swift` emits eleven intervals on the `com.tinycast.perf` subsystem: `AppCore.start`,
+`Platform/Signposts.swift` emits twelve intervals on the `com.tinycast.perf` subsystem: `AppCore.start`,
 `AppIndex.scan`, `AppIndex.rank`, `PaletteWindowController.show`, `RootPaletteView.body`,
 `RootPaletteView.screen`, `UninstallScanner.discover`, `UninstallScanner.measure`, `Notes.search`,
-`FileIndexer.update` and `WindowSwitchSweep.snapshot`. Open the Time Profiler or `os_signpost` instrument
-in Instruments and filter to that subsystem; nothing needs recompiling. Each `RootPaletteView.body` should
-hold exactly one `RootPaletteView.screen`: a second one means a render path rebuilt the screen and all its
-rows.
+`FileIndexer.update`, `WindowSwitchSweep.snapshot` and `RoomWindowSweep.walk`. Open the Time Profiler or
+`os_signpost` instrument in Instruments and filter to that subsystem; nothing needs recompiling. Each
+`RootPaletteView.body` should hold exactly one `RootPaletteView.screen`: a second one means a render path
+rebuilt the screen and all its rows.
 
 There are no benchmark tools in the repository. Measure a change with Instruments and these signposts,
 on the build that ships it.
@@ -435,6 +435,8 @@ Measured at the end of the 2026 refactor, on `main`. Useful as orders of magnitu
 | Rendered Notes editor, 100,000 characters | 30 ms install and full restyle; 7.5, 5.9 and 3.3 ms per character typed at the end, middle and start (5.2, 3.1 and 0.6 ms with rendering off); 0.6 ms per caret move |
 | `count items of trash`                    | 5,000 ms against a cold Finder on an _empty_ Trash, 110 ms warm: why AppleScript is detached                                                                         |
 | AI chat streaming flush                   | Debug, 12,000-character reply streamed 16 characters a flush after an 8,000-character one: 143 ms per flush at the end before, 9–11 ms after (about 5 ms the re-parse) |
+| Release app (perf epic, 2026-12)          | 22.2 MB by `du -sk` (binary 17.7 MB, Resources 4.4 MB), 11.2 MB zipped; 27.6 / 11.6 MB before the epic                                                                 |
+| Debug app at fresh idle                   | 47 MB footprint (onboarding window open, 1,149 images loaded); `leaks` 6.5 KB, all system XPC                                                                          |
 
 The `PaletteSelectionTests` count was taken after the Swift Testing migration, from the result bundle:
 `xcrun xcresulttool get test-results tests --path <bundle>` lists each argument case.
