@@ -36,6 +36,7 @@ final class AppCore {
     let settings: AppSettings
     /// Mirrors settings into settings.json; nil while the Backup pane's switch is off.
     @ObservationIgnored private var settingsFile: SettingsFileRepository?
+    @ObservationIgnored private var extensionSecretsMigration: Task<Void, Never>?
     @ObservationIgnored private(set) lazy var settingsBindings = makeSettingsBindings()
     @ObservationIgnored private var appearanceObservation: NSKeyValueObservation?
     /// The last verdict `trackChatRoute` acted on; nil until it has read one.
@@ -338,6 +339,15 @@ final class AppCore {
             saveSelection: { UserDefaults.standard.set($0?.rawValue, forKey: noteSelectionKey) })
     }
 
+    /// Extensions start only once their files are migrated, so none reads a plaintext-era file.
+    private func applyExtensionsEnabled() {
+        let migration = extensionSecretsMigration
+        Task {
+            await migration?.value
+            extensionCoordinator.applyEnabled()
+        }
+    }
+
     func start(launchedByUser: Bool) {
         Signposts.interval("AppCore.start") {
             NSApp.setActivationPolicy(.accessory)
@@ -349,9 +359,9 @@ final class AppCore {
             }
 
             clipboardCoordinator.applyEnabled()
-            ExtensionSecretsMigration.run(secretStore: .keychain)
+            extensionSecretsMigration = Task { await ExtensionSecretsMigration.run(secretStore: .keychain) }
             extensions.start(appIndex: appIndex, coordinator: extensionCoordinator)
-            extensionCoordinator.applyEnabled()
+            applyExtensionsEnabled()
             fileSearchCoordinator.applyEnabled()
             windowSwitchCoordinator.applyEnabled()
             menuSearchCoordinator.applyEnabled()
@@ -926,7 +936,7 @@ final class AppCore {
         track(
             aiSettings, { _ = $0.enabledInstalledProviders },
             reproject: { _ = $0.applyInstalledAILifecycle() })
-        track({ _ = $0.extensionsEnabled }, reproject: { $0.extensionCoordinator.applyEnabled() })
+        track({ _ = $0.extensionsEnabled }, reproject: { $0.applyExtensionsEnabled() })
         track(
             { _ = $0.extensionsShowInLauncher },
             reproject: { $0.extensionCoordinator.applyExtensionsLauncherPresence() })

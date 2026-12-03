@@ -46,13 +46,19 @@ final class ExtensionSecretsMigrationTests {
             formValues: ["login": ["password": Self.typedPassword]])
     }
 
-    private func migrate() {
-        ExtensionSecretsMigration.run(directory: scratch.url, secretStore: secretStore)
+    private func migrate(with store: ExtensionSecretStore? = nil) async {
+        await ExtensionSecretsMigration.run(directory: scratch.url, secretStore: store ?? secretStore)
     }
 
-    @Test func plaintextSecretsMoveToTheKeychain() throws {
+    private var doneURL: URL { scratch.url.appending(path: ExtensionSecretsMigration.doneFileName) }
+
+    private func recordedDone() throws -> Set<String> {
+        try JSONDecoder().decode(Set<String>.self, from: Data(contentsOf: doneURL))
+    }
+
+    @Test func plaintextSecretsMoveToTheKeychain() async throws {
         try writeLegacyFile(legacyWithSecrets())
-        migrate()
+        await migrate()
         let disk = try String(contentsOf: fileURL, encoding: .utf8)
         #expect(!disk.contains(Self.apiKey))
         #expect(!disk.contains("LEGACY-SECRET"))
@@ -64,9 +70,9 @@ final class ExtensionSecretsMigrationTests {
         #expect(stored.formValues == ["login": ["password": Self.typedPassword]])
     }
 
-    @Test func storageReadsWhatTheMigrationMoved() throws {
+    @Test func storageReadsWhatTheMigrationMoved() async throws {
         try writeLegacyFile(legacyWithSecrets())
-        migrate()
+        await migrate()
         let storage = ExtensionStorage(directory: scratch.url, secretStore: secretStore)
         #expect(storage.preference(extension: Self.name, key: "apiKey") == .string(Self.apiKey))
         #expect(storage.preference(extension: Self.name, key: "showDone") == .bool(true))
@@ -77,24 +83,24 @@ final class ExtensionSecretsMigrationTests {
         #expect(storage.caches(extension: Self.name) == ["": ["issues": "plain-cache"]])
     }
 
-    @Test func aSecondRunChangesNothing() throws {
+    @Test func aSecondRunChangesNothing() async throws {
         try writeLegacyFile(legacyWithSecrets())
-        migrate()
+        await migrate()
         let fileAfterFirst = try Data(contentsOf: fileURL)
         let secretsAfterFirst = try secretStore.secrets(forFile: Self.file)
-        migrate()
+        await migrate()
         #expect(try Data(contentsOf: fileURL) == fileAfterFirst)
         #expect(try secretStore.secrets(forFile: Self.file) == secretsAfterFirst)
     }
 
     /// The Keychain copy is the newer one: a launch that saved it may have failed to rewrite the file.
-    @Test func aValueTheKeychainAlreadyHoldsWins() throws {
+    @Test func aValueTheKeychainAlreadyHoldsWins() async throws {
         var current = ExtensionSecretStore.Secrets()
         current.preferences["apiKey"] = .string("sk-CURRENT")
         current.formValues["login"] = ["password": #""pw-CURRENT""#]
         try secretStore.save(current, forFile: Self.file)
         try writeLegacyFile(legacyWithSecrets())
-        migrate()
+        await migrate()
         let stored = try secretStore.secrets(forFile: Self.file)
         #expect(stored.preferences["apiKey"] == .string("sk-CURRENT"))
         #expect(stored.preferences["showDone"] == .bool(true))
@@ -102,9 +108,9 @@ final class ExtensionSecretsMigrationTests {
         #expect(stored.formValues == ["login": ["password": #""pw-CURRENT""#]])
     }
 
-    @Test func emptyLegacySectionsAreDroppedWithoutAKeychainItem() throws {
+    @Test func emptyLegacySectionsAreDroppedWithoutAKeychainItem() async throws {
         try writeLegacyFile(LegacyFile(localStorage: [:], formValues: [:]))
-        migrate()
+        await migrate()
         let disk = try String(contentsOf: fileURL, encoding: .utf8)
         #expect(!disk.contains("localStorage"))
         #expect(!disk.contains("formValues"))
@@ -112,11 +118,48 @@ final class ExtensionSecretsMigrationTests {
         #expect(try secretStore.secrets(forFile: Self.file).isEmpty)
     }
 
-    @Test func aFileWithoutSecretsIsLeftAsItWas() throws {
+    @Test func aFileWithoutSecretsIsLeftAsItWas() async throws {
         try writeLegacyFile(LegacyFile())
         let before = try Data(contentsOf: fileURL)
-        migrate()
+        await migrate()
         #expect(try Data(contentsOf: fileURL) == before)
         #expect(try secretStore.secrets(forFile: Self.file).isEmpty)
+    }
+
+    @Test func aCheckedFileIsRecordedAndNotReadAgain() async throws {
+        try writeLegacyFile(legacyWithSecrets())
+        await migrate()
+        #expect(try recordedDone() == [Self.file])
+
+        try writeLegacyFile(legacyWithSecrets())
+        let rewritten = try Data(contentsOf: fileURL)
+        await migrate()
+        #expect(try Data(contentsOf: fileURL) == rewritten, "a recorded file is skipped unread")
+    }
+
+    @Test func aFileThatCouldNotMoveIsRetriedOnTheNextLaunch() async throws {
+        try writeLegacyFile(legacyWithSecrets())
+        let items = LockableSecretItems()
+        items.isLocked = true
+        let locked = ExtensionSecretStore(keychain: items)
+
+        await migrate(with: locked)
+        #expect(!FileManager.default.fileExists(atPath: doneURL.path()))
+        #expect(try String(contentsOf: fileURL, encoding: .utf8).contains(Self.apiKey))
+
+        items.isLocked = false
+        await migrate(with: locked)
+        #expect(try recordedDone() == [Self.file])
+        #expect(!(try String(contentsOf: fileURL, encoding: .utf8)).contains(Self.apiKey))
+        #expect(try locked.secrets(forFile: Self.file).preferences["apiKey"] == .string(Self.apiKey))
+    }
+
+    @Test func aRemovedFileDropsOutOfTheRecord() async throws {
+        try writeLegacyFile(LegacyFile())
+        await migrate()
+        #expect(try recordedDone() == [Self.file])
+        try FileManager.default.removeItem(at: fileURL)
+        await migrate()
+        #expect(try recordedDone().isEmpty)
     }
 }
