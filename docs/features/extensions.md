@@ -534,6 +534,10 @@ the package**: an absolute link, or a relative one that climbs above it, refuses
 archive is checked the same way as soon as `ditto` unpacks it, since `ditto` keeps links as they are.
 An extension's or a command's `icon` is a manifest path too, so one that resolves outside the
 extension's directory, through `..` or a link, shows no icon rather than an arbitrary local file.
+**One key, one extension.** Support folders, LocalStorage files and the Keychain item are keyed by
+`ExtensionCatalog.safeName`, which drops `@` and flattens `/`, and APFS folds case, so a manifest
+name that matches an installed one's key or folder after case folding (`@a/b` and `a-b`, `Foo` and
+`foo`) is refused as a name clash rather than sharing or replacing it.
 A relative link that stays inside, as in `node_modules/.bin`, is kept.
 
 ## Installing from GitHub

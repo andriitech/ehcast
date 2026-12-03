@@ -200,6 +200,7 @@ enum ExtensionCatalog {
         case copyFailed(String)
         case unsafeLink(String)
         case outsideLibrary(String)
+        case nameClash(String, installed: String)
 
         var errorDescription: String? {
             switch self {
@@ -223,6 +224,12 @@ enum ExtensionCatalog {
                 return String(localized: "“\(path)” links outside the extension, so it can't be installed.")
             case .outsideLibrary(let name):
                 return String(localized: "“\(name)” isn't inside Tinycast's extensions folder.")
+            case .nameClash(let name, let installed):
+                return String(
+                    localized: """
+                        “\(name)” would share its files and settings with the installed “\(installed)”, \
+                        so it wasn't installed. Uninstall that one first.
+                        """)
             }
         }
     }
@@ -261,6 +268,9 @@ enum ExtensionCatalog {
         guard isEntry(destination, of: directory) else {
             throw InstallError.outsideLibrary(manifest.name)
         }
+        if let installed = clashingInstall(of: manifest.name, at: destination, in: directory) {
+            throw InstallError.nameClash(manifest.title, installed: installed)
+        }
         do {
             if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
             try fm.createDirectory(at: destination, withIntermediateDirectories: true)
@@ -286,6 +296,28 @@ enum ExtensionCatalog {
         // Re-read from the install location so the returned value points at the copy.
         let installedManifest = try ExtensionManifest.load(directory: destination)
         return InstalledExtension(manifest: installedManifest, directory: destination)
+    }
+
+    /// `safeName` keys support, storage and the Keychain item, and APFS folds case: one owner each.
+    private static func clashingInstall(
+        of name: String, at destination: URL, in directory: URL
+    ) -> String? {
+        let folder = destination.lastPathComponent
+        let entries =
+            (try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        for entry in entries {
+            let existing = try? ExtensionManifest.load(directory: entry)
+            // The same extension again, or a broken copy in its own folder, is a reinstall.
+            guard existing?.name != name, existing != nil || entry.lastPathComponent != folder
+            else { continue }
+            let sharesFolder = entry.lastPathComponent.lowercased() == folder.lowercased()
+            let sharesKey = existing.map { safeName($0.name).lowercased() == safeName(name).lowercased() }
+            if sharesFolder || sharesKey == true {
+                return existing?.title ?? entry.lastPathComponent
+            }
+        }
+        return nil
     }
 
     /// Both paths it owns: nothing else collects the scratch dir, and the dialog promises it goes.

@@ -122,6 +122,31 @@ struct ExtensionInstallPathTests {
         #expect(FileManager.default.fileExists(atPath: library.appending(path: "keep").path))
     }
 
+    @Test(arguments: [("@clash/name", "clash-name"), ("clash-name", "@clash/name"), ("Foo", "foo"),
+        ("@Scope/Tool", "scope-tool")])
+    func aNameThatSharesAnInstalledOnesKeysIsAClash(_ first: String, _ second: String) throws {
+        try writePackage(name: first)
+        let installed = try ExtensionCatalog.install(from: source, in: library)
+        try writePackage(name: second)
+        let error = #expect(throws: ExtensionCatalog.InstallError.self) {
+            try ExtensionCatalog.install(from: source, in: library)
+        }
+        guard case .nameClash = error else {
+            Issue.record("expected a name clash, got \(String(describing: error))")
+            return
+        }
+        let kept = try ExtensionManifest.load(directory: installed.directory)
+        #expect(kept.name == first)
+    }
+
+    @Test func aBrokenCopyInItsOwnFolderIsReplaced() throws {
+        let broken = library.appending(path: "mended", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: broken, withIntermediateDirectories: true)
+        try writePackage(name: "mended")
+        let installed = try ExtensionCatalog.install(from: source, in: library)
+        #expect(installed.manifest.name == "mended")
+    }
+
     @Test func uninstallRemovesTheDirectoryAndItsSupportFolder() throws {
         try writePackage(name: "@scope/leaving")
         let installed = try ExtensionCatalog.install(from: source, in: library)
