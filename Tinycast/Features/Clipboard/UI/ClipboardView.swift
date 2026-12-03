@@ -397,6 +397,13 @@ private struct ClipboardInfoSection: View {
     let imageURL: URL?
 
     @State private var details = Details()
+    /// Kept until the next item's app resolves, as `details` is, so the rows below do not jump.
+    @State private var source: SourceApp?
+
+    private struct SourceApp {
+        let name: String
+        let icon: NSImage?
+    }
 
     private struct Details: Equatable, Sendable {
         var characters: Int?
@@ -448,6 +455,7 @@ private struct ClipboardInfoSection: View {
         }
         .padding(.top, metrics.spacing.xl)
         .task(id: item.id) { await loadDetails() }
+        .task(id: IconRequest(item.sourceBundleID)) { await loadSource() }
     }
 
     private var rows: [InfoRow] {
@@ -510,12 +518,23 @@ private struct ClipboardInfoSection: View {
         return rows
     }
 
-    private var source: (name: String, icon: NSImage)? {
-        IconCache.observeStyle()
-        guard let bundleID = item.sourceBundleID,
-            let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
-        else { return nil }
-        return (url.deletingPathExtension().lastPathComponent, IconCache.icon(forFile: url.path))
+    /// Off main: a LaunchServices lookup plus, on a cache miss, a 1-4 ms icon decode per app.
+    private func loadSource() async {
+        guard let bundleID = item.sourceBundleID else {
+            source = nil
+            return
+        }
+        let url = await Task.detached(priority: .userInitiated) {
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+        }.value
+        guard !Task.isCancelled else { return }
+        guard let url else {
+            source = nil
+            return
+        }
+        let icon = await IconCache.loadAsync(forFile: url.path)
+        guard !Task.isCancelled else { return }
+        source = SourceApp(name: url.deletingPathExtension().lastPathComponent, icon: icon)
     }
 
     private func loadDetails() async {
