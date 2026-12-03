@@ -33,10 +33,10 @@ uninstall` and `brew list` keep working unchanged.
 - **The pinned teams are the running copy's own and `BundleSignature.successorTeams`.** The running
   team comes from its signature, so a fork signed with its own Developer ID needs no edit. To move
   to a new Apple team, add its Team ID to `successorTeams` in a release the current team signs, wait
-  for that release to spread, and only then sign with the new team; a copy that skipped the
-  announcing release falls back to the designated-requirement path, which a new team also fails, so
-  it needs a manual install. A running copy with no Team ID, like a self-signed build, trusts
-  nothing through the key.
+  for that release to spread, and only then sign with the new team. A copy that skipped the
+  announcing release refuses the new team's bundle, since a release-signed bundle is checked only
+  through the key, so it needs a manual install. A running copy with no Team ID, like a self-signed
+  build, trusts nothing through the key, so it refuses every release-signed update.
 - **A build only ever updates within its own channel.** The channels are separate bundle ids installed
   side by side; crossing would mean installing a different app. `com.abueammar.tinycast.dev` never updates
   at all, and does not advertise the command.

@@ -242,6 +242,18 @@ struct UpdatesTests {
         #expect(BundleSignature.successorTeams.allSatisfy(BundleSignature.isTeamIdentifier))
     }
 
+    @Test(arguments: [true, false])
+    func neitherTrustPathAcceptsAnAppleSystemApp(_ releaseSigned: Bool) {
+        let calculator = URL(filePath: "/System/Applications/Calculator.app", directoryHint: .isDirectory)
+        #expect(FileManager.default.fileExists(atPath: calculator.path))
+        #expect(BundleSignature.trustedHash(of: calculator, releaseSigned: releaseSigned) == nil)
+    }
+
+    @Test func aReleaseSignatureCannotMakeUpForAMissingBundleSeal() {
+        let missing = URL(filePath: "/nonexistent.app")
+        #expect(BundleSignature.trustedHash(of: missing, releaseSigned: true) == nil)
+    }
+
     private enum SignatureInput: Sendable {
         case matching, trailingNewline, tamperedArchive, differentKey, invalidBase64
     }
@@ -352,17 +364,5 @@ struct UpdatesTests {
         var canonical: CFString?
         try #require(SecRequirementCopyString(try #require(requirement), [], &canonical) == errSecSuccess)
         return try #require(canonical) as String
-    }
-
-    @Test(arguments: [true, false])
-    func neitherTrustPathAcceptsAnAppleSystemApp(_ releaseSigned: Bool) {
-        let calculator = URL(filePath: "/System/Applications/Calculator.app", directoryHint: .isDirectory)
-        #expect(FileManager.default.fileExists(atPath: calculator.path))
-        #expect(BundleSignature.trustedHash(of: calculator, releaseSigned: releaseSigned) == nil)
-    }
-
-    @Test func aReleaseSignatureCannotMakeUpForAMissingBundleSeal() {
-        let missing = URL(filePath: "/nonexistent.app")
-        #expect(BundleSignature.trustedHash(of: missing, releaseSigned: true) == nil)
     }
 }
