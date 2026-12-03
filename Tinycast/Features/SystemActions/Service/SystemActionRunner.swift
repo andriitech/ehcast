@@ -1,4 +1,6 @@
 import AppKit
+// `@preconcurrency` downgrades AX diagnostics: the attribute keys are constant C globals.
+@preconcurrency import ApplicationServices
 import CoreAudio
 import Darwin
 
@@ -448,6 +450,9 @@ enum SystemActionRunner {
         return requested
     }
 
+    /// Per element, never inherited: a wedged Notification Center costs this, not the 6 s default.
+    nonisolated private static let notificationTimeout: Float = 1
+
     /// Returns how many were dismissed, so an empty screen reads as information.
     private static func dismissNotifications() async throws -> Int {
         guard Permissions.ensureAccessibility() else {
@@ -463,7 +468,14 @@ enum SystemActionRunner {
                 withBundleIdentifier: "com.apple.notificationcenterui"
             ).first
         else { return 0 }
-        let root = AXUIElementCreateApplication(app.processIdentifier)
+        return try await dismissAll(inNotificationCenter: app.processIdentifier)
+    }
+
+    /// Off main: each AX call waits on another process, and the walk repeats once per notification.
+    @concurrent
+    private static func dismissAll(inNotificationCenter pid: pid_t) async throws -> Int {
+        let root = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(root, notificationTimeout)
         var dismissed = 0
         for _ in 0..<100 {
             // The tree is rebuilt every pass: dismissing one notification invalidates its siblings.
@@ -488,18 +500,21 @@ enum SystemActionRunner {
     }
 
     /// Matched on AX subrole, so the search never depends on the UI language.
-    private static func firstNotification(in element: AXUIElement, depth: Int) -> AXUIElement? {
+    nonisolated private static func firstNotification(
+        in element: AXUIElement, depth: Int
+    ) -> AXUIElement? {
         guard depth < 20 else { return nil }
         let subrole = axString(element, attribute: kAXSubroleAttribute as CFString)?.lowercased()
         if let subrole, subrole.contains("notificationcenter") { return element }
         for child in axChildren(element) {
+            AXUIElementSetMessagingTimeout(child, notificationTimeout)
             if let found = firstNotification(in: child, depth: depth + 1) { return found }
         }
         return nil
     }
 
     /// A banner offers "Close" and a stack "Clear All" as custom actions; neither has a button.
-    private static func dismissAction(of notification: AXUIElement) -> String? {
+    nonisolated private static func dismissAction(of notification: AXUIElement) -> String? {
         var actions: CFArray?
         guard AXUIElementCopyActionNames(notification, &actions) == .success,
             let names = actions as? [String]
@@ -507,7 +522,7 @@ enum SystemActionRunner {
         return names.first { $0.hasPrefix("Name:Close\n") || $0.hasPrefix("Name:Clear All\n") }
     }
 
-    private static func axChildren(_ element: AXUIElement) -> [AXUIElement] {
+    nonisolated private static func axChildren(_ element: AXUIElement) -> [AXUIElement] {
         var value: CFTypeRef?
         guard
             AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &value)
@@ -517,7 +532,7 @@ enum SystemActionRunner {
         return children
     }
 
-    private static func axString(_ element: AXUIElement, attribute: CFString) -> String? {
+    nonisolated private static func axString(_ element: AXUIElement, attribute: CFString) -> String? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, attribute, &value) == .success else { return nil }
         return value as? String

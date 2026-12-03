@@ -522,6 +522,9 @@ screen-lock APIs. Those routes run only on explicit activation. **Lock Screen ne
 ⌃⌘Q**: a global hotkey fires on key-down, so its still-held modifiers would merge into the chord.
 Automation, Accessibility or Bluetooth permission is requested at first use, and denial produces an
 alert linking to the relevant System Settings pane.
+Dismiss Notifications walks Notification Center's Accessibility tree off-main, with a 1 s messaging
+timeout on every element, so a wedged Notification Center can neither freeze the palette nor hold
+each call for the system's default of about 6 s.
 Toggle System Appearance changes macOS; Ehcast follows it only while its own Appearance is System.
 
 Restart and Shut Down follow macOS's "Reopen windows when logging back in" preference through
