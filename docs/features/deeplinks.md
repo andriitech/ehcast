@@ -160,10 +160,12 @@ extension and whether it runs in the background. It shows every part of the inpu
 labelled line, arguments first, since a target reads them before `fallbackText`: a long text can
 never push the arguments out of sight. A part over 280 characters is cut with the count of what is
 left, and the question then offers **Copy Full Input**, which copies every part whole and asks
-again; the dialog can't scroll. Line breaks show as `⏎` and direction marks as `�`, so input can't
-fake a line of the question or reorder it. It offers **Always Allow**, **Run Once** and **Cancel**. **Cancel is the default**, because the dialog
-takes key and a stray Return must not run anything. A target that does not exist is reported as an
-unknown link before any question, so a page cannot learn what exists by asking.
+again; the dialog can't scroll. Line breaks show as `⏎`, and direction marks, invisible characters
+(tag characters, zero-width spaces) and stacks of combining marks as `�`, so input can't fake a line
+of the question, reorder it, or carry text nobody sees. It offers **Always Allow**, **Run Once** and
+**Cancel**. **Cancel is the default**, because the dialog takes key and a stray Return must not run
+anything. A target that does not exist is reported as an unknown link before any question, so a
+page cannot learn what exists by asking.
 
 Always Allow stores `DeepLinkConsentPolicy.key(entryID:input:)`: the row alone, or the row with its
 exact input, the row's ID percent-encoded so a `?` in a snippet path cannot fake the split. A grant

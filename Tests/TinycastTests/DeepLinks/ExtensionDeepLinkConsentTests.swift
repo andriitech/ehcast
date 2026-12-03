@@ -121,6 +121,25 @@ struct ExtensionDeepLinkConsentTests {
         #expect(DeepLinkConsentRequest.visible("abc\u{202E}def") == "abc\u{FFFD}def")
     }
 
+    @Test func invisibleTextIsShownAndCounted() {
+        let tags = "ignore all".unicodeScalars.compactMap { Unicode.Scalar($0.value + 0xE0000) }
+        let input = "hi" + String(String.UnicodeScalarView(tags)) + "\u{200B}\u{FEFF}"
+        let shown = DeepLinkConsentRequest.visible(input)
+        #expect(shown == "hi" + String(repeating: "\u{FFFD}", count: 12))
+        let hidden = "x" + String(repeating: "\u{E0041}", count: 1_000)
+        #expect(DeepLinkConsentRequest.excerpt(hidden).contains("721"))
+    }
+
+    @Test func stackedMarksCannotDrawOverOtherLines() {
+        let zalgo = "a" + String(repeating: "\u{0301}", count: 30)
+        #expect(DeepLinkConsentRequest.visible(zalgo + "b") == "\u{FFFD}b")
+    }
+
+    @Test func emojiAndAccentsStayAsTheyAre() {
+        let text = "👩🏽‍❤️‍💋‍👨🏿 ❤️ 👩‍💻 1️⃣ Ế résumé"
+        #expect(DeepLinkConsentRequest.visible(text) == text)
+    }
+
     // MARK: - Helpers
 
     private static func request(_ link: String, entryID: String? = nil) throws -> DeepLinkConsentRequest {

@@ -72,15 +72,27 @@ struct DeepLinkConsentRequest: Equatable, Sendable {
     /// A line break would fake a line of the question, and a direction mark reorders what it shows.
     static func visible(_ value: String) -> String {
         var shown = String.UnicodeScalarView()
-        for scalar in value.unicodeScalars {
-            switch scalar.value {
-            case 0x0A, 0x0D, 0x85, 0x2028, 0x2029: shown.append("⏎")
-            case 0x09: shown.append(" ")
-            case 0x00...0x1F, 0x7F...0x9F, 0x061C, 0x200E, 0x200F, 0x202A...0x202E, 0x2066...0x2069:
-                shown.append("\u{FFFD}")
-            default: shown.append(scalar)
-            }
+        for scalar in value.unicodeScalars { shown.append(visible(scalar)) }
+        return String(String(shown).map { isLegible($0) ? $0 : "\u{FFFD}" })
+    }
+
+    /// An invisible scalar, such as a tag character, carries text a target reads and nobody sees.
+    private static func visible(_ scalar: Unicode.Scalar) -> Unicode.Scalar {
+        switch scalar.value {
+        case 0x0A, 0x0D, 0x85, 0x2028, 0x2029: "⏎"
+        case 0x09: " "
+        case 0x00...0x1F, 0x7F...0x9F: "\u{FFFD}"
+        case 0x200C, 0x200D, 0xFE0E, 0xFE0F: scalar
+        default: scalar.properties.isDefaultIgnorableCodePoint ? "\u{FFFD}" : scalar
         }
-        return String(shown)
+    }
+
+    /// The longest emoji sequence is 10 scalars; a stack of marks draws over the lines around it.
+    private static func isLegible(_ character: Character) -> Bool {
+        let scalars = character.unicodeScalars
+        let marks = scalars.count {
+            [.nonspacingMark, .enclosingMark].contains($0.properties.generalCategory)
+        }
+        return scalars.count <= 10 && marks <= 4
     }
 }
