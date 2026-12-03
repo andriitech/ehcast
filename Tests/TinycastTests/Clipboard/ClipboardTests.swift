@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import SQLite3
 import Testing
 
 @testable import Tinycast
@@ -350,6 +351,73 @@ struct ClipboardTests {
         #expect(updated.isPinned)
     }
 
+    @Test func writesBehindASyncLockReturnAtOnceKeepTheirOrderAndLandOnceItLifts() throws {
+        let history = try History()
+        let store = history.store
+        history.add("dropped", "kept")
+        let long = longText(tail: "queued tail")
+        let lock = try WriteLock(store.dbURL)
+        let clock = ContinuousClock()
+
+        // Each of these waited up to 5 s on main behind the lock before.
+        let capture = clock.measure { store.addText("pinned", sourceBundleID: nil) }
+        let queued = try clock.measure {
+            store.addText(long, sourceBundleID: nil)
+            store.togglePinned(try history.row("pinned"))
+            store.remove(try history.row("dropped"))
+        }
+        #expect(capture < .milliseconds(500))
+        #expect(queued < .milliseconds(100))
+        #expect(store.hasPendingWrites)
+        #expect(texts(in: store) == ["pinned", long, "kept"])
+        let reload = clock.measure { store.load() }
+        #expect(reload < .milliseconds(500))
+        #expect(texts(in: store) == ["pinned", long, "kept"])
+
+        try lock.release()
+        #expect(store.flushPendingWrites())
+        #expect(!store.hasPendingWrites)
+        let reopened = history.reopen()
+        reopened.load()
+        #expect(texts(in: reopened) == ["pinned", long, "kept"])
+        #expect(reopened.items.first { $0.text == "pinned" }?.isPinned == true)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aQueuedCaptureLandsOnItsOwnAndAReloadItDeferredRunsThen() async throws {
+        let history = try History()
+        let store = history.store
+        let lock = try WriteLock(store.dbURL)
+        store.addText("queued", sourceBundleID: nil)
+        store.load()
+        let deferred = store.extractionGeneration
+        var notified = 0
+        store.onItemsChanged = { notified += 1 }
+
+        try lock.release()
+        while store.hasPendingWrites { try await Task.sleep(for: .milliseconds(20)) }
+
+        #expect(notified > 0)
+        #expect(store.extractionGeneration != deferred)
+        #expect(texts(in: store) == ["queued"])
+        let reopened = history.reopen()
+        reopened.load()
+        #expect(texts(in: reopened) == ["queued"])
+    }
+
+    @Test func closingLandsWritesStillQueued() throws {
+        let history = try History()
+        let lock = try WriteLock(history.store.dbURL)
+        history.add("copied while syncing")
+        try lock.release()
+
+        history.store.close()
+
+        let reopened = history.reopen()
+        reopened.load()
+        #expect(texts(in: reopened) == ["copied while syncing"])
+    }
+
     @Test func anUnreadableDatabaseIsRebuiltAndFlaggedOnlyOnce() throws {
         let scratch = try ScratchDirectory("clipboard-corrupt")
         try Data("not a database".utf8).write(to: scratch.url.appending(path: "clipboard.sqlite3"))
@@ -658,5 +726,24 @@ struct ClipboardTests {
         let copies = ImageDerivative.all(of: blob).map(\.url)
         for copy in copies { try Data("copy".utf8).write(to: copy) }
         return copies
+    }
+
+    /// Another connection holding the write lock, as a sync merge or an import does.
+    private final class WriteLock {
+        private let db: OpaquePointer
+
+        init(_ url: URL) throws {
+            var handle: OpaquePointer?
+            let opened = sqlite3_open(url.path, &handle)
+            db = try #require(handle)
+            try #require(opened == SQLITE_OK)
+            try #require(sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+        }
+
+        deinit { sqlite3_close(db) }
+
+        func release() throws {
+            try #require(sqlite3_exec(db, "COMMIT", nil, nil, nil) == SQLITE_OK)
+        }
     }
 }
