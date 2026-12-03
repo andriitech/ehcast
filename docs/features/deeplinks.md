@@ -61,7 +61,8 @@ Settings shortcut field; only the Settings window sets it.
 - **A create link never saves on its own.** One object opens a filled-in editor; a list asks before
   it adds anything.
 - **A quicklink never opens a quicklink.** Its own-scheme link runs in-process and synchronously, so
-  a quicklink that reached itself would recurse forever. `DeepLinkSource.mayRun(_:)` refuses it.
+  a quicklink that reached itself would recurse forever. `QuicklinkCoordinator` refuses it before
+  handing the link over; `DeepLinkSource.mayRun(_:)` refuses it for `.tinycast`.
 - **Consent never travels.** `allowedDeepLinks` is excluded from backups and from
   `settings.json`, since each entry lets any app or web page run a command unasked.
 
@@ -176,9 +177,9 @@ Destructive system actions still ask their own question after it. One question s
 link that arrives meanwhile is logged and dropped. The gate is checked again after the answer, so a
 feature turned off during the question still wins.
 
-A link Tinycast opens itself (a quicklink whose link is the channel's own scheme) runs in-process
-with `source: .tinycast`. It never asks, because the reader chose it in Tinycast. It never goes
-through LaunchServices either.
+A link Tinycast opens itself (a quicklink whose link is the channel's own scheme) runs in-process,
+never through LaunchServices, but with `source: .outside`: a create-quicklink link or iCloud sync may
+have written it, so it asks like any other link until the reader chooses Always Allow.
 
 ## Copy Deeplink
 

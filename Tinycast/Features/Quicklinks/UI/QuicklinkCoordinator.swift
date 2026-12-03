@@ -249,9 +249,14 @@ final class QuicklinkCoordinator {
         _ quicklink: Quicklink, link: String, forcingDefaultApp: Bool
     ) -> Task<Void, Never>? {
         if effects.isPaletteVisible() { effects.hidePalette(false) }
-        // Tinycast's own link stays in-process: chosen here, so it never asks or steals focus.
+        // A web page or another Mac may have written the link, so it asks as any outside link does.
         if let url = URL(string: link), effects.handlesDeepLink(url) {
-            effects.openDeepLink(url, .tinycast)
+            guard !Self.opensQuicklink(url) else {
+                effects.showMessage(
+                    String(localized: "A quicklink can’t open another quicklink"), .danger)
+                return nil
+            }
+            effects.openDeepLink(url, .outside)
             return nil
         }
         let openWith = forcingDefaultApp ? nil : quicklink.openWithBundleID
@@ -264,6 +269,14 @@ final class QuicklinkCoordinator {
                 await presentQuicklinkFailure(quicklink, link: link, failure: error)
             }
         }
+    }
+
+    /// Once Always Allowed, one that reached itself would recurse forever, so none ever runs.
+    static func opensQuicklink(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(),
+            case .entry(.quicklink, _)? = DeepLink(url: url, scheme: scheme)
+        else { return false }
+        return true
     }
 
     private func presentQuicklinkFailure(
