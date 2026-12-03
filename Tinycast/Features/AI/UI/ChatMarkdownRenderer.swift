@@ -11,16 +11,77 @@ struct ChatMarkdownSource: Equatable {
     let metrics: InterfaceMetrics
 }
 
+/// A reply drawn a top-level block at a time, so a growing one re-renders and re-lays only its end.
 struct ChatRenderedText {
-    let string: NSAttributedString
+    let pieces: [Piece]
+    /// Ranges in the whole string, as are `current`'s.
     let codeBlocks: [CodeBlock]
     let current: NSRange?
+    /// What besides its own block a piece was drawn from; only under the same one is it reused.
+    fileprivate let setting: ChatMarkdownRenderer.Setting
 
     struct CodeBlock {
         let block: NSTextBlock
         let range: NSRange
         let code: String
         let language: String?
+    }
+
+    /// One top-level block with its paragraph breaks; its ranges count from its own start.
+    struct Piece {
+        let block: MarkdownBlock
+        let failed: Bool
+        let string: NSAttributedString
+        let codeBlocks: [CodeBlock]
+        let current: NSRange?
+    }
+
+    fileprivate init(pieces: [Piece], setting: ChatMarkdownRenderer.Setting) {
+        self.pieces = pieces
+        self.setting = setting
+        var codeBlocks: [CodeBlock] = []
+        var current: NSRange?
+        var start = 0
+        for piece in pieces {
+            codeBlocks += piece.codeBlocks.map {
+                let range = NSRange(location: start + $0.range.location, length: $0.range.length)
+                return CodeBlock(block: $0.block, range: range, code: $0.code, language: $0.language)
+            }
+            if current == nil, let match = piece.current {
+                current = NSRange(location: start + match.location, length: match.length)
+            }
+            start += piece.string.length
+        }
+        self.codeBlocks = codeBlocks
+        self.current = current
+    }
+
+    /// The whole reply; the last paragraph's own break would draw an empty line under it.
+    var string: NSAttributedString {
+        let whole = NSMutableAttributedString()
+        for piece in pieces { whole.append(piece.string) }
+        if whole.string.hasSuffix("\n") {
+            whole.deleteCharacters(in: NSRange(location: whole.length - 1, length: 1))
+        }
+        return whole
+    }
+
+    /// The change that turns `previous`'s string into this one past the pieces both share.
+    /// Nil when nothing leads in common, or a trailing break is not where the edit can trim it.
+    func edit(from previous: ChatRenderedText) -> (range: NSRange, replacement: NSAttributedString)? {
+        // Each side's last piece is always rewritten: it holds the break `string` leaves off.
+        let limit = min(pieces.count, previous.pieces.count) - 1
+        var kept = 0
+        while kept < limit, pieces[kept].string === previous.pieces[kept].string { kept += 1 }
+        guard kept > 0, let last = pieces.last, let previousLast = previous.pieces.last,
+            last.string.string.hasSuffix("\n"), previousLast.string.string.hasSuffix("\n")
+        else { return nil }
+        let start = previous.pieces[..<kept].reduce(0) { $0 + $1.string.length }
+        let end = previous.pieces.reduce(0) { $0 + $1.string.length } - 1
+        let replacement = NSMutableAttributedString()
+        for piece in pieces[kept...] { replacement.append(piece.string) }
+        replacement.deleteCharacters(in: NSRange(location: replacement.length - 1, length: 1))
+        return (NSRange(location: start, length: end - start), replacement)
     }
 }
 
@@ -64,17 +125,42 @@ struct ChatMarkdownRenderer {
         var failed = false
     }
 
-    func render() -> ChatRenderedText {
-        let output = Output()
+    /// Everything but the blocks; a piece drawn under another setting is stale.
+    struct Setting: Equatable {
+        let highlight: ChatTextHighlight?
+        let citations: [String: Int]
+        let prefix: [Int]
+        let metrics: InterfaceMetrics
+    }
+
+    private var setting: Setting {
+        Setting(
+            highlight: source.highlight, citations: source.citations, prefix: source.prefix,
+            metrics: source.metrics)
+    }
+
+    /// Takes `previous`'s pieces whose blocks are unchanged, so a stream renders only its end.
+    func render(reusing previous: ChatRenderedText? = nil) -> ChatRenderedText {
+        let setting = setting
+        let reusable = previous?.setting == setting ? previous?.pieces ?? [] : []
         let split = min(source.failedFrom ?? source.blocks.count, source.blocks.count)
-        render(Array(source.blocks[..<split]), at: source.prefix, in: Context(), into: output)
-        render(
-            Array(source.blocks[split...]), at: source.prefix, in: Context(failed: true),
-            into: output, first: split)
-        // The last paragraph's own break would draw an empty line under the reply.
-        if output.string.string.hasSuffix("\n") {
-            output.string.deleteCharacters(in: NSRange(location: output.string.length - 1, length: 1))
+        var pieces: [ChatRenderedText.Piece] = []
+        for (position, block) in source.blocks.enumerated() {
+            let failed = position >= split
+            if position < reusable.count, reusable[position].failed == failed,
+                reusable[position].block == block
+            {
+                pieces.append(reusable[position])
+                continue
+            }
+            pieces.append(piece(block, at: position, failed: failed))
         }
+        return ChatRenderedText(pieces: pieces, setting: setting)
+    }
+
+    private func piece(_ block: MarkdownBlock, at position: Int, failed: Bool) -> ChatRenderedText.Piece {
+        let output = Output()
+        render([block], at: source.prefix, in: Context(failed: failed), into: output, first: position)
         var current: NSRange?
         output.string.enumerateAttribute(
             Self.currentMatch, in: NSRange(location: 0, length: output.string.length)
@@ -83,7 +169,9 @@ struct ChatMarkdownRenderer {
             current = range
             stop.pointee = true
         }
-        return ChatRenderedText(string: output.string, codeBlocks: output.codeBlocks, current: current)
+        return ChatRenderedText.Piece(
+            block: block, failed: failed, string: output.string, codeBlocks: output.codeBlocks,
+            current: current)
     }
 
     private var bodyFont: NSFont { typography.textNSFont(.body) }
