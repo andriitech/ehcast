@@ -344,6 +344,76 @@ struct PasteboardTests {
         #expect(board.types?.contains(ClipboardManager.internalType) == true)
     }
 
+    // MARK: Pausing while nobody can copy
+
+    @Test func aLockStopsThePollAndUnlockingRecordsACopyMadeJustBeforeIt() throws {
+        let capture = try Capture(boards.text("before"), in: scratch)
+        capture.manager.start()
+        capture.write("copied just before the lock")
+        capture.post(.screenIsLocked)
+        #expect(!capture.manager.isPolling)
+        #expect(capture.store.items.isEmpty)
+        capture.post(.screenIsUnlocked)
+        #expect(capture.manager.isPolling)
+        #expect(capture.store.items.map(\.text) == ["copied just before the lock"])
+    }
+
+    @Test func aSleepingDisplayStopsThePollAndWakingRecordsTheCopy() throws {
+        let capture = try Capture(boards.text("before"), in: scratch)
+        capture.manager.start()
+        capture.post(NSWorkspace.screensDidSleepNotification)
+        #expect(!capture.manager.isPolling)
+        capture.write("copied while dark")
+        capture.post(NSWorkspace.screensDidWakeNotification)
+        #expect(capture.manager.isPolling)
+        #expect(capture.store.items.map(\.text) == ["copied while dark"])
+    }
+
+    @Test func wakingTheDisplayBehindALockKeepsThePollStopped() throws {
+        let capture = try Capture(boards.text("before"), in: scratch)
+        capture.manager.start()
+        capture.post(.screenIsLocked)
+        capture.post(NSWorkspace.screensDidSleepNotification)
+        capture.post(NSWorkspace.screensDidWakeNotification)
+        #expect(!capture.manager.isPolling)
+        capture.post(.screenIsUnlocked)
+        #expect(capture.manager.isPolling)
+    }
+
+    /// Another session's copy is not this user's, so coming back re-baselines instead of recording.
+    @Test func returningFromAnotherSessionRecordsNothingCopiedThere() throws {
+        let capture = try Capture(boards.text("before"), in: scratch)
+        capture.manager.start()
+        capture.post(NSWorkspace.sessionDidResignActiveNotification)
+        capture.post(.screenIsLocked)
+        capture.write("copied in another session")
+        capture.post(NSWorkspace.sessionDidBecomeActiveNotification)
+        #expect(!capture.manager.isPolling)
+        capture.post(.screenIsUnlocked)
+        #expect(capture.manager.isPolling)
+        #expect(capture.store.items.isEmpty)
+    }
+
+    @Test func anUnlockWithoutALockLeavesTheRunningPollAlone() throws {
+        let capture = try Capture(boards.text("before"), in: scratch)
+        capture.manager.start()
+        capture.write("waits for the next tick")
+        capture.post(.screenIsUnlocked)
+        #expect(capture.manager.isPolling)
+        #expect(capture.store.items.isEmpty)
+    }
+
+    @Test func stoppedCaptureStaysStoppedThroughAnUnlock() throws {
+        let capture = try Capture(boards.text("before"), in: scratch)
+        capture.manager.start()
+        capture.post(.screenIsLocked)
+        capture.manager.stop()
+        capture.write("copied while off")
+        capture.post(.screenIsUnlocked)
+        #expect(!capture.manager.isPolling)
+        #expect(capture.store.items.isEmpty)
+    }
+
     // MARK: Fixtures
 
     nonisolated static let hundredURLs = (0..<100).map { URL(filePath: "/fixture/\($0).txt") }
@@ -434,4 +504,39 @@ extension ScratchDirectory {
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: destination)
         return link
     }
+}
+
+/// A manager on a private board and private notification centers, so no real lock is needed.
+@MainActor
+private final class Capture {
+    let board: NSPasteboard
+    let store: ClipboardStore
+    let manager: ClipboardManager
+    private let preferences: ScratchDefaults
+    private let workspace = NotificationCenter()
+    private let distributed = NotificationCenter()
+
+    init(_ board: NSPasteboard, in scratch: ScratchDirectory) throws {
+        self.board = board
+        preferences = try ScratchDefaults("pasteboard-capture")
+        store = ClipboardStore(directory: scratch.url.appending(path: "capture-\(UUID().uuidString)"))
+        manager = ClipboardManager(
+            store: store, settings: AppSettings(defaults: preferences.defaults, domain: preferences.name),
+            pasteboard: board, workspaceCenter: workspace, distributedCenter: distributed)
+    }
+
+    func write(_ text: String) {
+        board.declareTypes([.string], owner: nil)
+        board.setString(text, forType: .string)
+    }
+
+    func post(_ name: Notification.Name) {
+        let center = name.rawValue.hasPrefix("com.apple.screenIs") ? distributed : workspace
+        center.post(name: name, object: nil)
+    }
+}
+
+private extension Notification.Name {
+    static let screenIsLocked = Notification.Name("com.apple.screenIsLocked")
+    static let screenIsUnlocked = Notification.Name("com.apple.screenIsUnlocked")
 }
