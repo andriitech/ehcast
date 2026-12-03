@@ -1195,6 +1195,58 @@
         }
       }
     },
+    "%@ contains a file path outside its own folder, so it wasn't downloaded." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ enthält einen Dateipfad außerhalb des eigenen Ordners und wurde daher nicht geladen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ contiene una ruta de archivo fuera de su propia carpeta, así que no se descargó."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ contient un chemin de fichier hors de son propre dossier, il n’a donc pas été téléchargé."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@には自身のフォルダ外を指すファイルパスが含まれているため、ダウンロードされませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 자체 폴더 밖을 가리키는 파일 경로가 있어 다운로드하지 않았습니다."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ contém um caminho de arquivo fora da própria pasta, por isso não foi baixado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ содержит путь к файлу за пределами своей папки, поэтому загрузка отменена."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 包含指向其自身文件夹之外的文件路径，因此未下载。"
+          }
+        }
+      }
+    },
     "%@ could not finish the response." : {
       "localizations" : {
         "de" : {
@@ -154073,6 +154125,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@”将被移除。此操作无法撤销。"
+          }
+        }
+      }
+    },
+    "“%@” would share its files and settings with the installed “%@”, so it wasn't installed. Uninstall that one first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$@“ würde Dateien und Einstellungen mit dem installierten „%2$@“ teilen und wurde daher nicht installiert. Deinstalliere zuerst dieses."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” would share its files and settings with the installed “%2$@”, so it wasn't installed. Uninstall that one first."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%1$@» compartiría sus archivos y ajustes con «%2$@», ya instalada, así que no se instaló. Desinstala esa primero."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %1$@ » partagerait ses fichiers et réglages avec « %2$@ », déjà installée, elle n’a donc pas été installée. Désinstallez d’abord celle-ci."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%1$@」はインストール済みの「%2$@」とファイルや設定を共有してしまうため、インストールされませんでした。先にそちらをアンインストールしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@”은(는) 설치된 “%2$@”과(와) 파일 및 설정을 공유하게 되므로 설치하지 않았습니다. 먼저 해당 항목을 제거하세요."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” compartilharia arquivos e ajustes com “%2$@”, já instalada, por isso não foi instalada. Desinstale aquela primeiro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%1$@» использовала бы те же файлы и настройки, что и установленное «%2$@», поэтому не установлено. Сначала удалите его."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@”会与已安装的“%2$@”共用文件和设置，因此未安装。请先卸载后者。"
           }
         }
       }

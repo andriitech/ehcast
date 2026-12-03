@@ -122,6 +122,31 @@ struct ExtensionInstallPathTests {
         #expect(FileManager.default.fileExists(atPath: library.appending(path: "keep").path))
     }
 
+    @Test(arguments: [("@clash/name", "clash-name"), ("clash-name", "@clash/name"), ("Foo", "foo"),
+        ("@Scope/Tool", "scope-tool")])
+    func aNameThatSharesAnInstalledOnesKeysIsAClash(_ first: String, _ second: String) throws {
+        try writePackage(name: first)
+        let installed = try ExtensionCatalog.install(from: source, in: library)
+        try writePackage(name: second)
+        let error = #expect(throws: ExtensionCatalog.InstallError.self) {
+            try ExtensionCatalog.install(from: source, in: library)
+        }
+        guard case .nameClash = error else {
+            Issue.record("expected a name clash, got \(String(describing: error))")
+            return
+        }
+        let kept = try ExtensionManifest.load(directory: installed.directory)
+        #expect(kept.name == first)
+    }
+
+    @Test func aBrokenCopyInItsOwnFolderIsReplaced() throws {
+        let broken = library.appending(path: "mended", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: broken, withIntermediateDirectories: true)
+        try writePackage(name: "mended")
+        let installed = try ExtensionCatalog.install(from: source, in: library)
+        #expect(installed.manifest.name == "mended")
+    }
+
     @Test func uninstallRemovesTheDirectoryAndItsSupportFolder() throws {
         try writePackage(name: "@scope/leaving")
         let installed = try ExtensionCatalog.install(from: source, in: library)
@@ -186,7 +211,50 @@ struct ExtensionInstallPathTests {
         try ExtensionCatalog.rejectEscapingLinks(in: source, within: source)
     }
 
+    @Test(arguments: [
+        "../../outside/sentinel.txt", "../../../outside/sentinel.txt", "link/sentinel.txt",
+        "assets/link/sentinel.txt", "a/b/root/../../outside/sentinel.txt"
+    ])
+    func anIconThatResolvesOutsideTheExtensionIsNone(_ icon: String) throws {
+        let installed = try iconFixture(icon: icon)
+        #expect(installed.iconPath == nil)
+        let command = try #require(installed.manifest.commands.first)
+        #expect(installed.commandIconPath(command) == nil)
+    }
+
+    @Test func anIconInsideTheExtensionResolves() throws {
+        let installed = try iconFixture(icon: "icon.png")
+        let assets = installed.directory.appending(path: "assets")
+        #expect(installed.iconPath == assets.appending(path: "icon.png").path)
+        let command = try #require(installed.manifest.commands.first)
+        #expect(installed.commandIconPath(command) == assets.appending(path: "icon.png").path)
+        let atRoot = try iconFixture(icon: "logo.png")
+        #expect(atRoot.iconPath == atRoot.directory.appending(path: "logo.png").path)
+    }
+
     // MARK: - Fixtures
+
+    /// An installed `iconic` whose extension and command name `icon`, with links out and to itself.
+    private func iconFixture(icon: String) throws -> InstalledExtension {
+        let fm = FileManager.default
+        let directory = library.appending(path: "iconic", directoryHint: .isDirectory)
+        let assets = directory.appending(path: "assets", directoryHint: .isDirectory)
+        if !fm.fileExists(atPath: assets.path) {
+            try fm.createDirectory(at: assets, withIntermediateDirectories: true)
+            try Data("png".utf8).write(to: assets.appending(path: "icon.png"))
+            try Data("png".utf8).write(to: directory.appending(path: "logo.png"))
+            try fm.createSymbolicLink(at: assets.appending(path: "link"), withDestinationURL: outside)
+            let deep = assets.appending(path: "a/b", directoryHint: .isDirectory)
+            try fm.createDirectory(at: deep, withIntermediateDirectories: true)
+            try fm.createSymbolicLink(atPath: deep.appending(path: "root").path, withDestinationPath: "../../..")
+        }
+        let json: [String: Any] = [
+            "name": "iconic", "title": "Iconic", "icon": icon,
+            "commands": [["name": "index", "title": "Index", "icon": icon]]
+        ]
+        let manifest = try #require(ExtensionManifest(json: json))
+        return InstalledExtension(manifest: manifest, directory: directory)
+    }
 
     enum LinkCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case absolute, relativeEscape, deepRelativeEscape, assetsFolder, climbThroughLink, commandFolder

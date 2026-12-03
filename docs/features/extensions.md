@@ -532,6 +532,12 @@ crafted `..` is never installed, scanned, run or uninstalled, and install and un
 that what they replace or remove is a direct entry of its own root. **No copied file may link out of
 the package**: an absolute link, or a relative one that climbs above it, refuses the install. A store
 archive is checked the same way as soon as `ditto` unpacks it, since `ditto` keeps links as they are.
+An extension's or a command's `icon` is a manifest path too, so one that resolves outside the
+extension's directory, through `..` or a link, shows no icon rather than an arbitrary local file.
+**One key, one extension.** Support folders, LocalStorage files and the Keychain item are keyed by
+`ExtensionCatalog.safeName`, which drops `@` and flattens `/`, and APFS folds case, so a manifest
+name that matches an installed one's key or folder after case folding (`@a/b` and `a-b`, `Foo` and
+`foo`) is refused as a name clash rather than sharing or replacing it.
 A relative link that stays inside, as in `node_modules/.bin`, is kept.
 
 ## Installing from GitHub
@@ -550,7 +556,10 @@ budget of 60 an hour per IP. Color Picker has 17 directories, so an install used
 three of them exhausted the hour. Walking `<path>` to its sha and asking for that tree with
 `recursive=1` costs one call per path segment plus one, whatever the folder holds, and the file bodies
 come from `raw.githubusercontent.com`, which the API budget does not count. A `truncated` listing is a
-prefix, so it throws rather than install part of an extension. A 404 from the API is reported as a
+prefix, so it throws rather than install part of an extension. **Every tree path must be plain
+relative segments that stay in the checkout**: one with `..`, `.`, an empty segment or a leading `/`
+refuses the whole download before any file is written. GitHub should never serve such a path, but the
+response is untrusted. A 404 from the API is reported as a
 missing repository or branch: anonymous requests cannot tell a private repository from no repository.
 
 Installing runs `<package manager> install --ignore-scripts`, then

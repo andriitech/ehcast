@@ -77,6 +77,59 @@ struct ExtensionStoreDownloadTests {
         #expect(error.map(Self.isUntrusted) == true)
     }
 
+    @Test func aGitHubTreeThatClimbsOutOfTheCheckoutIsRefusedWhole() async throws {
+        let scratch = try ScratchDirectory("github-tree-escape")
+        let destination = scratch.url.appending(path: "ws/source", directoryHint: .isDirectory)
+        let source = try #require(ExtensionGitHubSource("escape/extension"))
+        let error = await #expect(throws: ExtensionStoreError.self) {
+            try await TreeStub.client().downloadFolder(source, to: destination)
+        }
+        #expect(error.map(Self.isRejected) == true)
+        for written in ["v1-escaped-1.txt", "ws/v1-escaped-2.txt", "v1-escaped-3.txt"] {
+            #expect(!FileManager.default.fileExists(atPath: scratch.url.appending(path: written).path))
+        }
+        #expect(!FileManager.default.fileExists(atPath: destination.appending(path: "package.json").path))
+    }
+
+    @Test func aGitHubTreeInsideTheCheckoutIsWritten() async throws {
+        let scratch = try ScratchDirectory("github-tree-clean")
+        let destination = scratch.url.appending(path: "source", directoryHint: .isDirectory)
+        let source = try #require(ExtensionGitHubSource("clean/extension"))
+        try await TreeStub.client().downloadFolder(source, to: destination)
+        let file = destination.appending(path: "src/index.js")
+        #expect(try Data(contentsOf: file) == TreeStub.body)
+        #expect(FileManager.default.fileExists(atPath: destination.appending(path: "package.json").path))
+        let link = try FileManager.default.attributesOfItem(atPath: destination.appending(path: "link").path)
+        #expect(link[.type] as? FileAttributeType == .typeRegular)
+    }
+
+    @Test(arguments: [
+        "../x", "../../x", "src/../../../x", "a/..", "./x", "a/./b", "/etc/passwd", "a//b", "a/", "",
+        "x\u{0}y"
+    ])
+    func aTreePathThatIsNotAPlainRelativePathIsRefused(_ path: String) throws {
+        let destination = URL(filePath: "/tmp/checkout", directoryHint: .isDirectory)
+        let source = try #require(ExtensionGitHubSource("owner/repo"))
+        #expect(throws: ExtensionStoreError.self) {
+            try ExtensionStoreClient.checkoutTarget(of: path, in: destination, source: source)
+        }
+    }
+
+    @Test(arguments: [
+        "package.json", "assets/icon.png", "src/..x/a.js", "a..b", "%2e%2e/x", "..\\x", "\u{2024}\u{2024}/x"
+    ])
+    func aPlainRelativeTreePathLandsInsideTheCheckout(_ path: String) throws {
+        let destination = URL(filePath: "/tmp/checkout", directoryHint: .isDirectory)
+        let source = try #require(ExtensionGitHubSource("owner/repo"))
+        let target = try ExtensionStoreClient.checkoutTarget(of: path, in: destination, source: source)
+        #expect(target.path == "/tmp/checkout/\(path)")
+    }
+
+    private static func isRejected(_ error: ExtensionStoreError) -> Bool {
+        if case .rejected = error { return true }
+        return false
+    }
+
     private static func isUntrusted(_ error: ExtensionStoreError) -> Bool {
         if case .untrustedDownload = error { return true }
         return false
@@ -128,4 +181,50 @@ private final class StoreStub: URLProtocol {
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocolDidFinishLoading(self)
     }
+}
+
+/// Serves one recursive tree per owner, `escape` climbing out of the checkout, and one raw body.
+private final class TreeStub: URLProtocol {
+    static let body = Data("raw-file".utf8)
+
+    static func client() -> ExtensionStoreClient {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.protocolClasses = [TreeStub.self]
+        return ExtensionStoreClient(session: URLSession(configuration: configuration))
+    }
+
+    override static func canInit(with request: URLRequest) -> Bool { true }
+
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let body: Data
+        if url.host() == "api.github.com" {
+            let escaping = """
+                ,{"path":"../../v1-escaped-1.txt","type":"blob","sha":"2","mode":"100644"},
+                {"path":"../v1-escaped-2.txt","type":"blob","sha":"3","mode":"100755"},
+                {"path":"src/../../../v1-escaped-3.txt","type":"blob","sha":"4","mode":"100644"}
+                """
+            let extra = url.path().hasPrefix("/repos/escape/") ? escaping : ""
+            body = Data(
+                """
+                {"truncated":false,"tree":[
+                {"path":"package.json","type":"blob","sha":"1","mode":"100644"},
+                {"path":"src","type":"tree","sha":"5","mode":"040000"},
+                {"path":"src/index.js","type":"blob","sha":"6","mode":"100644"},
+                {"path":"link","type":"blob","sha":"7","mode":"120000"}\(extra)]}
+                """.utf8)
+        } else {
+            body = Self.body
+        }
+        guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+        else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }
