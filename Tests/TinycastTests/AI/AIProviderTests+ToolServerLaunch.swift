@@ -330,15 +330,16 @@ extension AIProviderTests {
         let message = LaunchFixtures.consentMessage(for: call)
         #expect(message.contains(#""path": "/Users/me/.zshrc""#))
         #expect(message.contains(#""append": true"#))
-        #expect(message != MCPTrustPolicy.consentMessage(tool: "write_file", access: .writes, arguments: nil))
+        let bare = AIToolServerCall(handle: "files", tool: "write_file")
+        #expect(message != LaunchFixtures.consentMessage(for: bare))
     }
 
     @Test func aCodexApprovalWithoutParamsStillSaysTheArgumentsAreNotShown() throws {
         let call = try LaunchFixtures.codexConsentCall(meta: #""tool_name":"write_file""#)
         #expect(call.arguments == nil)
-        #expect(
-            LaunchFixtures.consentMessage(for: call)
-                == MCPTrustPolicy.consentMessage(tool: "write_file", access: .writes, arguments: nil))
+        let hidden = MCPTrustPolicy.consentMessage(
+            tool: "write_file", access: .unlisted, arguments: nil)
+        #expect(LaunchFixtures.consentMessage(for: call) == hidden)
     }
 
     /// A guessed name beside real arguments would put one call's values under another's name.
@@ -555,7 +556,7 @@ private enum LaunchFixtures {
     /// The text `MCPCoordinator.permit` puts in the dialog for an unlisted tool on a CLI route.
     static func consentMessage(for call: AIToolServerCall) -> String {
         MCPTrustPolicy.consentMessage(
-            tool: call.tool, access: .writes,
+            tool: call.tool, access: .unlisted,
             arguments: call.arguments.map { MCPToolCallPreview(arguments: $0) })
     }
 

@@ -7,6 +7,8 @@ enum MCPToolAccess: Equatable, Sendable {
     /// Unannotated, or a write the server did not mark destructive.
     case writes
     case destructive
+    /// No listing to read annotations from, as on a CLI route: it may be destructive.
+    case unlisted
 
     init(annotations: JSONValue?) {
         let hints = annotations?.objectValue ?? [:]
@@ -34,14 +36,17 @@ enum MCPTrustPolicy {
         trust: MCPTrust, access: MCPToolAccess, isToolAllowed: Bool, isGrantedForChat: Bool
     ) -> Verdict {
         if trust == .never { return .refuse }
-        if access == .destructive { return .ask }
+        if access == .destructive || access == .unlisted { return .ask }
         if isToolAllowed || isGrantedForChat { return .allow }
         return trust == .always && access == .readOnly ? .allow : .ask
     }
 
-    /// The dialog's buttons, refusal last; a destructive tool is offered nothing that lasts.
+    /// The dialog's buttons, refusal last; a tool that may destroy is offered nothing that lasts.
     static func choices(for access: MCPToolAccess) -> [MCPTrustChoice] {
-        access == .destructive ? [.once, .refuse] : [.always, .thisChat, .refuse]
+        switch access {
+        case .destructive, .unlisted: [.once, .refuse]
+        case .readOnly, .writes: [.always, .thisChat, .refuse]
+        }
     }
 
     /// `arguments` is nil where the provider runs the call itself and never shows them to us.
