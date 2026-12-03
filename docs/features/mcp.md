@@ -69,9 +69,12 @@ not read MCP settings. `AIChatCoordinator.send` is the one place the two meet.
 - **A dialog grants one tool, and only Settings can withhold a server.** `MCPTrust` is `.ask` by
   default; a tool's first call in a conversation goes through Tinycast's own dialog, which names the
   tool and shows the arguments it will be sent as sorted, indented JSON (`MCPToolCallPreview`). A
-  string past 160 characters, or a preview past 16 lines, is cut with a marker that says so, and
-  **Show Full Arguments** pages through every byte in the same dialog, since focus moving to another
-  app would dismiss it; invisible characters are spelled out as `\uXXXX`. **Always Allow This
+  string past 160 scalars once escaped, or a preview past 16 lines or one 1,200-scalar page, is cut
+  with a marker that says so, and **Show Full Arguments** pages through every byte in the same
+  dialog, since focus moving to another app would dismiss it. Lengths count Unicode scalars, never
+  graphemes, because one grapheme can carry any number of them. Invisible characters (controls,
+  format and default-ignorable ones such as variation selectors, and any combining mark past the
+  third on one base) are spelled out as `\uXXXX`. **Always Allow This
   Tool** persists that one tool in `MCPToolGrantStore` (`mcp-tool-grants.json` in Application
   Support, never synced or backed up), **Allow This Chat** grants that tool for that
   `ChatSession.id` alone, and **Don't Allow** (which is what Escape does) refuses that one call and

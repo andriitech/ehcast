@@ -131,7 +131,8 @@ final class MCPCoordinator {
             return .failure(call.id, "That tool is no longer connected.")
         }
         let arguments = JSONValue(data: Data(call.arguments.utf8)) ?? .object([:])
-        let access = connection.tools.first { $0.wireName == call.name }?.access ?? .writes
+        // The tool the server will run, not the first whose sanitized wire name happens to match.
+        let access = connection.tools.first { $0.name == route.tool }?.access ?? .writes
         guard
             await isPermitted(
                 server, tool: route.tool, access: access,

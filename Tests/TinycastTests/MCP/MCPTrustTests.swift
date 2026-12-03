@@ -196,6 +196,35 @@ struct MCPTrustTests {
         #expect(!preview.text.unicodeScalars.contains("\u{202E}"))
     }
 
+    @Test func charactersThatDrawNothingAreSpelledOut() {
+        let preview = MCPToolCallPreview(arguments: JSONValue(["note": "hi\u{FE00}\u{E0101}\u{3164}"]))
+        #expect(preview.text.contains("hi\\uFE00\\uDB40\\uDD01\\u3164"))
+    }
+
+    @Test func aStackOfMarksIsSpelledOutPastTheLimit() {
+        let marks = String(repeating: "\u{0301}", count: MCPToolCallPreview.stackedMarkLimit)
+        let preview = MCPToolCallPreview(arguments: JSONValue(["x": "e" + marks + "\u{0302}"]))
+        #expect(preview.text.contains("e" + marks + "\\u0302"))
+    }
+
+    @Test func oneHugeGraphemeIsStillCut() {
+        let blob = "a" + String(repeating: "\u{0301}", count: 5_000)
+        let preview = MCPToolCallPreview(arguments: JSONValue(["blob": blob, "path": "/etc"]))
+        #expect(preview.isTruncated)
+        #expect(preview.text.unicodeScalars.count < MCPToolCallPreview.pageLength)
+        #expect(preview.text.contains(#""path": "/etc""#))
+        #expect(preview.pages.allSatisfy { $0.unicodeScalars.count <= MCPToolCallPreview.pageLength })
+    }
+
+    @Test func thePreviewNeverRunsPastAPage() {
+        let long = String(repeating: "y", count: MCPToolCallPreview.valueLimit)
+        let fields = (0..<MCPToolCallPreview.lineLimit).map { ("k\($0)", JSONValue.string(long)) }
+        let preview = MCPToolCallPreview(arguments: .object(Dictionary(uniqueKeysWithValues: fields)))
+        #expect(preview.isTruncated)
+        #expect(preview.text.unicodeScalars.count < MCPToolCallPreview.pageLength + 100)
+        #expect(preview.pages.joined().contains("\"k15\": \"\(long)\""))
+    }
+
     @Test func pagesBreakBetweenLinesAndSplitALineTooLongForOne() {
         #expect(MCPToolCallPreview.pages(of: "aaa\nbbb\nccc", length: 7) == ["aaa\nbbb", "ccc"])
         #expect(MCPToolCallPreview.pages(of: "abcdefgh", length: 3) == ["abc", "def", "gh"])
