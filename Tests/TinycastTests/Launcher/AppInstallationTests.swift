@@ -92,6 +92,7 @@ struct AppInstallationTests {
         #expect(AppIndex.isTinycast("com.abueammar.tinycast.dev", own: nil))
         #expect(AppIndex.isTinycast(hardened, own: hardened))
         #expect(!AppIndex.isTinycast(hardened, own: "com.abueammar.tinycast"))
+        #expect(!AppIndex.isTinycast(hardened + ".other", own: hardened))
         #expect(!AppIndex.isTinycast("com.apple.Safari", own: hardened))
         #expect(!AppIndex.isTinycast(nil, own: nil))
     }
