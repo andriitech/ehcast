@@ -193,21 +193,42 @@ final class ClipboardManager: PasteboardCaptureControlling {
             return
         }
 
-        guard let text = Self.plainText(fromRichTextOn: pb),
-            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        switch Self.richText(on: pb) {
+        case .text(let text): addRichText(text, sourceBundleID: sourceBundleID)
+        case .html(let html):
+            let capture = store.captureGeneration
+            Task { [weak self] in
+                guard let text = try? await ClipboardTextWorker.plainText(fromHTML: html),
+                    let self, store.captureGeneration == capture
+                else { return }
+                addRichText(text, sourceBundleID: sourceBundleID)
+            }
+        case nil: return
+        }
+    }
+
+    private func addRichText(_ text: String, sourceBundleID: String?) {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             text.count <= ClipboardStore.maxTextLength
         else { return }
         store.addText(text, sourceBundleID: sourceBundleID)
     }
 
+    enum RichText: Equatable {
+        case text(String)
+        /// Still markup: only `ClipboardTextHelper` may import it, or WebKit loads into the app.
+        case html(Data)
+    }
+
     private static let maxImportedHTMLBytes = 256 * 1024
 
-    static func plainText(fromRichTextOn pasteboard: NSPasteboard) -> String? {
+    /// RTF converts here: its reader is AppKit's own, and a copy imports in well under a millisecond.
+    static func richText(on pasteboard: NSPasteboard) -> RichText? {
         if let rtf = pasteboard.data(forType: .rtf) {
-            return NSAttributedString(rtf: rtf, documentAttributes: nil)?.string
+            return NSAttributedString(rtf: rtf, documentAttributes: nil).map { .text($0.string) }
         }
         guard let html = pasteboard.data(forType: .html), html.count <= maxImportedHTMLBytes
         else { return nil }
-        return NSAttributedString(html: html, documentAttributes: nil)?.string
+        return .html(html)
     }
 }

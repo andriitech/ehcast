@@ -204,11 +204,38 @@ struct PasteboardTests {
 
     // MARK: Rich text
 
-    @Test func htmlReadsAsItsTextWithoutItsStyle() {
+    @Test func htmlReadsAsItsTextWithoutItsStyle() async throws {
+        let markup = "<style>p{}</style><p>brew update</p><div>ls &amp;&amp; pwd</div>"
         let board = boards.make()
         board.declareTypes([.html], owner: nil)
-        board.setString("<style>p{}</style><p>brew update</p><div>ls &amp;&amp; pwd</div>", forType: .html)
-        #expect(ClipboardManager.plainText(fromRichTextOn: board) == "brew update\nls && pwd\n")
+        board.setString(markup, forType: .html)
+        #expect(ClipboardManager.richText(on: board) == .html(Data(markup.utf8)))
+        let text = try await ClipboardTextWorker.plainText(fromHTML: Data(markup.utf8))
+        #expect(text == "brew update\nls && pwd\n")
+    }
+
+    /// The importer pins WebKit for the life of whichever process runs it, so it must be the helper.
+    @Test func importingHTMLLoadsNoWebKitHere() async throws {
+        let before = Self.loadedWebKitImages()
+        _ = try await ClipboardTextWorker.plainText(fromHTML: Data("<p>hello</p>".utf8))
+        #expect(Self.loadedWebKitImages() == before)
+    }
+
+    @Test func htmlUpToTheLimitCrossesThePipeWhole() async throws {
+        let markup = String(repeating: "<p>x</p>", count: 30_000)
+        let board = boards.make()
+        board.declareTypes([.html], owner: nil)
+        board.setString(markup, forType: .html)
+        #expect(ClipboardManager.richText(on: board) != nil)
+        let text = try await ClipboardTextWorker.plainText(fromHTML: Data(markup.utf8))
+        #expect(text == String(repeating: "x\n", count: 30_000))
+    }
+
+    @Test func aFailedHTMLImportThrows() async {
+        await #expect(throws: ClipboardTextWorker.Failure.self) {
+            try await ClipboardTextWorker.plainText(
+                fromHTML: Data("<p>x</p>".utf8), executable: URL(filePath: "/usr/bin/false"))
+        }
     }
 
     @Test func rtfReadsAsItsText() {
@@ -218,18 +245,18 @@ struct PasteboardTests {
         board.setData(
             source.rtf(from: NSRange(location: 0, length: source.length), documentAttributes: [:]),
             forType: .rtf)
-        #expect(ClipboardManager.plainText(fromRichTextOn: board) == "from rtf")
+        #expect(ClipboardManager.richText(on: board) == .text("from rtf"))
     }
 
     @Test func oversizedHTMLIsSkipped() {
         let board = boards.make()
         board.declareTypes([.html], owner: nil)
         board.setString(String(repeating: "<p>x</p>", count: 40_000), forType: .html)
-        #expect(ClipboardManager.plainText(fromRichTextOn: board) == nil)
+        #expect(ClipboardManager.richText(on: board) == nil)
     }
 
     @Test func anEmptyBoardHasNoRichText() {
-        #expect(ClipboardManager.plainText(fromRichTextOn: boards.make()) == nil)
+        #expect(ClipboardManager.richText(on: boards.make()) == nil)
     }
 
     // MARK: Writing entries back
@@ -276,6 +303,12 @@ struct PasteboardTests {
     nonisolated static func unprefixed(_ directory: URL) -> String {
         let path = directory.resolvingSymlinksInPath().path
         return path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : path
+    }
+
+    private static func loadedWebKitImages() -> Int {
+        (0..<_dyld_image_count()).count(where: { index in
+            _dyld_get_image_name(index).map { String(cString: $0).contains("/WebKit.framework/") } ?? false
+        })
     }
 }
 

@@ -62,6 +62,9 @@
 - **No recognition ever runs in the app process.** `ClipboardTextWorker` spawns one bundled
   `ClipboardTextHelper` per item and reaps it, which is the whole reason Vision's and PDFKit's
   allocations do not accumulate in Ehcast. The helper is handed a path and answers with text.
+- **No HTML is ever imported in the app process.** `NSAttributedString`'s HTML importer loads WebKit
+  for the rest of the process's life, so a copied HTML fragment goes down the helper's stdin in its
+  `html` mode and only the plain text comes back.
 
 ## Poll-based capture
 
@@ -75,8 +78,11 @@ falls through to the `.png`/`.tiff` branch untouched.
 **Rich text is the last resort.** A copy with no file URL, plain text or image, such as a web page's
 HTML-only Clipboard API write, is converted through `NSAttributedString`, RTF before HTML, and
 recorded as a plain text entry. It sits after the image branch because a browser's image copy
-carries an `<img>` fragment beside the pixels. The HTML importer runs WebKit on the main actor, so
-fragments over 256 KB are skipped to bound the stall.
+carries an `<img>` fragment beside the pixels. RTF converts on the poll: AppKit's own reader takes
+well under a millisecond. HTML goes to `ClipboardTextHelper` through
+`ClipboardTextWorker.plainText(fromHTML:)`, whose result lands like an image's, only if no clear or
+store close has moved `captureGeneration` meanwhile. Fragments over 256 KB are still skipped, and a
+helper that runs past 15 seconds is terminated and records nothing.
 
 `ClipboardManager.fileURLs(on:volatileRoots:)` takes both the pasteboard and the roots as
 parameters, so `PasteboardTests` can drive an `NSPasteboard.withUniqueName()` and its own scratch
