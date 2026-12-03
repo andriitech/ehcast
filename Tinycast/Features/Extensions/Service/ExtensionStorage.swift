@@ -74,25 +74,39 @@ final class ExtensionStorage {
         }
     }
 
+    private typealias SecretsEdit = (inout ExtensionSecretStore.Secrets) -> Void
+    private typealias LocalStorageEdit = (inout [String: StoredValue]) -> Void
+
     private static let logger = Logger(subsystem: "com.tinycast", category: "ExtensionStorage")
 
     private let directory: URL
     private let secretStore: ExtensionSecretStore
     private var stores: [String: Store] = [:]
     private var localStorages: [String: [String: StoredValue]] = [:]
+    /// Holds only items that were read: saving one that failed would erase every key it still holds.
     private var secrets: [String: ExtensionSecretStore.Secrets] = [:]
-    /// Never written over: saving after a read failed would erase every key the item still holds.
-    private var unreadableSecrets: Set<String> = []
+    /// When each unreadable item last failed, so a locked Keychain isn't asked on every read.
+    private var failedReads: [String: ContinuousClock.Instant] = [:]
+    /// Edits made while the item couldn't be read, replayed onto it once a read succeeds.
+    private var deferredSecretEdits: [String: [SecretsEdit]] = [:]
+    private var deferredLocalStorageEdits: [String: [LocalStorageEdit]] = [:]
+    private let readRetryInterval: Duration
     /// Writes are coalesced, so a busy `Cache` doesn't hit the disk per key.
     private var dirty: Set<String> = []
     private var dirtyLocalStorage: Set<String> = []
     private var dirtySecrets: Set<String> = []
     private var flushTask: Task<Void, Never>?
 
-    init(directory: URL, secretStore: ExtensionSecretStore) {
+    init(directory: URL, secretStore: ExtensionSecretStore, readRetryInterval: Duration = .seconds(30)) {
         self.directory = directory
         self.secretStore = secretStore
+        self.readRetryInterval = readRetryInterval
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    /// False while the extension's Keychain item can't be read; asking retries a failed read.
+    func canReadSecrets(extension name: String) -> Bool {
+        readSecrets(for: name) != nil
     }
 
     // MARK: - LocalStorage
@@ -211,7 +225,9 @@ final class ExtensionStorage {
         stores.removeValue(forKey: name)
         localStorages.removeValue(forKey: name)
         secrets.removeValue(forKey: name)
-        unreadableSecrets.remove(name)
+        failedReads.removeValue(forKey: name)
+        deferredSecretEdits.removeValue(forKey: name)
+        deferredLocalStorageEdits.removeValue(forKey: name)
         dirty.remove(name)
         dirtyLocalStorage.remove(name)
         dirtySecrets.remove(name)
@@ -242,12 +258,23 @@ final class ExtensionStorage {
         scheduleFlush()
     }
 
+    /// Uncached while the key can't be read, so the sealed values aren't replaced by an empty set.
     private func localStorage(for name: String) -> [String: StoredValue] {
         if let existing = localStorages[name] { return existing }
         let store = store(for: name)
-        var loaded = store.sealedLocalStorage.flatMap { secrets(for: name).openLocalStorage($0) } ?? [:]
+        guard let secrets = readSecrets(for: name) else {
+            var view = store.plaintextLocalStorage ?? [:]
+            for edit in deferredLocalStorageEdits[name] ?? [] { edit(&view) }
+            return view
+        }
+        var loaded = store.sealedLocalStorage.flatMap { secrets.openLocalStorage($0) } ?? [:]
         if let plaintext = store.plaintextLocalStorage {
             loaded.merge(plaintext) { sealed, _ in sealed }
+            dirtyLocalStorage.insert(name)
+            scheduleFlush()
+        }
+        if let edits = deferredLocalStorageEdits.removeValue(forKey: name) {
+            for edit in edits { edit(&loaded) }
             dirtyLocalStorage.insert(name)
             scheduleFlush()
         }
@@ -255,7 +282,12 @@ final class ExtensionStorage {
         return loaded
     }
 
-    private func mutateLocalStorage(_ name: String, _ body: (inout [String: StoredValue]) -> Void) {
+    private func mutateLocalStorage(_ name: String, _ body: @escaping LocalStorageEdit) {
+        guard readSecrets(for: name) != nil else {
+            deferredLocalStorageEdits[name, default: []].append(body)
+            Self.logger.error("Holding \(name, privacy: .public)'s LocalStorage edit until it can be read")
+            return
+        }
         var current = localStorage(for: name)
         body(&current)
         localStorages[name] = current
@@ -263,21 +295,41 @@ final class ExtensionStorage {
         scheduleFlush()
     }
 
+    /// Unreadable, it is the held edits alone, so the extension still sees what the user entered.
     private func secrets(for name: String) -> ExtensionSecretStore.Secrets {
-        if let existing = secrets[name] { return existing }
-        var loaded = ExtensionSecretStore.Secrets()
-        do {
-            loaded = try secretStore.secrets(forFile: fileName(for: name))
-        } catch {
-            unreadableSecrets.insert(name)
-            Self.logger.error("Reading \(name, privacy: .public)'s Keychain item failed: \(error)")
-        }
-        secrets[name] = loaded
-        return loaded
+        if let readable = readSecrets(for: name) { return readable }
+        var view = ExtensionSecretStore.Secrets()
+        for edit in deferredSecretEdits[name] ?? [] { edit(&view) }
+        return view
     }
 
-    private func mutateSecrets(_ name: String, _ body: (inout ExtensionSecretStore.Secrets) -> Void) {
-        var current = secrets(for: name)
+    /// `nil` while the item can't be read; the first read that succeeds replays the held edits.
+    private func readSecrets(for name: String) -> ExtensionSecretStore.Secrets? {
+        if let existing = secrets[name] { return existing }
+        if let failed = failedReads[name], ContinuousClock.now < failed + readRetryInterval { return nil }
+        do {
+            var loaded = try secretStore.secrets(forFile: fileName(for: name))
+            failedReads.removeValue(forKey: name)
+            if let edits = deferredSecretEdits.removeValue(forKey: name) {
+                for edit in edits { edit(&loaded) }
+                dirtySecrets.insert(name)
+                scheduleFlush()
+            }
+            secrets[name] = loaded
+            return loaded
+        } catch {
+            failedReads[name] = .now
+            Self.logger.error("Reading \(name, privacy: .public)'s Keychain item failed: \(error)")
+            return nil
+        }
+    }
+
+    private func mutateSecrets(_ name: String, _ body: @escaping SecretsEdit) {
+        guard var current = readSecrets(for: name) else {
+            deferredSecretEdits[name, default: []].append(body)
+            Self.logger.error("Holding \(name, privacy: .public)'s Keychain edit until it can be read")
+            return
+        }
         body(&current)
         secrets[name] = current
         dirtySecrets.insert(name)
@@ -293,6 +345,9 @@ final class ExtensionStorage {
     }
 
     func flush() {
+        for name in Set(deferredSecretEdits.keys).union(deferredLocalStorageEdits.keys) {
+            _ = localStorage(for: name)
+        }
         flushTask?.cancel()
         flushTask = nil
         sealPendingLocalStorage()
@@ -304,7 +359,7 @@ final class ExtensionStorage {
         }
         let pendingSecrets = dirtySecrets
         dirtySecrets.removeAll()
-        for name in pendingSecrets where !unreadableSecrets.contains(name) {
+        for name in pendingSecrets {
             guard let value = secrets[name] else { continue }
             do {
                 try secretStore.save(value, forFile: fileName(for: name))
@@ -320,9 +375,7 @@ final class ExtensionStorage {
         let pending = dirtyLocalStorage
         dirtyLocalStorage.removeAll()
         for name in pending {
-            guard let values = localStorages[name] else { continue }
-            let saved = secrets(for: name)
-            guard !unreadableSecrets.contains(name) else { continue }
+            guard let values = localStorages[name], let saved = secrets[name] else { continue }
             var store = store(for: name)
             if values.isEmpty {
                 store.sealedLocalStorage = nil

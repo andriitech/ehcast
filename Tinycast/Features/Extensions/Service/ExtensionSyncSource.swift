@@ -41,17 +41,20 @@ final class ExtensionSyncSource: SyncSource {
         _ = manager.installed
     }
 
+    /// Nil while any item is unreadable: left out, it would sync as removed; read, as cleared.
     func snapshot() async -> [String: String]? {
         guard manager.isEnabled else { return nil }
+        let installed = manager.storeInstalled
+        guard installed.allSatisfy(canReadPreferences(of:)) else { return nil }
         return SyncPayload.snapshot(
-            Dictionary(
-                uniqueKeysWithValues: manager.storeInstalled.map { ($0.manifest.name, payload(of: $0)) }))
+            Dictionary(uniqueKeysWithValues: installed.map { ($0.manifest.name, payload(of: $0)) }))
     }
 
     func payload(for key: String) async -> Data? {
-        manager.storeInstalled.first { $0.manifest.name == key }.flatMap {
-            SyncPayload.encode(payload(of: $0))
-        }
+        guard let installed = manager.storeInstalled.first(where: { $0.manifest.name == key }),
+            canReadPreferences(of: installed)
+        else { return nil }
+        return SyncPayload.encode(payload(of: installed))
     }
 
     /// An arrival not installed here stays deferred, so its preferences land once it is approved.
@@ -74,6 +77,10 @@ final class ExtensionSyncSource: SyncSource {
                 continue
             }
             waiting[key] = nil
+            guard canReadPreferences(of: installed) else {
+                deferred.insert(key)
+                continue
+            }
             for schema in Self.syncedSchemas(of: installed) {
                 let value = payload.preferences[schema.name].map(Self.value)
                 if manager.storage.preference(extension: key, key: schema.name) != value {
@@ -83,6 +90,11 @@ final class ExtensionSyncSource: SyncSource {
         }
         queue.record(Array(waiting.values))
         return deferred
+    }
+
+    private func canReadPreferences(of installed: InstalledExtension) -> Bool {
+        Self.syncedSchemas(of: installed).isEmpty
+            || manager.storage.canReadSecrets(extension: installed.manifest.name)
     }
 
     private func payload(of installed: InstalledExtension) -> Payload {

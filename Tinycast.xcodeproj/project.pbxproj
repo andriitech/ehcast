@@ -647,6 +647,7 @@
 		8BC02EA99DA8526DBA1204D0 /* AIToolRounds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 552EF9B38ABA9443D4FDE5E4 /* AIToolRounds.swift */; };
 		8BCE48437E9621D7B0220378 /* WindowSwitchScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 369115AB459927FE90BCBEB5 /* WindowSwitchScreen.swift */; };
 		8C06D3AF208E3F45479BB601 /* CompactBarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60268C900AEDF0EF6E4DEDE9 /* CompactBarTests.swift */; };
+		8C2DE590A325AFE428838C40 /* LockableSecretItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = C31ED3EF3F16CC223CDFE471 /* LockableSecretItems.swift */; };
 		8CBFE88D227E88521E4A3326 /* RoomPickerScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC5458F77141FFCA909AFA4C /* RoomPickerScreen.swift */; };
 		8CC7A4A5D4205843219A81C8 /* CustomCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF0880635E294D9DF55BAADA /* CustomCommand.swift */; };
 		8CFF2D2BF36F60659C8570A3 /* SettingsPaneScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23F7C8CBD0AA75D016DBFC06 /* SettingsPaneScanner.swift */; };
@@ -2139,6 +2140,7 @@
 		C2BFCD43B8AD6B1F412EB188 /* AIProviderTests+Tools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AIProviderTests+Tools.swift"; sourceTree = "<group>"; };
 		C2DF0957E0217BF7F29C0293 /* PhysicalHyperKeyPress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhysicalHyperKeyPress.swift; sourceTree = "<group>"; };
 		C2EAA357A9F0317320CFAADF /* TerminalLogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalLogView.swift; sourceTree = "<group>"; };
+		C31ED3EF3F16CC223CDFE471 /* LockableSecretItems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockableSecretItems.swift; sourceTree = "<group>"; };
 		C3C83D437500107168E12647 /* QuickActionSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickActionSettings.swift; sourceTree = "<group>"; };
 		C3CAC74EF89303B0B75D5466 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		C3E30EFA3197FC5EF1E85C21 /* BundleSignature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundleSignature.swift; sourceTree = "<group>"; };
@@ -3610,6 +3612,7 @@
 				35C8DEA38E8D12E7C665E53C /* ClipboardIO.swift */,
 				439D95112BFF7559B6F459A7 /* ControlledWaits.swift */,
 				EECFD2DA722786FDAEC1D8A1 /* Fixture.swift */,
+				C31ED3EF3F16CC223CDFE471 /* LockableSecretItems.swift */,
 				09146571264735C09409DB13 /* NodeScript.swift */,
 				5481D2A2EF76C75C0E8F6D0E /* ScratchDefaults.swift */,
 				860E6E8B603C23E838CCBD17 /* ScratchDirectory.swift */,
@@ -6443,6 +6446,7 @@
 				749A8E34D47E29DBA784E518 /* LauncherFileTests.swift in Sources */,
 				43D7A8A65F4AA75574C434BF /* LauncherSettingsFileTests.swift in Sources */,
 				4F414AF627B9CC532BA3C9D4 /* LocalizedResourceTests.swift in Sources */,
+				8C2DE590A325AFE428838C40 /* LockableSecretItems.swift in Sources */,
 				AEE1A739ABD829B95B4E2267 /* MCPApprovalTests.swift in Sources */,
 				150B170DF37E2980D08B7387 /* MCPOAuthTests+Listener.swift in Sources */,
 				CE5A58E27A1F8E52234EB1CC /* MCPOAuthTests+Network.swift in Sources */,

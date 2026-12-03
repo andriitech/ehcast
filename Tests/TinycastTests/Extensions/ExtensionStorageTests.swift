@@ -173,6 +173,64 @@ final class ExtensionStorageTests {
         #expect(self.storage().allLocalStorage(extension: Self.name) == ["fresh": .string("again")])
     }
 
+    private func lockedStorage(
+        _ items: LockableSecretItems, retryingAfter interval: Duration = .zero
+    ) -> ExtensionStorage {
+        ExtensionStorage(
+            directory: scratch.url, secretStore: ExtensionSecretStore(keychain: items),
+            readRetryInterval: interval)
+    }
+
+    @Test func anEditWhileTheItemIsLockedIsHeldNotSavedOverIt() throws {
+        let items = LockableSecretItems()
+        let file = ExtensionCatalog.safeName(Self.name)
+        try ExtensionSecretStore(keychain: items).save(
+            .init(preferences: ["apiKey": .string(Self.apiKey)]), forFile: file)
+        items.isLocked = true
+        let storage = lockedStorage(items)
+
+        #expect(!storage.canReadSecrets(extension: Self.name))
+        storage.setPreference(extension: Self.name, key: "limit", value: .number(25))
+        storage.flush()
+        #expect(storage.preference(extension: Self.name, key: "limit") == .number(25))
+
+        items.isLocked = false
+        #expect(storage.canReadSecrets(extension: Self.name))
+        storage.flush()
+        let saved = try ExtensionSecretStore(keychain: items).secrets(forFile: file)
+        #expect(saved.preferences == ["apiKey": .string(Self.apiKey), "limit": .number(25)])
+    }
+
+    @Test func aLocalStorageEditWhileLockedKeepsTheSealedValues() throws {
+        let items = LockableSecretItems()
+        let first = lockedStorage(items)
+        first.setLocalStorage(extension: Self.name, key: "lastTeam", value: .string("core"))
+        first.flush()
+        items.isLocked = true
+        let storage = lockedStorage(items)
+
+        storage.setLocalStorage(extension: Self.name, key: "draft", value: .string("held"))
+        storage.flush()
+        #expect(storage.localStorageValue(extension: Self.name, key: "draft") == .string("held"))
+
+        items.isLocked = false
+        storage.flush()
+        #expect(
+            lockedStorage(items).allLocalStorage(extension: Self.name)
+                == ["lastTeam": .string("core"), "draft": .string("held")])
+    }
+
+    @Test func aLockedItemIsAskedAgainOnlyAfterTheRetryInterval() {
+        let items = LockableSecretItems()
+        items.isLocked = true
+        let storage = lockedStorage(items, retryingAfter: .seconds(3600))
+
+        _ = storage.preference(extension: Self.name, key: "apiKey")
+        _ = storage.preference(extension: Self.name, key: "limit")
+        #expect(!storage.canReadSecrets(extension: Self.name))
+        #expect(items.reads == 1)
+    }
+
     @Test func everyExtensionHasItsOwnKeychainAccount() {
         let linear = ExtensionSecretStore.account(forFile: "acme-linear")
         #expect(linear == ExtensionSecretStore.account(forFile: "acme-linear"))
