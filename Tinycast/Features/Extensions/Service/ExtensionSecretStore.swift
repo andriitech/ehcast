@@ -1,14 +1,65 @@
 import CryptoKit
 import Foundation
 
-/// An extension's preferences and OAuth token sets: one Keychain item per extension, never on disk.
+/// An extension's secrets and the key sealing its `LocalStorage`: one Keychain item per extension.
 struct ExtensionSecretStore: Sendable {
     struct Secrets: Codable, Equatable, Sendable {
         var preferences: [String: ExtensionStorage.StoredValue] = [:]
         /// Each OAuth provider's token set, as the JSON the runtime wrote.
         var oauthTokens: [String: String] = [:]
+        /// Each command's `storeValue` form fields, as the JSON the runtime wrote.
+        var formValues: [String: [String: String]] = [:]
+        /// `LocalStorage` can outgrow a Keychain item, so only its key lives here.
+        var localStorageKey: Data?
 
-        var isEmpty: Bool { preferences.isEmpty && oauthTokens.isEmpty }
+        var isEmpty: Bool {
+            preferences.isEmpty && oauthTokens.isEmpty && formValues.isEmpty && localStorageKey == nil
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case preferences, oauthTokens, formValues, localStorageKey
+        }
+
+        init(
+            preferences: [String: ExtensionStorage.StoredValue] = [:],
+            oauthTokens: [String: String] = [:],
+            formValues: [String: [String: String]] = [:]
+        ) {
+            self.preferences = preferences
+            self.oauthTokens = oauthTokens
+            self.formValues = formValues
+        }
+
+        /// Each section decodes on its own, so an item an older build saved keeps what it holds.
+        init(from decoder: Decoder) throws {
+            let item = try decoder.container(keyedBy: CodingKeys.self)
+            preferences =
+                try item.decodeIfPresent(
+                    [String: ExtensionStorage.StoredValue].self, forKey: .preferences) ?? [:]
+            oauthTokens = try item.decodeIfPresent([String: String].self, forKey: .oauthTokens) ?? [:]
+            formValues =
+                try item.decodeIfPresent([String: [String: String]].self, forKey: .formValues) ?? [:]
+            localStorageKey = try item.decodeIfPresent(Data.self, forKey: .localStorageKey)
+        }
+
+        /// Creates the key on first use: save these secrets before the sealed bytes reach the disk.
+        mutating func sealLocalStorage(_ values: [String: ExtensionStorage.StoredValue]) throws -> Data {
+            let key = localStorageKey.map { SymmetricKey(data: $0) } ?? SymmetricKey(size: .bits256)
+            localStorageKey = key.withUnsafeBytes { Data($0) }
+            guard let sealed = try AES.GCM.seal(JSONEncoder().encode(values), using: key).combined else {
+                throw KeychainSecretStore.StoreError.invalidEncoding
+            }
+            return sealed
+        }
+
+        /// `nil` without the key that sealed it: a lost Keychain item leaves nothing to read.
+        func openLocalStorage(_ sealed: Data) -> [String: ExtensionStorage.StoredValue]? {
+            guard let localStorageKey,
+                let box = try? AES.GCM.SealedBox(combined: sealed),
+                let plain = try? AES.GCM.open(box, using: SymmetricKey(data: localStorageKey))
+            else { return nil }
+            return try? JSONDecoder().decode([String: ExtensionStorage.StoredValue].self, from: plain)
+        }
     }
 
     static let keychain = ExtensionSecretStore(

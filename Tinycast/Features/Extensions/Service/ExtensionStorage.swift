@@ -1,19 +1,21 @@
 import Foundation
 import OSLog
 
-/// One small JSON file per extension; preferences and OAuth tokens go to `ExtensionSecretStore`.
+/// One small JSON file per extension, `LocalStorage` sealed; secrets go to `ExtensionSecretStore`.
 @MainActor
 final class ExtensionStorage {
     private struct Store: Codable {
-        var localStorage: [String: StoredValue] = [:]
+        /// AES-GCM under the key in the extension's Keychain item.
+        var sealedLocalStorage: Data?
+        /// An older build's plaintext copy, kept until it is sealed so a Keychain failure loses nothing.
+        var plaintextLocalStorage: [String: StoredValue]?
+        /// Raycast's `Cache` is not secret and can reach 10 MB, so it stays plaintext.
         var caches: [String: [String: String]] = [:]
         /// A search-bar dropdown's `storeValue` pick — host UI state, so not `LocalStorage`.
         var accessoryValues: [String: String] = [:]
-        /// Each command's `storeValue` form fields, as the JSON the runtime wrote.
-        var formValues: [String: [String: String]] = [:]
 
         enum CodingKeys: String, CodingKey {
-            case localStorage, caches, accessoryValues, formValues
+            case sealedLocalStorage, plaintextLocalStorage = "localStorage", caches, accessoryValues
         }
 
         init() {}
@@ -21,14 +23,13 @@ final class ExtensionStorage {
         /// Each section decodes on its own: one absent key must not reset the whole file.
         init(from decoder: Decoder) throws {
             let store = try decoder.container(keyedBy: CodingKeys.self)
-            localStorage =
-                try store.decodeIfPresent([String: StoredValue].self, forKey: .localStorage) ?? [:]
+            sealedLocalStorage = try store.decodeIfPresent(Data.self, forKey: .sealedLocalStorage)
+            plaintextLocalStorage =
+                try store.decodeIfPresent([String: StoredValue].self, forKey: .plaintextLocalStorage)
             caches =
                 try store.decodeIfPresent([String: [String: String]].self, forKey: .caches) ?? [:]
             accessoryValues =
                 try store.decodeIfPresent([String: String].self, forKey: .accessoryValues) ?? [:]
-            formValues =
-                try store.decodeIfPresent([String: [String: String]].self, forKey: .formValues) ?? [:]
         }
     }
 
@@ -78,11 +79,13 @@ final class ExtensionStorage {
     private let directory: URL
     private let secretStore: ExtensionSecretStore
     private var stores: [String: Store] = [:]
+    private var localStorages: [String: [String: StoredValue]] = [:]
     private var secrets: [String: ExtensionSecretStore.Secrets] = [:]
     /// Never written over: saving after a read failed would erase every key the item still holds.
     private var unreadableSecrets: Set<String> = []
     /// Writes are coalesced, so a busy `Cache` doesn't hit the disk per key.
     private var dirty: Set<String> = []
+    private var dirtyLocalStorage: Set<String> = []
     private var dirtySecrets: Set<String> = []
     private var flushTask: Task<Void, Never>?
 
@@ -95,23 +98,23 @@ final class ExtensionStorage {
     // MARK: - LocalStorage
 
     func localStorageValue(extension name: String, key: String) -> StoredValue? {
-        store(for: name).localStorage[key]
+        localStorage(for: name)[key]
     }
 
     func allLocalStorage(extension name: String) -> [String: StoredValue] {
-        store(for: name).localStorage
+        localStorage(for: name)
     }
 
     func setLocalStorage(extension name: String, key: String, value: StoredValue) {
-        mutate(name) { $0.localStorage[key] = value }
+        mutateLocalStorage(name) { $0[key] = value }
     }
 
     func removeLocalStorage(extension name: String, key: String) {
-        mutate(name) { $0.localStorage.removeValue(forKey: key) }
+        mutateLocalStorage(name) { $0.removeValue(forKey: key) }
     }
 
     func clearLocalStorage(extension name: String) {
-        mutate(name) { $0.localStorage.removeAll() }
+        mutateLocalStorage(name) { $0.removeAll() }
     }
 
     // MARK: - Search-bar dropdowns
@@ -126,12 +129,13 @@ final class ExtensionStorage {
 
     // MARK: - Form fields
 
+    /// In the Keychain: the runtime can't tell a `Form.PasswordField` apart from the other fields.
     func formValues(extension name: String, command: String) -> [String: String] {
-        store(for: name).formValues[command] ?? [:]
+        secrets(for: name).formValues[command] ?? [:]
     }
 
     func setFormValues(extension name: String, command: String, values: [String: String]) {
-        mutate(name) { $0.formValues[command, default: [:]].merge(values) { $1 } }
+        mutateSecrets(name) { $0.formValues[command, default: [:]].merge(values) { $1 } }
     }
 
     // MARK: - Cache
@@ -205,9 +209,11 @@ final class ExtensionStorage {
 
     func removeAll(extension name: String) {
         stores.removeValue(forKey: name)
+        localStorages.removeValue(forKey: name)
         secrets.removeValue(forKey: name)
         unreadableSecrets.remove(name)
         dirty.remove(name)
+        dirtyLocalStorage.remove(name)
         dirtySecrets.remove(name)
         try? FileManager.default.removeItem(at: fileURL(for: name))
         do {
@@ -233,6 +239,27 @@ final class ExtensionStorage {
         body(&current)
         stores[name] = current
         dirty.insert(name)
+        scheduleFlush()
+    }
+
+    private func localStorage(for name: String) -> [String: StoredValue] {
+        if let existing = localStorages[name] { return existing }
+        let store = store(for: name)
+        var loaded = store.sealedLocalStorage.flatMap { secrets(for: name).openLocalStorage($0) } ?? [:]
+        if let plaintext = store.plaintextLocalStorage {
+            loaded.merge(plaintext) { sealed, _ in sealed }
+            dirtyLocalStorage.insert(name)
+            scheduleFlush()
+        }
+        localStorages[name] = loaded
+        return loaded
+    }
+
+    private func mutateLocalStorage(_ name: String, _ body: (inout [String: StoredValue]) -> Void) {
+        var current = localStorage(for: name)
+        body(&current)
+        localStorages[name] = current
+        dirtyLocalStorage.insert(name)
         scheduleFlush()
     }
 
@@ -268,6 +295,7 @@ final class ExtensionStorage {
     func flush() {
         flushTask?.cancel()
         flushTask = nil
+        sealPendingLocalStorage()
         let pending = dirty
         dirty.removeAll()
         for name in pending {
@@ -284,6 +312,42 @@ final class ExtensionStorage {
                 dirtySecrets.insert(name)
                 Self.logger.error("Saving \(name, privacy: .public)'s Keychain item failed: \(error)")
             }
+        }
+    }
+
+    /// Runs before the file writes, and saves a new key first, so no blob reaches disk unopenable.
+    private func sealPendingLocalStorage() {
+        let pending = dirtyLocalStorage
+        dirtyLocalStorage.removeAll()
+        for name in pending {
+            guard let values = localStorages[name] else { continue }
+            let saved = secrets(for: name)
+            guard !unreadableSecrets.contains(name) else { continue }
+            var store = store(for: name)
+            if values.isEmpty {
+                store.sealedLocalStorage = nil
+                if saved.localStorageKey != nil {
+                    secrets[name]?.localStorageKey = nil
+                    dirtySecrets.insert(name)
+                }
+            } else {
+                var keyed = saved
+                do {
+                    store.sealedLocalStorage = try keyed.sealLocalStorage(values)
+                    if keyed != saved {
+                        try secretStore.save(keyed, forFile: fileName(for: name))
+                        secrets[name] = keyed
+                        dirtySecrets.remove(name)
+                    }
+                } catch {
+                    dirtyLocalStorage.insert(name)
+                    Self.logger.error("Sealing \(name, privacy: .public)'s LocalStorage failed: \(error)")
+                    continue
+                }
+            }
+            store.plaintextLocalStorage = nil
+            stores[name] = store
+            dirty.insert(name)
         }
     }
 

@@ -8,6 +8,8 @@ final class ExtensionStorageTests {
     private static let name = "@acme/linear"
     private static let apiKey = "sk-STORAGE-SECRET-4f1c"
     private static let tokens = #"{"accessToken":"tok-STORAGE-SECRET-9d2e","refreshToken":"rt-SECRET-77"}"#
+    private static let typedPassword = #""pw-FORM-SECRET-3a8b""#
+    private static let sessionToken = "ls-SESSION-SECRET-c41d"
 
     private let scratch: ScratchDirectory
     private let secretStore: ExtensionSecretStore
@@ -32,7 +34,12 @@ final class ExtensionStorageTests {
         storage.setPreference(extension: Self.name, key: "limit", value: .number(25))
         storage.setOAuthTokens(extension: Self.name, provider: "linear", tokens: Self.tokens)
         storage.setLocalStorage(extension: Self.name, key: "lastTeam", value: .string("plain-team"))
+        storage.setCache(extension: Self.name, namespace: "", key: "issues", value: "plain-cache")
         storage.flush()
+    }
+
+    private func fileURL() -> URL {
+        scratch.url.appending(path: "\(ExtensionCatalog.safeName(Self.name)).json")
     }
 
     private func diskContents() throws -> String {
@@ -44,7 +51,7 @@ final class ExtensionStorageTests {
     @Test func noPasswordOrOAuthTokenReachesTheJSONFile() throws {
         writeSecretsAndPlainState(to: storage())
         let disk = try diskContents()
-        #expect(disk.contains("plain-team"), "the non-secret state is still written")
+        #expect(disk.contains("plain-cache"), "the non-secret state is still written")
         #expect(!disk.contains(Self.apiKey))
         #expect(!disk.contains("STORAGE-SECRET"))
         #expect(!disk.contains("rt-SECRET"))
@@ -71,6 +78,7 @@ final class ExtensionStorageTests {
             storage.setPreference(extension: Self.name, key: key, value: nil)
         }
         storage.setOAuthTokens(extension: Self.name, provider: "linear", tokens: nil)
+        storage.clearLocalStorage(extension: Self.name)
         storage.flush()
         #expect(try secretStore.secrets(forFile: ExtensionCatalog.safeName(Self.name)).isEmpty)
         #expect(self.storage().oauthTokens(extension: Self.name, provider: "linear") == nil)
@@ -94,6 +102,75 @@ final class ExtensionStorageTests {
         storage.removeAll(extension: Self.name)
         storage.flush()
         #expect(try secretStore.secrets(forFile: ExtensionCatalog.safeName(Self.name)).isEmpty)
+    }
+
+    @Test func aStoredPasswordFieldNeverReachesTheJSONFile() throws {
+        let storage = storage()
+        storage.setFormValues(
+            extension: Self.name, command: "login",
+            values: ["password": Self.typedPassword, "team": #""plain-form""#])
+        writeSecretsAndPlainState(to: storage)
+        #expect(!(try diskContents()).contains("FORM-SECRET"))
+        #expect(!(try diskContents()).contains("plain-form"), "the runtime can't tell which field it was")
+        let reopened = self.storage()
+        let values = reopened.formValues(extension: Self.name, command: "login")
+        #expect(values == ["password": Self.typedPassword, "team": #""plain-form""#])
+        #expect(reopened.formValues(extension: Self.name, command: "other").isEmpty)
+    }
+
+    @Test func localStorageIsSealedOnDiskAndRoundTrips() throws {
+        let storage = storage()
+        storage.setLocalStorage(extension: Self.name, key: "session", value: .string(Self.sessionToken))
+        storage.setLocalStorage(extension: Self.name, key: "count", value: .number(3))
+        storage.setLocalStorage(extension: Self.name, key: "pinned", value: .bool(false))
+        writeSecretsAndPlainState(to: storage)
+        let disk = try diskContents()
+        #expect(!disk.contains("SESSION-SECRET"))
+        #expect(!disk.contains("plain-team"))
+        #expect(!disk.contains("session"))
+        let reopened = self.storage()
+        #expect(
+            reopened.allLocalStorage(extension: Self.name) == [
+                "session": .string(Self.sessionToken), "count": .number(3), "pinned": .bool(false),
+                "lastTeam": .string("plain-team"),
+            ])
+        reopened.removeLocalStorage(extension: Self.name, key: "session")
+        reopened.flush()
+        #expect(self.storage().localStorageValue(extension: Self.name, key: "session") == nil)
+        #expect(self.storage().localStorageValue(extension: Self.name, key: "count") == .number(3))
+    }
+
+    @Test func clearingLocalStorageDropsTheSealedCopy() throws {
+        let storage = storage()
+        writeSecretsAndPlainState(to: storage)
+        storage.clearLocalStorage(extension: Self.name)
+        storage.flush()
+        #expect(!(try diskContents()).contains("sealedLocalStorage"))
+        #expect(self.storage().allLocalStorage(extension: Self.name).isEmpty)
+    }
+
+    /// A file an older build wrote, read before the migration ran, is sealed at the next flush.
+    @Test func plaintextLocalStorageIsSealedOnTheNextFlush() throws {
+        let legacy = #"{"localStorage":{"session":{"string":{"_0":"\#(Self.sessionToken)"}}},"caches":{}}"#
+        try Data(legacy.utf8).write(to: fileURL())
+        let storage = storage()
+        #expect(storage.localStorageValue(extension: Self.name, key: "session") == .string(Self.sessionToken))
+        storage.flush()
+        #expect(!(try diskContents()).contains("SESSION-SECRET"))
+        #expect(
+            self.storage().localStorageValue(extension: Self.name, key: "session")
+                == .string(Self.sessionToken))
+    }
+
+    /// Without the key that sealed it the copy reads as empty, and the next write starts over.
+    @Test func aLostKeychainItemLeavesLocalStorageEmptyNotBroken() throws {
+        writeSecretsAndPlainState(to: storage())
+        try secretStore.remove(forFile: ExtensionCatalog.safeName(Self.name))
+        let reopened = storage()
+        #expect(reopened.allLocalStorage(extension: Self.name).isEmpty)
+        reopened.setLocalStorage(extension: Self.name, key: "fresh", value: .string("again"))
+        reopened.flush()
+        #expect(self.storage().allLocalStorage(extension: Self.name) == ["fresh": .string("again")])
     }
 
     @Test func everyExtensionHasItsOwnKeychainAccount() {

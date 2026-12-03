@@ -6,15 +6,18 @@ import Testing
 @MainActor
 final class ExtensionSecretsMigrationTests {
     private struct LegacyFile: Encodable {
-        var localStorage: [String: ExtensionStorage.StoredValue] = [:]
+        var localStorage: [String: ExtensionStorage.StoredValue]?
+        var caches: [String: [String: String]] = ["": ["issues": "plain-cache"]]
         var preferences: [String: ExtensionStorage.StoredValue]?
         var oauthTokens: [String: String]?
+        var formValues: [String: [String: String]]?
     }
 
     private static let name = "@acme/linear"
     private static let file = ExtensionCatalog.safeName(name)
     private static let apiKey = "sk-LEGACY-SECRET-0b7a"
     private static let tokens = #"{"accessToken":"tok-LEGACY-SECRET-51c3"}"#
+    private static let typedPassword = #""pw-LEGACY-SECRET-e09f""#
 
     private let scratch: ScratchDirectory
     private let secretStore: ExtensionSecretStore
@@ -37,9 +40,10 @@ final class ExtensionSecretsMigrationTests {
 
     private func legacyWithSecrets() -> LegacyFile {
         LegacyFile(
-            localStorage: ["lastTeam": .string("plain-team")],
+            localStorage: ["lastTeam": .string("plain-team"), "session": .string("ls-LEGACY-SECRET")],
             preferences: ["apiKey": .string(Self.apiKey), "showDone": .bool(true)],
-            oauthTokens: ["linear": Self.tokens])
+            oauthTokens: ["linear": Self.tokens],
+            formValues: ["login": ["password": Self.typedPassword]])
     }
 
     private func migrate() {
@@ -52,10 +56,12 @@ final class ExtensionSecretsMigrationTests {
         let disk = try String(contentsOf: fileURL, encoding: .utf8)
         #expect(!disk.contains(Self.apiKey))
         #expect(!disk.contains("LEGACY-SECRET"))
-        #expect(disk.contains("plain-team"), "the rest of the file survives")
+        #expect(!disk.contains("plain-team"), "LocalStorage is sealed")
+        #expect(disk.contains("plain-cache"), "the rest of the file survives")
         let stored = try secretStore.secrets(forFile: Self.file)
         #expect(stored.preferences == ["apiKey": .string(Self.apiKey), "showDone": .bool(true)])
         #expect(stored.oauthTokens == ["linear": Self.tokens])
+        #expect(stored.formValues == ["login": ["password": Self.typedPassword]])
     }
 
     @Test func storageReadsWhatTheMigrationMoved() throws {
@@ -66,6 +72,9 @@ final class ExtensionSecretsMigrationTests {
         #expect(storage.preference(extension: Self.name, key: "showDone") == .bool(true))
         #expect(storage.oauthTokens(extension: Self.name, provider: "linear") == Self.tokens)
         #expect(storage.localStorageValue(extension: Self.name, key: "lastTeam") == .string("plain-team"))
+        #expect(storage.localStorageValue(extension: Self.name, key: "session") == .string("ls-LEGACY-SECRET"))
+        #expect(storage.formValues(extension: Self.name, command: "login") == ["password": Self.typedPassword])
+        #expect(storage.caches(extension: Self.name) == ["": ["issues": "plain-cache"]])
     }
 
     @Test func aSecondRunChangesNothing() throws {
@@ -82,6 +91,7 @@ final class ExtensionSecretsMigrationTests {
     @Test func aValueTheKeychainAlreadyHoldsWins() throws {
         var current = ExtensionSecretStore.Secrets()
         current.preferences["apiKey"] = .string("sk-CURRENT")
+        current.formValues["login"] = ["password": #""pw-CURRENT""#]
         try secretStore.save(current, forFile: Self.file)
         try writeLegacyFile(legacyWithSecrets())
         migrate()
@@ -89,10 +99,21 @@ final class ExtensionSecretsMigrationTests {
         #expect(stored.preferences["apiKey"] == .string("sk-CURRENT"))
         #expect(stored.preferences["showDone"] == .bool(true))
         #expect(stored.oauthTokens == ["linear": Self.tokens])
+        #expect(stored.formValues == ["login": ["password": #""pw-CURRENT""#]])
+    }
+
+    @Test func emptyLegacySectionsAreDroppedWithoutAKeychainItem() throws {
+        try writeLegacyFile(LegacyFile(localStorage: [:], formValues: [:]))
+        migrate()
+        let disk = try String(contentsOf: fileURL, encoding: .utf8)
+        #expect(!disk.contains("localStorage"))
+        #expect(!disk.contains("formValues"))
+        #expect(disk.contains("plain-cache"))
+        #expect(try secretStore.secrets(forFile: Self.file).isEmpty)
     }
 
     @Test func aFileWithoutSecretsIsLeftAsItWas() throws {
-        try writeLegacyFile(LegacyFile(localStorage: ["lastTeam": .string("plain-team")]))
+        try writeLegacyFile(LegacyFile())
         let before = try Data(contentsOf: fileURL)
         migrate()
         #expect(try Data(contentsOf: fileURL) == before)
