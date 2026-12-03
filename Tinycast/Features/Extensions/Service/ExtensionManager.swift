@@ -429,20 +429,21 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
         let supportPath = ExtensionCatalog.supportPath(for: owner.manifest.name)
         try? FileManager.default.createDirectory(at: supportPath, withIntermediateDirectories: true)
 
-        do {
-            // No-op while a context is already up; after `stop()` this builds a fresh one.
-            try await runtime.boot(config: .current(supportDirectory: supportPath))
-        } catch {
-            state = .failed(error.localizedDescription)
-            return
-        }
-
-        // Reading a few hundred KB of bundle is IO; keep it off the main actor.
+        // Reading a few hundred KB of bundle is IO; keep it off the main actor. Read before the boot:
+        // with no session to stop, a context booted for an empty bundle would serve the next run.
         let code = await Task.detached(priority: .userInitiated) {
             (try? String(contentsOf: bundle, encoding: .utf8)) ?? ""
         }.value
         guard !code.isEmpty else {
             state = .failed(ExtensionLaunchError.notBuilt(command.title).localizedDescription)
+            return
+        }
+
+        do {
+            // No-op while a context is already up; after `stop()` this builds a fresh one.
+            try await runtime.boot(config: .current(supportDirectory: supportPath))
+        } catch {
+            state = .failed(error.localizedDescription)
             return
         }
 
@@ -699,17 +700,24 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
             commandMetadata.flush()
         }
 
+        // Read before the boot, as `run` does, so an empty bundle leaves no context behind.
+        let code = await Task.detached(priority: .utility) {
+            (try? String(contentsOf: bundle, encoding: .utf8)) ?? ""
+        }.value
+        guard !code.isEmpty else {
+            backgroundFailure = ExtensionLaunchError.notBuilt(command.title).localizedDescription
+            return
+        }
         do {
             try await runtime.boot(config: .current(supportDirectory: supportPath))
         } catch {
             backgroundFailure = error.localizedDescription
             return
         }
-        let code = await Task.detached(priority: .utility) {
-            (try? String(contentsOf: bundle, encoding: .utf8)) ?? ""
-        }.value
-        guard !code.isEmpty else {
-            backgroundFailure = ExtensionLaunchError.notBuilt(command.title).localizedDescription
+        // Aborted while reading or booting: the context is the manual run's now, and an abort counts
+        // as a success.
+        guard backgroundSessionID == session else {
+            succeeded = true
             return
         }
         let context = makeLaunchContext(
