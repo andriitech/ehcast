@@ -42,11 +42,6 @@ final class MCPSettingsStore {
         servers.removeAll { $0.id == id }
     }
 
-    func setTrust(_ trust: MCPTrust, for id: UUID) {
-        guard let index = servers.firstIndex(where: { $0.id == id }) else { return }
-        servers[index].trust = trust
-    }
-
     /// A slug is derived, never typed, so `@handle` can never name two servers or nothing at all.
     private func normalized(_ server: MCPServer) -> MCPServer {
         var server = server
