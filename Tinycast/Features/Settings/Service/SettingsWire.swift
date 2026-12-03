@@ -67,6 +67,6 @@ enum BackupSettingsCall: Codable, Sendable {
 struct BackupPreview: Codable, Sendable {
     let id: UUID
     let manifest: BackupManifest
-    let customCommands: Int
-    let globalShortcuts: Int
+    /// Built from the staged copy, so Settings asks about exactly the commands that will apply.
+    let commands: SettingsBackup.CommandListing
 }

@@ -40,16 +40,27 @@ extension SettingsBackup {
         }
     }
 
-    /// What the import dialog lists: one line per command, so a long script cannot bury the rest.
-    static func commandListing(
-        _ commands: [CustomCommand], limit: Int = 6, width: Int = 120
-    ) -> (lines: [String], remaining: Int) {
-        let lines = commands.prefix(limit).map { command in
-            let name = CommandExcerpt.visible(command.name, layout: .singleLine)
-            let code = CommandExcerpt.visible(command.command, layout: .singleLine)
-            return CommandExcerpt(shown: "\(name): \(code)", limit: width).text
+    /// What the import dialog says, built from the slice that will apply, never from a second read.
+    struct CommandListing: Codable, Equatable, Sendable {
+        var commands = 0
+        var shortcuts = 0
+        /// One line per command, so a long script cannot bury the rest.
+        var lines: [String] = []
+        var remaining = 0
+
+        var isEmpty: Bool { commands == 0 && shortcuts == 0 }
+
+        init(_ slice: SettingsBackup?, limit: Int = 6, width: Int = 120) {
+            let listed = slice?.customCommands ?? []
+            commands = listed.count
+            shortcuts = slice?.hotkeys?.customCommands?.count ?? 0
+            lines = listed.prefix(limit).map { command in
+                let name = CommandExcerpt.visible(command.name, layout: .singleLine)
+                let code = CommandExcerpt.visible(command.command, layout: .singleLine)
+                return CommandExcerpt(shown: "\(name): \(code)", limit: width).text
+            }
+            remaining = max(listed.count - limit, 0)
         }
-        return (lines, max(commands.count - limit, 0))
     }
 }
 
