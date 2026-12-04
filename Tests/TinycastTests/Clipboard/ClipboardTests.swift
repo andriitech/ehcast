@@ -418,6 +418,42 @@ struct ClipboardTests {
         #expect(texts(in: reopened) == ["copied while syncing"])
     }
 
+    /// Delete All with the feature off is open, clear, close: a clear the lock outlasts must survive.
+    @Test(.timeLimit(.minutes(1)))
+    func aDeleteAllALockOutlastsSurvivesTheCloseAndLandsOnTheNextOpen() throws {
+        let history = try History()
+        history.add("erase me")
+        let lock = try WriteLock(history.store.dbURL)
+        history.store.clearAll()
+        history.store.close()
+        #expect(history.store.hasPendingWrites)
+
+        try lock.release()
+        history.store.open()
+
+        #expect(!history.store.hasPendingWrites)
+        let reopened = history.reopen()
+        reopened.load()
+        #expect(texts(in: reopened).isEmpty)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aDeleteAllALockOutlastsSurvivesTheCloseAndLandsAtQuit() throws {
+        let history = try History()
+        history.add("erase me")
+        let lock = try WriteLock(history.store.dbURL)
+        history.store.clearAll()
+        history.store.close()
+
+        try lock.release()
+        #expect(history.store.landPendingWritesBeforeExit())
+
+        #expect(!history.store.isOpen)
+        let reopened = history.reopen()
+        reopened.load()
+        #expect(texts(in: reopened).isEmpty)
+    }
+
     /// Quitting closes nothing, so the termination path lands the queue itself, waiting the lock out.
     @Test func quittingWaitsOutALockAndLandsWritesStillQueued() async throws {
         let history = try History()

@@ -365,14 +365,20 @@ final class ClipboardStore {
     func open() {
         guard db == nil else { return }
         try? FileManager.default.createDirectory(at: imagesDir, withIntermediateDirectories: true)
-        if openDatabase() { return }
+        if openDatabase() { return resumeKeptWrites() }
         // Captured, not authored: discard a corrupt or outdated database and start over.
-        closeDatabase()
+        closeDatabase(landing: false)
         for suffix in ["", "-wal", "-shm"] {
             try? FileManager.default.removeItem(atPath: dbURL.path + suffix)
         }
         wasRebuilt = true
-        if !openDatabase() { closeDatabase() }
+        if openDatabase() { resumeKeptWrites() } else { closeDatabase(landing: false) }
+    }
+
+    /// Writes a close could not land are retried as soon as the file is open again.
+    private func resumeKeptWrites() {
+        guard !pendingWrites.isEmpty, !flushPendingWrites() else { return }
+        scheduleWriteRetry()
     }
 
     var isOpen: Bool { db != nil }
@@ -953,7 +959,20 @@ final class ClipboardStore {
     /// connection's lock as long as a close would. False if the lock outlasted that wait.
     @discardableResult
     func landPendingWritesBeforeExit() -> Bool {
-        guard !pendingWrites.isEmpty, let db else { return true }
+        guard !pendingWrites.isEmpty else { return true }
+        guard db == nil else { return landWaitingOutLock() }
+        // A close the lock outlasted kept its writes; the file opens once more to land them.
+        guard openDatabase() else {
+            closeDatabase(landing: false)
+            return false
+        }
+        let landed = landWaitingOutLock()
+        closeDatabase(landing: false)
+        return landed
+    }
+
+    private func landWaitingOutLock() -> Bool {
+        guard let db else { return pendingWrites.isEmpty }
         sqlite3_busy_timeout(db, Self.busyTimeout)
         defer { sqlite3_busy_timeout(db, Self.mainBusyTimeout) }
         return flushPendingWrites()
@@ -1246,13 +1265,14 @@ final class ClipboardStore {
         return stmt
     }
 
-    private func closeDatabase() {
+    /// Writes the lock still turns away are kept, not dropped: `items` already showed them, and a
+    /// Delete All or removal that vanished would bring erased rows back. The next open or quit lands them.
+    private func closeDatabase(landing: Bool = true) {
         writeRetryTask?.cancel()
         writeRetryTask = nil
         reloadAfterWrites = false
-        // Closing drops the queue, so the last try waits as long as an off-main writer would.
-        landPendingWritesBeforeExit()
-        pendingWrites = []
+        // The last try waits as long as an off-main writer would.
+        if landing, !pendingWrites.isEmpty { _ = landWaitingOutLock() }
         [
             insertStmt, loadStmt, windowFloorStmt, searchStmt, deleteByIDStmt, pinStmt,
             staleImagesStmt, deleteStaleStmt, textByIDStmt
