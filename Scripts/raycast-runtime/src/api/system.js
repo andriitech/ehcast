@@ -58,14 +58,28 @@ const defaultCacheCapacity = 10 * 1024 * 1024;
 const cacheSubscribers = new Map();
 let nextCacheSubscription = 1;
 
+/// One entries map and byte count per namespace, so every instance of it sees the others' writes.
+/// Subscribers stay per instance, as Raycast notifies only the instance that wrote.
+const cacheNamespaces = new Map();
+
+function cacheNamespace(namespace) {
+  let shared = cacheNamespaces.get(namespace);
+  if (!shared) {
+    // A Map iterates in insertion order, so re-inserting on every touch keeps the oldest first.
+    const entries = new Map(Object.entries(cacheSnapshot(namespace)));
+    let size = 0;
+    for (const [key, data] of entries) size += cacheEntrySize(key, data);
+    shared = { entries, size };
+    cacheNamespaces.set(namespace, shared);
+  }
+  return shared;
+}
+
 export class Cache {
   constructor(options = {}) {
     this.namespace = options.namespace ?? "default";
     this.capacity = Math.min(options.capacity ?? defaultCacheCapacity, defaultCacheCapacity);
-    // A Map iterates in insertion order, so re-inserting on every touch keeps the oldest first.
-    this._entries = new Map(Object.entries(cacheSnapshot(this.namespace)));
-    this._size = 0;
-    for (const [key, data] of this._entries) this._size += cacheEntrySize(key, data);
+    this._shared = cacheNamespace(this.namespace);
     this._subscribers = new Set();
     // `useCachedState` hands `cache.subscribe` straight to `useSyncExternalStore`, unbound — so every
     // method has to survive being detached from the instance.
@@ -76,6 +90,18 @@ export class Cache {
 
   get isEmpty() {
     return this._entries.size === 0;
+  }
+
+  get _entries() {
+    return this._shared.entries;
+  }
+
+  get _size() {
+    return this._shared.size;
+  }
+
+  set _size(size) {
+    this._shared.size = size;
   }
 
   has(key) {

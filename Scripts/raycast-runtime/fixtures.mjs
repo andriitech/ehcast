@@ -546,11 +546,19 @@ export default function Command() {
   const small = new Cache({ namespace: "small", capacity: 5 });
   small.set("a", "1234");
   small.set("b", "123456789");
+  const first = new Cache({ namespace: "shared", capacity: 10 });
+  const second = new Cache({ namespace: "shared", capacity: 10 });
+  const heard = [];
+  second.subscribe((key) => heard.push(key));
+  first.set("a", "1234");
+  second.set("b", "1234");
+  first.set("c", "1234");
   globalThis.__cache = {
     keys: ["a", "b", "c"].filter((key) => cache.has(key)),
     bytes: ["x", "y", "z"].filter((key) => multibyte.has(key)),
     clamped: huge.capacity,
     oversized: ["a", "b"].filter((key) => small.has(key)),
+    shared: [second.get("c"), ["a", "b", "c"].filter((key) => first.has(key)), heard],
   };
 }
 `;
@@ -1204,6 +1212,11 @@ export async function runFixtures() {
       check("counts UTF-8 bytes, not characters", JSON.stringify(result?.bytes) === '["y","z"]', JSON.stringify(result?.bytes));
       check("clamps capacity to Swift's ceiling", result?.clamped === 10 * 1024 * 1024, String(result?.clamped));
       check("an entry over capacity lands alone", JSON.stringify(result?.oversized) === '["b"]', JSON.stringify(result?.oversized));
+      check(
+        "instances of one namespace share entries and capacity, each notifying its own subscribers",
+        JSON.stringify(result?.shared) === '["1234",["b","c"],["b"]]',
+        JSON.stringify(result?.shared),
+      );
     },
     { stubs: { "cache.set": (args) => (cacheWrites.push(args), null) } },
   );
