@@ -349,10 +349,14 @@ final class AppIndex {
         return primaryEntries
     }
 
-    private var primaryEntries: [AppEntry] = []
-    private var searchEntries: [AppEntry] = []
+    /// Ignored, so a read from a view's body that publishes changes no observed state.
+    @ObservationIgnored private var primaryEntries: [AppEntry] = []
+    @ObservationIgnored private var searchEntries: [AppEntry] = []
     /// Launch sets about 15 slices back to back; they publish once, at the next read or turn.
     @ObservationIgnored private var needsPublish = false
+    /// What observers track; only the scheduled publish moves it, never a read.
+    private var announcedRevision = 0
+    @ObservationIgnored private var needsAnnouncement = false
 
     private var snippetEntries: [AppEntry] = []
 
@@ -387,7 +391,7 @@ final class AppIndex {
     /// Repeated renders for the same query reuse the ranking instead of re-matching every frame.
     @ObservationIgnored private var matchMemo = Memo<MatchKey, Results>()
     @ObservationIgnored private var resultsMemo = Memo<ResultsKey, Results>()
-    private var entriesRevision = 0
+    @ObservationIgnored private var entriesRevision = 0
 
     private static let systemActionEntries: [AppEntry] = SystemActionCatalog.all
         .map { command in
@@ -713,11 +717,21 @@ final class AppIndex {
     private func setNeedsPublish() {
         guard !needsPublish else { return }
         needsPublish = true
-        Task { [weak self] in self?.publishIfNeeded() }
+        Task { [weak self] in self?.announce() }
+    }
+
+    /// Outside any view update, so the one observed write here never lands mid-render.
+    private func announce() {
+        publishIfNeeded()
+        guard needsAnnouncement else { return }
+        needsAnnouncement = false
+        announcedRevision &+= 1
     }
 
     /// Every read of the published entries comes through here, so no read sees a stale slice.
     private func publishIfNeeded() {
+        // Tracked by every reader, so the announcement re-renders whoever read the entries.
+        _ = announcedRevision
         guard needsPublish else { return }
         needsPublish = false
         publishEntries()
@@ -737,6 +751,7 @@ final class AppIndex {
         searchEntries = updated
         primaryEntries = updated.filter(\.isPrimaryInstallation)
         entriesRevision &+= 1
+        needsAnnouncement = true
     }
 
     func matches(_ query: String, limit: Int = 200) -> [AppEntry] {

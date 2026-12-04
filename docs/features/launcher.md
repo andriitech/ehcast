@@ -48,7 +48,9 @@ names. Launching, quitting and restarting a chosen copy is checked by hand, in t
   names the app slice on its own, off-main: transliterating a CJK index is ICU work, and
   `publishEntries` runs on the main actor whenever any unrelated slice changes. Slice edits in one
   main-actor turn publish once, at the turn's end or at the first read (`apps`, `matches`,
-  `orderedResults`), whichever comes first, so launch's burst of setters costs one publish.
+  `orderedResults`), whichever comes first, so launch's burst of setters costs one publish. A read
+  publishes into unobserved storage only, since Settings reads `apps` from a view's body; observers
+  track one revision that only the turn-end task moves.
 - **Ehcast never translates a name it did not write.** Apps, panes, quicklinks, snippets and
   extensions read the way their source names them. A built-in command shows its translated name and
   keeps its English source as an alternate title, so `clipboard` finds it in every language.
