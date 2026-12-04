@@ -126,8 +126,8 @@ pty already sent EOF), so a `read` gets EOF and
 returns non-zero, and a launchd-launched app has no controlling terminal, so `/dev/tty` fails with
 `device not configured`. A dev build launched _from a terminal_ inherits that terminal's tty, so an rc
 file reading `/dev/tty` can hang there but not for real users. There is **no timeout**: Ehcast never kills a
-running command except through the output window's Stop button, and a command outlives Ehcast
-quitting.
+running command except through the output window, by its Stop button or by closing it, and a
+command outlives Ehcast quitting.
 
 Because standard error surfaces only on a non-zero exit and only its last 8 KiB, rc-file startup noise
 is dropped while the actual error survives.
@@ -247,9 +247,11 @@ the success pill is skipped for the same reason.
 
 - **rc-file noise is now visible.** With **Load shell environment** on, anything `~/.zshrc` writes
   reaches the log. The guard is the documented `[[ -n $TINYCAST ]] && return`.
-- **Stop is the one exception** to "Ehcast never kills a running command". Only the button does it;
-  a second command superseding the window never touches the first.
-- Escape closes the window without stopping its command.
+- **The output window is the one exception** to "Ehcast never kills a running command". Stop ends
+  the run it shows; closing the window (Escape, ⌘W, the close button) ends every run still going,
+  since nothing else can watch or stop one, and drops the log. A second command superseding the
+  window never touches the first until then. `CustomCommandCoordinator` keeps a stop per live run
+  in `liveRuns`, so a superseded run is still reachable.
 
 #### The ad-hoc run
 
@@ -321,7 +323,8 @@ on grepping stderr, since 127 is equally a plain typo. The command string itself
 6. A command with arguments triggered by hotkey opens root search on that row alone, first required
    field focused, including a command hidden from the launcher.
 7. A gated command with arguments asks for every value first, and confirms only once.
-8. Running a second output-showing command reuses the one window and does **not** kill the first.
+8. Running a second output-showing command reuses the one window and does **not** kill the first;
+   closing the window then ends both. Check `tail -f /dev/null` with `pgrep -f "tail -f"`.
 9. A long command's output appears while it runs, not at the end; scrolling up stops the follow.
 10. Stop during `brew update` leaves nothing behind; check with `pgrep -f brew`.
 11. Clicking the Dock icon while a command runs raises the output window, not the launcher.
