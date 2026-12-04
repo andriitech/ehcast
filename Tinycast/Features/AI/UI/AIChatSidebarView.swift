@@ -20,16 +20,20 @@ struct AIChatSidebarView: View {
 
     /// Recency order already groups each day together, so a bucket only ever opens once.
     private var sections: [ChatSection] {
+        let boundaries = DateBucket.Boundaries()
         var sections: [ChatSection] = []
+        var currentBucket: DateBucket?
         for conversation in history.search(query).pinnedFirst {
-            let title =
-                conversation.isPinned
-                ? String(localized: "ai-pinned-conversations", defaultValue: "Pinned")
-                : DateBucket(for: conversation.updatedAt).title
-            if sections.last?.title == title {
+            let bucket =
+                conversation.isPinned ? nil : boundaries.bucket(for: conversation.updatedAt)
+            if !sections.isEmpty, bucket == currentBucket {
                 sections[sections.count - 1].conversations.append(conversation)
             } else {
+                let title =
+                    bucket?.title
+                    ?? String(localized: "ai-pinned-conversations", defaultValue: "Pinned")
                 sections.append(ChatSection(title: title, conversations: [conversation]))
+                currentBucket = bucket
             }
         }
         return sections
