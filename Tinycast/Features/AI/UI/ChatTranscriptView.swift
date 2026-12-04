@@ -189,6 +189,7 @@ private struct ChatMessageView: View, @MainActor Equatable {
     @Environment(\.chatTextHighlight) private var highlight
 
     @State private var hovered = false
+    @State private var parses = ChatSegmentParses()
 
     /// The fence is the choices' carrier, never prose: it is left out of the text and the copy.
     private var parts: (text: String, choices: [String]) {
@@ -303,8 +304,8 @@ private struct ChatMessageView: View, @MainActor Equatable {
                     Group {
                         switch segment {
                         case .text(let text):
-                            let blocks = MarkdownBlock.parse(
-                                ChatChoices.split(text).text,
+                            let blocks = parses.blocks(
+                                of: ChatChoices.split(text).text, segment: offset,
                                 midStream: message.isArriving(segmentAt: offset, of: segments.count))
                             ChatMarkdownText(
                                 blocks: blocks,
@@ -340,6 +341,15 @@ extension ChatMessageView {
         lhs.message == rhs.message && lhs.surface == rhs.surface && lhs.status == rhs.status
             && (lhs.onRegenerate == nil) == (rhs.onRegenerate == nil)
             && (lhs.onChoose == nil) == (rhs.onChoose == nil)
+    }
+}
+
+/// Per text segment, so a streaming flush re-reads only what follows a reply's settled blocks.
+private final class ChatSegmentParses {
+    private var parsers: [Int: MarkdownBlock.IncrementalParser] = [:]
+
+    func blocks(of text: String, segment: Int, midStream: Bool) -> [MarkdownBlock] {
+        parsers[segment, default: .init()].parse(text, midStream: midStream)
     }
 }
 

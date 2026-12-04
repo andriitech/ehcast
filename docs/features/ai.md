@@ -541,10 +541,14 @@ and the Actions menu's own chords, and dies with the window.
   lands on the text itself. A streaming reply is drawn a top-level block at a time
   (`ChatRenderedText.pieces`): each flush re-renders only blocks that changed, normally the last,
   and replaces just that tail of the text storage, so TextKit keeps the layout of everything
-  before it. SwiftUI asks each text for its size at about five widths per pass (the column, 0,
-  the reading cap, the ideal and the ideal again), and every reply in the transcript is asked on
-  each flush, so `ChatSelectableTextView` keeps one measuring layout per width asked (at most six),
-  each re-laid only from the edit on; two seconds after the last probe a text keeps just one.
+  before it. Parsing is incremental the same way: the message view keeps a
+  `MarkdownBlock.IncrementalParser` per text segment, which holds the blocks before the last
+  flush-left line after a blank one outside a fence (nothing written later reaches back past it)
+  and re-reads only from there; `AIChatTests` pins it to a full parse at every prefix. SwiftUI
+  asks each text for its size at about five widths per pass (the column, 0, the reading cap, the
+  ideal and the ideal again), and every reply in the transcript is asked on each flush, so
+  `ChatSelectableTextView` keeps one measuring layout per width asked (at most six), each re-laid
+  only from the edit on; two seconds after the last probe a text keeps just one.
   `ChatImageThumbnail` decodes a sent picture off the main thread at its tile's pixel size.
   Thinking folds, search
   and tool rows stay separate views, so a drag spans one segment's text. A fold holding a match

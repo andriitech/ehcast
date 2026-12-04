@@ -116,6 +116,39 @@ enum MarkdownBlock: Equatable, Sendable {
         var reader = MarkdownReader(lines: text.components(separatedBy: "\n"), endsMidStream: midStream)
         return reader.blocks()
     }
+
+    /// `parse` of a growing text, re-reading only what follows its last settled block.
+    struct IncrementalParser {
+        /// The text before the last settled boundary, always ending in a newline.
+        private var settled = ""
+        private var settledBlocks: [MarkdownBlock] = []
+
+        mutating func parse(_ markdown: String, midStream: Bool) -> [MarkdownBlock] {
+            let text = markdown.replacingOccurrences(of: "\r\n", with: "\n")
+            if !continuesSettled(text) {
+                settled = ""
+                settledBlocks = []
+            }
+            let rest = text[text.utf8.index(text.startIndex, offsetBy: settled.utf8.count)...]
+            var reader = MarkdownReader(
+                lines: rest.components(separatedBy: "\n"), endsMidStream: midStream)
+            let blocks = reader.blocks()
+            guard let boundary = reader.lastBoundary else { return settledBlocks + blocks }
+            let length = reader.lines[..<boundary.line].reduce(0) { $0 + $1.utf8.count + 1 }
+            settled += rest[..<rest.utf8.index(rest.startIndex, offsetBy: length)]
+            settledBlocks += blocks[..<boundary.blockCount]
+            return settledBlocks + blocks[boundary.blockCount...]
+        }
+
+        /// The settled blocks hold only while an unindented, non-blank line still follows them.
+        private func continuesSettled(_ text: String) -> Bool {
+            guard !settled.isEmpty else { return true }
+            guard text.utf8.count > settled.utf8.count, text.utf8.starts(with: settled.utf8)
+            else { return false }
+            let next = text[text.utf8.index(text.startIndex, offsetBy: settled.utf8.count)...]
+            return next.first?.isWhitespace == false
+        }
+    }
 }
 
 private struct MarkdownReader {
@@ -123,6 +156,8 @@ private struct MarkdownReader {
     /// These lines run to where a reply still streaming currently ends.
     let endsMidStream: Bool
     var index = 0
+    /// A flush-left line after a blank: nothing written later changes a block above it.
+    private(set) var lastBoundary: (line: Int, blockCount: Int)?
 
     /// Past the last text of a reply still streaming, where an open equation may yet close.
     private var isAtStreamEnd: Bool { endsMidStream && onlyBlankLines(from: index) }
@@ -139,6 +174,9 @@ private struct MarkdownReader {
     mutating func blocks() -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         while let line = peek() {
+            if index > 0, lines[index - 1].isBlankLine, line.first?.isWhitespace == false {
+                lastBoundary = (index, blocks.count)
+            }
             if line.isBlankLine {
                 index += 1
             } else if let fence = MarkdownLine.fence(line) {
