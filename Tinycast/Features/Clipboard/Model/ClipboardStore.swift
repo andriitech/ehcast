@@ -467,22 +467,13 @@ final class ClipboardStore {
         prune()
     }
 
-    func addImage(_ data: Data, sourceBundleID: String?, capture: UUID) {
-        guard capture == captureGeneration else { return }
-        Task { await landImage(data, sourceBundleID: sourceBundleID, capture: capture) }
+    func newImageBlobURL() -> URL {
+        imagesDir.appendingPathComponent(UUID().uuidString + ".png")
     }
 
-    /// `addImage` for a caller that lands copies in order: returns once the row is in, or dropped.
-    func landImage(_ data: Data, sourceBundleID: String?, capture: UUID) async {
-        guard capture == captureGeneration else { return }
-        let url = imagesDir.appendingPathComponent(UUID().uuidString + ".png")
-        let item = ClipboardItem(imagePath: url.path, sourceBundleID: sourceBundleID)
-        // The blob write is multi-MB I/O; only the row insert returns to the main actor.
-        let written = await Task.detached(priority: .utility) {
-            (try? data.write(to: url, options: .atomic)) != nil
-        }.value
-        guard written else { return }
-        insertCapture(item, from: capture)
+    /// Takes ownership of a blob written to a `newImageBlobURL()`: a stale capture deletes it.
+    func landImage(at url: URL, sourceBundleID: String?, capture: UUID) {
+        insertCapture(ClipboardItem(imagePath: url.path, sourceBundleID: sourceBundleID), from: capture)
     }
 
     private func insertCapture(_ item: ClipboardItem, from capture: UUID) {

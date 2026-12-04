@@ -288,12 +288,14 @@ struct PasteboardTests {
     // MARK: Images
 
     /// The helper reads the board by name, so a private board stands in for the general one.
-    @Test func aCopiedTIFFComesBackAsAPNGOfTheSamePixels() async throws {
+    @Test func aCopiedTIFFIsWrittenAsAPNGOfTheSamePixels() async throws {
         let board = boards.make()
         board.declareTypes([.tiff], owner: nil)
         board.setData(try Self.bitmap(width: 6, height: 4).tiffRepresentation, forType: .tiff)
-        let png = try await ClipboardTextWorker.png(
-            onPasteboard: board.name.rawValue, changeCount: board.changeCount)
+        let blob = scratch.url.appending(path: "copied.png")
+        try await ClipboardTextWorker.writePNG(
+            fromPasteboard: board.name.rawValue, changeCount: board.changeCount, to: blob)
+        let png = try Data(contentsOf: blob)
         #expect(png.starts(with: [0x89, 0x50, 0x4E, 0x47]))
         let decoded = try #require(NSBitmapImageRep(data: png))
         #expect((decoded.pixelsWide, decoded.pixelsHigh) == (6, 4))
@@ -301,37 +303,43 @@ struct PasteboardTests {
         #expect(pixel.redComponent > 0.99 && pixel.greenComponent < 0.01)
     }
 
-    @Test func aCopiedPNGComesBackUntouched() async throws {
+    @Test func aCopiedPNGIsWrittenUntouched() async throws {
         let original = try #require(
             try Self.bitmap(width: 3, height: 3).representation(using: .png, properties: [:]))
         let board = boards.make()
         board.declareTypes([.png, .tiff], owner: nil)
         board.setData(original, forType: .png)
         board.setData(Data("not an image".utf8), forType: .tiff)
-        let png = try await ClipboardTextWorker.png(
-            onPasteboard: board.name.rawValue, changeCount: board.changeCount)
-        #expect(png == original)
+        let blob = scratch.url.appending(path: "copied.png")
+        try await ClipboardTextWorker.writePNG(
+            fromPasteboard: board.name.rawValue, changeCount: board.changeCount, to: blob)
+        #expect(try Data(contentsOf: blob) == original)
     }
 
     /// The poll that saw the pixels may be overtaken by the next copy before the helper reads them.
-    @Test func aBoardThatMovedOnYieldsNoImage() async throws {
+    @Test func aBoardThatMovedOnWritesNoImage() async throws {
         let board = boards.make()
         board.declareTypes([.tiff], owner: nil)
         board.setData(try Self.bitmap(width: 2, height: 2).tiffRepresentation, forType: .tiff)
         let seen = board.changeCount
         board.declareTypes([.tiff], owner: nil)
         board.setData(try Self.bitmap(width: 2, height: 2).tiffRepresentation, forType: .tiff)
+        let blob = scratch.url.appending(path: "copied.png")
         await #expect(throws: ClipboardTextWorker.Failure.self) {
-            try await ClipboardTextWorker.png(onPasteboard: board.name.rawValue, changeCount: seen)
+            try await ClipboardTextWorker.writePNG(
+                fromPasteboard: board.name.rawValue, changeCount: seen, to: blob)
         }
+        #expect(!FileManager.default.fileExists(atPath: blob.path))
     }
 
-    @Test func aBoardWithoutPixelsYieldsNoImage() async {
+    @Test func aBoardWithoutPixelsWritesNoImage() async {
         let board = boards.text("no pixels")
+        let blob = scratch.url.appending(path: "copied.png")
         await #expect(throws: ClipboardTextWorker.Failure.self) {
-            try await ClipboardTextWorker.png(
-                onPasteboard: board.name.rawValue, changeCount: board.changeCount)
+            try await ClipboardTextWorker.writePNG(
+                fromPasteboard: board.name.rawValue, changeCount: board.changeCount, to: blob)
         }
+        #expect(!FileManager.default.fileExists(atPath: blob.path))
     }
 
     /// The reported loss: Ehcast's own write lands before any helper could read the copy.
@@ -342,8 +350,34 @@ struct PasteboardTests {
         capture.manager.prepareForTinycastPasteboardMutation()
         capture.write("Ehcast's own paste")
         let image = try await Self.firstImage(in: capture.store)
+        #expect(Self.blobs(in: capture.store) == [URL(filePath: image).lastPathComponent])
         let decoded = try #require(NSBitmapImageRep(data: try Data(contentsOf: URL(filePath: image))))
         #expect((decoded.pixelsWide, decoded.pixelsHigh) == (5, 3))
+    }
+
+    /// The helper writes the blob before the landing checks the capture, so a clear must delete it.
+    @Test func anImageClearedWhileItLandsLeavesNoBlob() async throws {
+        let capture = try Capture(boards.text("before"), in: scratch)
+        capture.manager.start()
+        capture.writeImage(try #require(Self.bitmap(width: 4, height: 4).tiffRepresentation), as: .tiff)
+        capture.pollNow()
+        capture.store.clearAll()
+        await capture.manager.landPendingCopies()
+        #expect(capture.store.items.isEmpty)
+        #expect(Self.blobs(in: capture.store).isEmpty)
+    }
+
+    /// No drain kept the bytes, so the helper finds the next copy and the landing is dropped.
+    @Test func anImageOvertakenBeforeItsReadLeavesNoBlob() async throws {
+        let capture = try Capture(boards.text("before"), in: scratch)
+        capture.manager.start()
+        capture.writeImage(try #require(Self.bitmap(width: 4, height: 4).tiffRepresentation), as: .tiff)
+        capture.pollNow()
+        capture.write("copied next")
+        capture.pollNow()
+        await capture.manager.landPendingCopies()
+        #expect(capture.store.items.map(\.text) == ["copied next"])
+        #expect(Self.blobs(in: capture.store).isEmpty)
     }
 
     /// The poll's helper is still reading when the drain takes the bytes, so only one may record it.
@@ -518,7 +552,7 @@ struct PasteboardTests {
         return rep
     }
 
-    /// Images land after a detached blob write, so a suite has to wait for the row.
+    /// Images land after the helper writes their blob, so a suite has to wait for the row.
     private static func firstImage(in store: ClipboardStore) async throws -> String {
         for _ in 0..<200 {
             if let path = store.items.lazy.compactMap(\.imagePath).first { return path }
@@ -526,6 +560,12 @@ struct PasteboardTests {
         }
         Issue.record("no image reached history in 10 s")
         throw CancellationError()
+    }
+
+    /// Hidden entries are the thumbnail folder, not blobs.
+    private static func blobs(in store: ClipboardStore) -> [String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: store.imagesDir.path)) ?? []
+        return names.filter { !$0.hasPrefix(".") }
     }
 
     private static func loadedWebKitImages() -> Int {

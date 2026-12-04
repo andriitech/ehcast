@@ -11,10 +11,10 @@ nonisolated enum ClipboardTextHelper {
         if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "html" {
             exit(writePlainTextFromHTML() ? 0 : 1)
         }
-        if CommandLine.arguments.count == 4, CommandLine.arguments[1] == "pasteboard-image" {
+        if CommandLine.arguments.count == 5, CommandLine.arguments[1] == "pasteboard-image" {
             exit(writePasteboardImage() ? 0 : 1)
         }
-        if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "image-png" {
+        if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "image-png" {
             exit(writePNGFromInput() ? 0 : 1)
         }
         guard CommandLine.arguments.count == 3,
@@ -38,8 +38,7 @@ nonisolated enum ClipboardTextHelper {
         return (try? FileHandle.standardOutput.write(contentsOf: Data(text.utf8))) != nil
     }
 
-    /// `pasteboard-image <board> <changeCount>`: that copy's image as PNG on stdout. Reading a big
-    /// TIFF costs about three copies of it, and AppKit caches one, so only this process may read it.
+    /// `pasteboard-image <board> <count> <path>`: a read TIFF stays cached, so only a helper reads.
     private static func writePasteboardImage() -> Bool {
         let board = NSPasteboard(name: NSPasteboard.Name(CommandLine.arguments[2]))
         guard let changeCount = Int(CommandLine.arguments[3]), board.changeCount == changeCount,
@@ -51,15 +50,20 @@ nonisolated enum ClipboardTextHelper {
             // A copy that landed mid-read would record its pixels under the earlier copy.
             board.changeCount == changeCount
         else { return false }
-        return (try? FileHandle.standardOutput.write(contentsOf: png)) != nil
+        return write(png, to: CommandLine.arguments[4])
     }
 
-    /// `image-png`: TIFF bytes on stdin, the same pixels as PNG on stdout.
+    /// `image-png <destination>`: TIFF bytes on stdin, the same pixels written there as PNG.
     private static func writePNGFromInput() -> Bool {
         guard let data = try? FileHandle.standardInput.readToEnd(),
             let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
         else { return false }
-        return (try? FileHandle.standardOutput.write(contentsOf: png)) != nil
+        return write(png, to: CommandLine.arguments[2])
+    }
+
+    /// Not atomic: the app removes `path` after any failure, but can't find a killed helper's temp.
+    private static func write(_ png: Data, to path: String) -> Bool {
+        (try? png.write(to: URL(fileURLWithPath: path))) != nil
     }
 
     /// `thumbnail <source> <copy> <edge>`: the full-size decode's memory leaves with this process.

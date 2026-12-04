@@ -315,21 +315,31 @@ final class ClipboardManager: PasteboardCaptureControlling {
     /// Read at once, but landed only after whatever was copied before it, like an HTML copy.
     private func landPendingImage(_ changeCount: Int, onPasteboard board: String) {
         let ahead = landing?.task
+        let blob = store.newImageBlobURL()
         enqueueLanding { manager in
-            var png = try? await ClipboardTextWorker.png(onPasteboard: board, changeCount: changeCount)
-            if png == nil, let taken = manager.pendingImages[changeCount]?.taken {
-                if taken.isPNG {
-                    png = taken.data
-                } else {
-                    png = try? await ClipboardTextWorker.png(fromTIFF: taken.data)
-                }
+            var written =
+                (try? await ClipboardTextWorker.writePNG(
+                    fromPasteboard: board, changeCount: changeCount, to: blob)) != nil
+            if !written, let taken = manager.pendingImages[changeCount]?.taken {
+                written = await Self.write(taken, to: blob)
             }
             await ahead?.value
-            guard let pending = manager.pendingImages.removeValue(forKey: changeCount), let png
-            else { return }
-            await manager.store.landImage(
-                png, sourceBundleID: pending.sourceBundleID, capture: pending.capture)
+            guard let pending = manager.pendingImages.removeValue(forKey: changeCount), written else {
+                try? FileManager.default.removeItem(at: blob)
+                return
+            }
+            manager.store.landImage(
+                at: blob, sourceBundleID: pending.sourceBundleID, capture: pending.capture)
         }
+    }
+
+    /// A drained PNG is already in the app, so only its multi-MB write has to leave the main actor.
+    @concurrent
+    private nonisolated static func write(_ taken: (data: Data, isPNG: Bool), to blob: URL) async -> Bool {
+        guard taken.isPNG else {
+            return (try? await ClipboardTextWorker.writePNG(fromTIFF: taken.data, to: blob)) != nil
+        }
+        return (try? taken.data.write(to: blob)) != nil
     }
 
     private func addRichText(_ text: String, sourceBundleID: String?) {

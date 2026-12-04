@@ -1,6 +1,5 @@
 import AppKit
 import Foundation
-import Observation
 import SQLite3
 import Testing
 
@@ -54,29 +53,24 @@ struct ClipboardTests {
         #expect(FileManager.default.fileExists(atPath: history.store.dbURL.path))
     }
 
-    @Test(.timeLimit(.minutes(1)))
-    func clearAndCloseRetireImageCapturesWhileAFreshCapturePersists() async throws {
+    @Test func clearAndCloseRetireImageCapturesAndTheirBlobsWhileAFreshCapturePersists() throws {
         let history = try History()
         let store = history.store
-        let data = Data("captured image".utf8)
 
         let beforeClear = store.captureGeneration
         store.clearAll()
-        store.addImage(data, sourceBundleID: nil, capture: beforeClear)
+        try landImage(in: store, capture: beforeClear)
         let beforeClose = store.captureGeneration
         store.close()
         store.open()
-        store.addImage(data, sourceBundleID: nil, capture: beforeClose)
+        try landImage(in: store, capture: beforeClose)
         #expect(store.items.isEmpty)
         let blobs = try FileManager.default.contentsOfDirectory(atPath: store.imagesDir.path)
         #expect(blobs.isEmpty)
 
-        store.addImage(data, sourceBundleID: nil, capture: store.captureGeneration)
+        try landImage(in: store, capture: store.captureGeneration)
         store.clearAll()
-        let counts = Observations { store.items.count }
-        store.addImage(data, sourceBundleID: nil, capture: store.captureGeneration)
-        for await count in counts where count > 0 { break }
-        try Task.checkCancellation()
+        try landImage(in: store, capture: store.captureGeneration)
         #expect(store.items.count == 1)
         let reopened = history.reopen()
         reopened.load()
@@ -772,6 +766,12 @@ struct ClipboardTests {
             "just some prose", "https://apple.com", "hi@apple.com", "second.link.dev",
             "#FF5733", "rgb(0 255 0 / 0.5)")
         return history
+    }
+
+    private func landImage(in store: ClipboardStore, capture: UUID) throws {
+        let blob = store.newImageBlobURL()
+        try Data("captured image".utf8).write(to: blob)
+        store.landImage(at: blob, sourceBundleID: nil, capture: capture)
     }
 
     private func texts(in store: ClipboardStore, filter: ClipboardFilter = .all) -> [String] {

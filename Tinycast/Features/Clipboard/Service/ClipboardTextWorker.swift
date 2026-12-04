@@ -6,8 +6,6 @@ nonisolated enum ClipboardTextWorker {
 
     /// Mirrors `ClipboardTextExtractor.maximumTextBytes`: the helper is not in the app's module.
     private static let maximumOutputBytes = 32_000
-    /// A screenshot's PNG runs to tens of megabytes; past this the helper is stopped and nothing lands.
-    private static let maximumImageBytes = 256 * 1024 * 1024
     private static let readSize = 64 * 1024
     /// The read loop and the exit wait block, so they stay off the cooperative pool.
     private static let queue = DispatchQueue(
@@ -41,23 +39,23 @@ nonisolated enum ClipboardTextWorker {
                 outputLimit: ClipboardStore.maxTextLength * 4, timeout: timeout, priority: .utility))
     }
 
-    /// The copied image as PNG, or a throw if the board has moved past `changeCount`. A 5K TIFF read
-    /// here would leave about 115 MB of the app's footprint behind, cached or freed but not returned.
-    static func png(
-        onPasteboard board: String, changeCount: Int, executable: URL = executable,
-        timeout: Duration = .seconds(30)
-    ) async throws -> Data {
-        try await run(
-            executable, arguments: ["pasteboard-image", board, String(changeCount)], input: nil,
-            outputLimit: maximumImageBytes, timeout: timeout, priority: .utility)
+    /// Throws if the board moved past `changeCount`, or with `destination` maybe partly written.
+    static func writePNG(
+        fromPasteboard board: String, changeCount: Int, to destination: URL,
+        executable: URL = executable, timeout: Duration = .seconds(30)
+    ) async throws {
+        _ = try await run(
+            executable, arguments: ["pasteboard-image", board, String(changeCount), destination.path],
+            input: nil, outputLimit: 0, timeout: timeout, priority: .utility)
     }
 
-    /// TIFF bytes a drain took off the board, re-encoded as PNG where the decode can't stay resident.
-    static func png(
-        fromTIFF tiff: Data, executable: URL = executable, timeout: Duration = .seconds(30)
-    ) async throws -> Data {
-        try await run(
-            executable, arguments: ["image-png"], input: tiff, outputLimit: maximumImageBytes,
+    /// For the TIFF a drain took off the board; a throw may leave `destination` partly written.
+    static func writePNG(
+        fromTIFF tiff: Data, to destination: URL, executable: URL = executable,
+        timeout: Duration = .seconds(30)
+    ) async throws {
+        _ = try await run(
+            executable, arguments: ["image-png", destination.path], input: tiff, outputLimit: 0,
             timeout: timeout, priority: .utility)
     }
 
@@ -124,13 +122,8 @@ nonisolated enum ClipboardTextWorker {
         }
         var data = Data()
         do {
-            // Each chunk is autoreleased, and this queue drains only when the block ends: unpooled, a
-            // 30 MB PNG keeps another 30 MB of chunks alive until the read ends and in the footprint after.
-            while try autoreleasepool(invoking: { () throws -> Bool in
-                guard let chunk = try reader.read(upToCount: readSize), !chunk.isEmpty else { return false }
+            while let chunk = try reader.read(upToCount: readSize), !chunk.isEmpty {
                 data.append(chunk)
-                return true
-            }) {
                 if data.count > limit { return .failure(.outputLimit) }
             }
         } catch {
