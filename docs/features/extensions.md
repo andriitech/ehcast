@@ -995,10 +995,12 @@ Every `new Cache` of one namespace in a session shares one entries map and byte 
 through one instance is read through the others and counts against the same 10 MB; subscribers stay
 per instance, as in Raycast.
 
-An extension's file is loaded on first use and let go by the `flush()` that ends a session, unless a
-write is still pending, so a command that ran once is not resident until quit. The next launch reads
-it back, at roughly 15 ms of decoding per MB of file. The 250 ms write-behind keeps the store, since
-its session is still running.
+An extension's file is loaded on first use and let go when the last of its own live sessions ends
+(`beginSession`/`endSession`, from the palette, background and menu-bar runs), unless a write is
+still pending, so a command that ran once is not resident until quit. Any other session ending
+leaves it alone: a menu-bar run finishing while the palette command is open would otherwise cost the
+next `Cache` write a reread, at roughly 12 ms of decoding per MB of file (130 ms for a full 10 MB
+namespace). The 250 ms write-behind keeps the store, since its session is still running.
 
 An item that can't be read (a locked keychain, a denied access prompt) is never saved over.
 `ExtensionStorage` asks again on a later access, at most every 30 seconds. A Keychain prompt the user

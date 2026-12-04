@@ -91,7 +91,7 @@ final class ExtensionStorage {
 
     private let directory: URL
     private let secretStore: ExtensionSecretStore
-    /// Held only between a load and the next `flush()`, so an extension that ran isn't resident.
+    /// Let go once no session of its extension is live, so an extension that ran isn't resident.
     private var stores: [String: Store] = [:]
     private var localStorages: [String: [String: StoredValue]] = [:]
     /// Built on a namespace's first write after its store loads, and dropped with the store.
@@ -111,6 +111,8 @@ final class ExtensionStorage {
     private var dirtyLocalStorage: Set<String> = []
     private var dirtySecrets: Set<String> = []
     private var flushTask: Task<Void, Never>?
+    /// By session ID: a store one of these holds outlives another session's end.
+    private var liveSessions: [String: String] = [:]
 
     init(directory: URL, secretStore: ExtensionSecretStore, readRetryInterval: Duration = .seconds(30)) {
         self.directory = directory
@@ -424,7 +426,16 @@ final class ExtensionStorage {
         }
     }
 
-    /// Where a session ends: writes what is pending, then lets go of every store left clean.
+    func beginSession(_ id: String, extension name: String) {
+        liveSessions[id] = name
+    }
+
+    func endSession(_ id: String) {
+        liveSessions.removeValue(forKey: id)
+        flush()
+    }
+
+    /// Writes what is pending, then lets go of every clean store no live session holds.
     func flush() {
         writePending()
         releaseCleanStores()
@@ -432,8 +443,9 @@ final class ExtensionStorage {
 
     /// One with a write still pending, a failed one included, stays until it reaches the disk.
     private func releaseCleanStores() {
+        let held = Set(liveSessions.values)
         for name in Set(stores.keys).union(localStorages.keys)
-        where !dirty.contains(name) && !dirtyLocalStorage.contains(name) {
+        where !held.contains(name) && !dirty.contains(name) && !dirtyLocalStorage.contains(name) {
             stores.removeValue(forKey: name)
             localStorages.removeValue(forKey: name)
             cacheLedgers.removeValue(forKey: name)

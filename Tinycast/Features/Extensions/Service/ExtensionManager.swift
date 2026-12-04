@@ -447,8 +447,11 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
             return
         }
 
+        // A run that overtook another's awaits replaces its session, which `stop()` will never see.
+        if let overtaken = sessionID { storage.endSession(overtaken) }
         let session = UUID().uuidString
         sessionID = session
+        storage.beginSession(session, extension: owner.manifest.name)
         let context = makeLaunchContext(
             owner: owner, command: command, arguments: arguments, supportPath: supportPath,
             fallbackText: fallbackText,
@@ -492,7 +495,7 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
         await runtime.stop(session: sessionID)
         // Discard the context outright, so nothing left behind reaches the next run.
         runtime.shutdown()
-        storage.flush()
+        storage.endSession(sessionID)
         resetSessionState()
     }
 
@@ -681,6 +684,7 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
         backgroundSessionID = session
         backgroundRef = reference
         backgroundFailure = nil
+        storage.beginSession(session, extension: reference.extensionName)
         var succeeded = false
         defer {
             // Gone mid-run means uninstalled: recording would resurrect its storage file.
@@ -696,7 +700,7 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
             backgroundFailure = nil
             backgroundContinuation = nil
             publishLauncherEntries()
-            storage.flush()
+            storage.endSession(session)
             commandMetadata.flush()
         }
 
