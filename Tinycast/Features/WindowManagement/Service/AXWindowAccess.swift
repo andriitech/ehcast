@@ -7,16 +7,16 @@ import AppKit
 @MainActor
 enum AXWindowAccess {
     /// A hung target must not stall main for the AX default. Per element, never inherited.
-    static let messagingTimeout: Float = 1
+    nonisolated static let messagingTimeout: Float = 1
     /// Slack when checking whether the app honoured the size we asked for.
     static let clampTolerance: CGFloat = 2
 
-    static let fullScreenAttribute = "AXFullScreen" as CFString
-    static let fullScreenButtonAttribute = "AXFullScreenButton" as CFString
+    nonisolated static let fullScreenAttribute = "AXFullScreen"
+    static let fullScreenButtonAttribute = "AXFullScreenButton"
 
     // MARK: - Finding windows
 
-    static func application(for pid: pid_t, timeout: Float = messagingTimeout) -> AXUIElement {
+    nonisolated static func application(for pid: pid_t, timeout: Float = messagingTimeout) -> AXUIElement {
         let application = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(application, timeout)
         return application
@@ -30,7 +30,7 @@ enum AXWindowAccess {
     }
 
     /// Every window the app reports, unfiltered and in its own order.
-    static func windows(in application: AXUIElement) -> [AXUIElement] {
+    nonisolated static func windows(in application: AXUIElement) -> [AXUIElement] {
         var value: CFTypeRef?
         guard
             AXUIElementCopyAttributeValue(application, kAXWindowsAttribute as CFString, &value)
@@ -47,13 +47,13 @@ enum AXWindowAccess {
         return frame(of: window) != nil
     }
 
-    static func isFullScreen(_ window: AXUIElement) -> Bool { fullScreenState(window) == true }
+    nonisolated static func isFullScreen(_ window: AXUIElement) -> Bool { fullScreenState(window) == true }
 
     /// Nil when the window does not answer, as a busy app mid-transition often does not.
-    static func fullScreenState(_ window: AXUIElement) -> Bool? {
+    nonisolated static func fullScreenState(_ window: AXUIElement) -> Bool? {
         var value: CFTypeRef?
         guard
-            AXUIElementCopyAttributeValue(window, fullScreenAttribute, &value) == .success
+            AXUIElementCopyAttributeValue(window, fullScreenAttribute as CFString, &value) == .success
         else { return nil }
         return (value as? Bool) ?? false
     }
@@ -94,7 +94,7 @@ enum AXWindowAccess {
     }
 
     /// Web-based apps list no windows until this is on, and draw focus rings while it stays on.
-    static func setManualAccessibility(_ enabled: Bool, application: AXUIElement) {
+    nonisolated static func setManualAccessibility(_ enabled: Bool, application: AXUIElement) {
         AXUIElementSetAttributeValue(
             application, "AXManualAccessibility" as CFString,
             enabled ? kCFBooleanTrue : kCFBooleanFalse)
@@ -103,7 +103,7 @@ enum AXWindowAccess {
     // MARK: - Window identity
 
     /// The window server's number, which outlives any `AXUIElement`. See window-rooms.md.
-    static func windowID(of window: AXUIElement) -> UInt32? {
+    nonisolated static func windowID(of window: AXUIElement) -> UInt32? {
         guard let copyWindowID else { return nil }
         var id: CGWindowID = 0
         return copyWindowID(window, &id) == .success && id != 0 ? id : nil
@@ -113,7 +113,7 @@ enum AXWindowAccess {
         @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
 
     /// Private, so resolved at run time: a macOS without it degrades to titles, never a crash.
-    private static let copyWindowID: CopyWindowID? = {
+    private nonisolated static let copyWindowID: CopyWindowID? = {
         guard let symbol = dlsym(dlopen(nil, RTLD_NOW), "_AXUIElementGetWindow") else { return nil }
         return unsafeBitCast(symbol, to: CopyWindowID.self)
     }()
@@ -178,7 +178,7 @@ enum AXWindowAccess {
 
     // MARK: - Primitives
 
-    static func frame(of window: AXUIElement) -> CGRect? {
+    nonisolated static func frame(of window: AXUIElement) -> CGRect? {
         guard let origin = point(window, kAXPositionAttribute),
             let size = size(window, kAXSizeAttribute)
         else { return nil }
@@ -198,21 +198,21 @@ enum AXWindowAccess {
         return AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, value) == .success
     }
 
-    static func point(_ element: AXUIElement, _ attribute: String) -> CGPoint? {
+    nonisolated static func point(_ element: AXUIElement, _ attribute: String) -> CGPoint? {
         guard let value = axValue(element, attribute, type: .cgPoint) else { return nil }
         var point = CGPoint.zero
         guard AXValueGetValue(value, .cgPoint, &point) else { return nil }
         return point
     }
 
-    static func size(_ element: AXUIElement, _ attribute: String) -> CGSize? {
+    nonisolated static func size(_ element: AXUIElement, _ attribute: String) -> CGSize? {
         guard let value = axValue(element, attribute, type: .cgSize) else { return nil }
         var size = CGSize.zero
         guard AXValueGetValue(value, .cgSize, &size) else { return nil }
         return size
     }
 
-    static func axValue(
+    nonisolated static func axValue(
         _ element: AXUIElement, _ attribute: String, type: AXValueType
     ) -> AXValue? {
         var value: CFTypeRef?
@@ -226,7 +226,7 @@ enum AXWindowAccess {
         return AXValueGetType(axValue) == type ? axValue : nil
     }
 
-    static func element(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
+    nonisolated static func element(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
         var value: CFTypeRef?
         guard
             AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
@@ -237,14 +237,14 @@ enum AXWindowAccess {
         return (value as! AXUIElement)
     }
 
-    static func string(_ element: AXUIElement, _ attribute: String) -> String? {
+    nonisolated static func string(_ element: AXUIElement, _ attribute: String) -> String? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success
         else { return nil }
         return value as? String
     }
 
-    static func bool(_ element: AXUIElement, _ attribute: String) -> Bool? {
+    nonisolated static func bool(_ element: AXUIElement, _ attribute: String) -> Bool? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success
         else { return nil }
