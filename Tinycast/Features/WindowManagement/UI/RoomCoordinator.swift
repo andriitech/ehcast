@@ -29,8 +29,6 @@ final class RoomCoordinator {
     @ObservationIgnored private var pendingPreselection: Room?
     /// Apps rooms hid since the feature was last switched off; a ⌘H of the user's is never here.
     @ObservationIgnored private var hiddenByRooms = Set<pid_t>()
-    /// The desk read in flight, so two openings in one turn sweep once.
-    @ObservationIgnored private var loading: Task<Void, Never>?
 
     /// The room last entered and not yet left, which the Rooms screen marks.
     private(set) var currentRoomID: UUID?
@@ -89,7 +87,7 @@ final class RoomCoordinator {
     /// Windows a crash left parked come home at launch; nothing is unhidden, nothing else moves.
     func recoverParkedWindows() {
         guard !ledger.isEmpty, Permissions.isAccessibilityTrusted() else { return }
-        inTurn { [ledger] in RoomRunner.returnParkedWindows(ledger: ledger) }
+        inTurn { [ledger] in await RoomRunner.returnParkedWindowsOffMain(ledger: ledger) }
     }
 
     /// Synchronous, so no window is left off-screen once Ehcast is gone.
@@ -111,35 +109,26 @@ final class RoomCoordinator {
         paletteCoordinator.togglePalette(mode: .rooms)
     }
 
-    /// Every open reads the desk anew, one turn after the screen appears so it never waits on AX.
+    /// Every open reads the desk anew, off main, so the open palette never waits on AX.
     func load() {
         guard settings.windowManagementEnabled, Permissions.isAccessibilityTrusted() else { return }
-        guard !session.isLoaded, loading == nil else { return }
-        loading = Task { [weak self] in
-            await Task.yield()
-            guard let self else { return }
-            self.loading = nil
-            guard !Task.isCancelled, self.isScreenOpen else { return }
-            self.session.present(
-                RoomWindowSweep.snapshot(), parked: Set(self.ledger.entries.keys))
-            self.applyPreselection()
+        session.load(parked: { [ledger] in Set(ledger.entries.keys) }) { [weak self] in
+            self?.applyPreselection()
         }
     }
 
     /// Leaving both Rooms screens drops the desk and the preview, unless a room is moving in.
     func screensDidClose() {
         pendingPreselection = nil
-        loading?.cancel()
-        loading = nil
         session.reset()
         if !holdsPreview { preview.hide() }
     }
 
     func paletteDidHide() {
+        // A desk landing after a room moved in would be the stale one the next open shows.
+        session.cancelLoad()
         guard !holdsPreview else { return }
         pendingPreselection = nil
-        loading?.cancel()
-        loading = nil
         session.reset()
         preview.hide()
     }

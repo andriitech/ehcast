@@ -75,6 +75,15 @@ final class ExtensionStorage {
         }
     }
 
+    /// One namespace's keys, oldest write first, and the UTF-8 bytes of its keys and values.
+    private struct CacheLedger {
+        var keys: [String]
+        var bytes: Int
+    }
+
+    /// Raycast's default `Cache` capacity; the runtime clamps to it and evicts before passing it.
+    static let cacheCapacity = 10 * 1024 * 1024
+
     private typealias SecretsEdit = (inout ExtensionSecretStore.Secrets) -> Void
     private typealias LocalStorageEdit = (inout [String: StoredValue]) -> Void
 
@@ -82,8 +91,11 @@ final class ExtensionStorage {
 
     private let directory: URL
     private let secretStore: ExtensionSecretStore
+    /// Let go once no session of its extension is live, so an extension that ran isn't resident.
     private var stores: [String: Store] = [:]
     private var localStorages: [String: [String: StoredValue]] = [:]
+    /// Built on a namespace's first write after its store loads, and dropped with the store.
+    private var cacheLedgers: [String: [String: CacheLedger]] = [:]
     /// Only items that were read: saving one that failed would erase every key it still holds.
     private var secrets: [String: ExtensionSecretStore.Secrets] = [:]
     /// When each unreadable item last failed, so a locked Keychain isn't asked on every read.
@@ -99,6 +111,8 @@ final class ExtensionStorage {
     private var dirtyLocalStorage: Set<String> = []
     private var dirtySecrets: Set<String> = []
     private var flushTask: Task<Void, Never>?
+    /// By session ID: a store one of these holds outlives another session's end.
+    private var liveSessions: [String: String] = [:]
 
     init(directory: URL, secretStore: ExtensionSecretStore, readRetryInterval: Duration = .seconds(30)) {
         self.directory = directory
@@ -161,21 +175,60 @@ final class ExtensionStorage {
         store(for: name).caches
     }
 
-    /// `nil` removes the key; a `nil` key clears the namespace.
+    /// `nil` removes the key; a `nil` key clears the namespace. Past capacity the oldest writes go.
     func setCache(extension name: String, namespace: String, key: String?, value: String?) {
+        guard let key else { return clearCache(extension: name, namespace: namespace) }
+        var ledger = takeCacheLedger(extension: name, namespace: namespace)
         mutate(name) { store in
-            guard let key else {
-                store.caches[namespace] = [:]
-                return
+            if let old = store.caches[namespace]?.removeValue(forKey: key) {
+                ledger.keys.removeAll { $0 == key }
+                ledger.bytes -= Self.cacheBytes(key, old)
             }
-            var bucket = store.caches[namespace] ?? [:]
-            if let value { bucket[key] = value } else { bucket.removeValue(forKey: key) }
-            store.caches[namespace] = bucket
+            guard let value else { return }
+            store.caches[namespace, default: [:]][key] = value
+            ledger.keys.append(key)
+            ledger.bytes += Self.cacheBytes(key, value)
+            Self.evict(from: &store.caches[namespace, default: [:]], ledger: &ledger, sparing: key)
         }
+        cacheLedgers[name, default: [:]][namespace] = ledger
     }
 
     func clearCache(extension name: String, namespace: String) {
+        cacheLedgers[name]?.removeValue(forKey: namespace)
         mutate(name) { $0.caches[namespace] = [:] }
+    }
+
+    /// Moved out of `cacheLedgers`, so appending to its keys doesn't copy them.
+    private func takeCacheLedger(extension name: String, namespace: String) -> CacheLedger {
+        if let ledger = cacheLedgers[name]?.removeValue(forKey: namespace) { return ledger }
+        return Self.ledger(for: store(for: name).caches[namespace] ?? [:])
+    }
+
+    /// A file keeps no write order, so entries loaded from it count as older than any write since.
+    private static func ledger(for bucket: [String: String]) -> CacheLedger {
+        CacheLedger(
+            keys: bucket.keys.sorted(),
+            bytes: bucket.reduce(0) { $0 + cacheBytes($1.key, $1.value) })
+    }
+
+    private static func cacheBytes(_ key: String, _ value: String) -> Int {
+        key.utf8.count + value.utf8.count
+    }
+
+    /// The newest write stays even when it alone is over capacity, as in the runtime.
+    private static func evict(
+        from bucket: inout [String: String], ledger: inout CacheLedger, sparing newest: String?
+    ) {
+        guard ledger.bytes > cacheCapacity else { return }
+        var kept: [String] = []
+        for key in ledger.keys {
+            guard ledger.bytes > cacheCapacity, key != newest else {
+                kept.append(key)
+                continue
+            }
+            if let value = bucket.removeValue(forKey: key) { ledger.bytes -= cacheBytes(key, value) }
+        }
+        ledger.keys = kept
     }
 
     // MARK: - OAuth tokens
@@ -227,6 +280,7 @@ final class ExtensionStorage {
     func removeAll(extension name: String) {
         stores.removeValue(forKey: name)
         localStorages.removeValue(forKey: name)
+        cacheLedgers.removeValue(forKey: name)
         secrets.removeValue(forKey: name)
         failedReads.removeValue(forKey: name)
         refusedReads.remove(name)
@@ -247,17 +301,34 @@ final class ExtensionStorage {
 
     private func store(for name: String) -> Store {
         if let existing = stores[name] { return existing }
-        let loaded =
+        var loaded =
             (try? Data(contentsOf: fileURL(for: name)))
             .flatMap { try? JSONDecoder().decode(Store.self, from: $0) } ?? Store()
+        if trimOversizedCaches(&loaded, extension: name) {
+            dirty.insert(name)
+            scheduleFlush()
+        }
         stores[name] = loaded
         return loaded
     }
 
+    /// A file written before capacity was enforced can hold more than a namespace may keep.
+    private func trimOversizedCaches(_ store: inout Store, extension name: String) -> Bool {
+        var trimmed = false
+        for (namespace, bucket) in store.caches {
+            var ledger = Self.ledger(for: bucket)
+            guard ledger.bytes > Self.cacheCapacity else { continue }
+            Self.evict(from: &store.caches[namespace, default: [:]], ledger: &ledger, sparing: nil)
+            cacheLedgers[name, default: [:]][namespace] = ledger
+            trimmed = true
+        }
+        return trimmed
+    }
+
+    /// Edits in place: a copy of the store would copy every cache namespace on each write.
     private func mutate(_ name: String, _ body: (inout Store) -> Void) {
-        var current = store(for: name)
-        body(&current)
-        stores[name] = current
+        _ = store(for: name)
+        body(&stores[name, default: Store()])
         dirty.insert(name)
         scheduleFlush()
     }
@@ -346,15 +417,42 @@ final class ExtensionStorage {
         scheduleFlush()
     }
 
+    /// Write-behind keeps the stores: the session that wrote is still running.
     private func scheduleFlush() {
         guard flushTask == nil else { return }
         flushTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(250))
-            self?.flush()
+            self?.writePending()
         }
     }
 
+    func beginSession(_ id: String, extension name: String) {
+        liveSessions[id] = name
+    }
+
+    func endSession(_ id: String) {
+        liveSessions.removeValue(forKey: id)
+        flush()
+    }
+
+    /// Writes what is pending, then lets go of every clean store no live session holds.
     func flush() {
+        writePending()
+        releaseCleanStores()
+    }
+
+    /// One with a write still pending, a failed one included, stays until it reaches the disk.
+    private func releaseCleanStores() {
+        let held = Set(liveSessions.values)
+        for name in Set(stores.keys).union(localStorages.keys)
+        where !held.contains(name) && !dirty.contains(name) && !dirtyLocalStorage.contains(name) {
+            stores.removeValue(forKey: name)
+            localStorages.removeValue(forKey: name)
+            cacheLedgers.removeValue(forKey: name)
+        }
+    }
+
+    private func writePending() {
         for name in Set(deferredSecretEdits.keys).union(deferredLocalStorageEdits.keys) {
             _ = localStorage(for: name)
         }
@@ -365,7 +463,12 @@ final class ExtensionStorage {
         dirty.removeAll()
         for name in pending {
             guard let store = stores[name], let data = try? JSONEncoder().encode(store) else { continue }
-            try? data.write(to: fileURL(for: name), options: .atomic)
+            do {
+                try data.write(to: fileURL(for: name), options: .atomic)
+            } catch {
+                dirty.insert(name)
+                Self.logger.error("Writing \(name, privacy: .public)'s storage file failed: \(error)")
+            }
         }
         let pendingSecrets = dirtySecrets
         dirtySecrets.removeAll()

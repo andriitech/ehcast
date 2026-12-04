@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // oxlint-disable no-unused-vars
 // Generate Tinycast/Features/Emoji/Model/EmojiData.generated.swift from Unicode + CLDR data, plus
-// one CLDR keyword pack per KEYWORD_LOCALES entry under Tinycast/Resources/EmojiKeywords/.
+// one zlib-compressed CLDR keyword pack per KEYWORD_LOCALES entry under
+// Tinycast/Resources/EmojiKeywords/.
 //
 // Usage: node Scripts/gen-emoji.js [cache-dir]
 // Downloads every source; a cache dir is read first and keeps what was fetched. Commit the output.
@@ -9,6 +10,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const zlib = require("zlib");
 
 // Emoji added after this version may lack glyphs on the oldest supported macOS (26.0 ships Emoji 16.0).
 const MAX_EMOJI_VERSION = 17.0;
@@ -376,6 +378,11 @@ function localizedTermsFor(glyph, english, annotations) {
   return out;
 }
 
+// Packs ship zlib-compressed (1.1 MB of text becomes 0.34 MB); `EmojiIndex` inflates them on use.
+function compressedPack(text) {
+  return zlib.deflateSync(Buffer.from(text, "utf8"), { level: 9 });
+}
+
 // `glyph|terms` for every catalog glyph CLDR names in the locale, minus what English already says.
 function keywordPack(records, annotations) {
   const pack = [];
@@ -480,8 +487,8 @@ async function main() {
     const pack = keywordPack(lines, localized[i]);
     if (pack.length <= 1500)
       throw new Error(`suspiciously few ${locale} keywords: ${pack.length}`);
-    const file = path.join(packDir, `${KEYWORD_LOCALES[locale]}.txt`);
-    fs.writeFileSync(file, `${pack.join("\n")}\n`);
+    const file = path.join(packDir, `${KEYWORD_LOCALES[locale]}.zlib`);
+    fs.writeFileSync(file, compressedPack(`${pack.join("\n")}\n`));
   });
   console.log(`wrote ${packDir} (${locales.length} keyword packs)`);
 }

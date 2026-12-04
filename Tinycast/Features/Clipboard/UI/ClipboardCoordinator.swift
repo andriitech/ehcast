@@ -123,9 +123,22 @@ final class ClipboardCoordinator {
         let now = Date()
         // Dropped rather than queued, so a held shortcut cannot paste a burst of entries.
         if let pasteSequence, pasteSequence.isSettling(at: now) { return }
-        guard let target = paletteCoordinator.targetApp else { return }
+        guard !isLandingCopies, let target = paletteCoordinator.targetApp else { return }
         // A copy made just before the press must reach history, or the walk starts one entry late.
         clipboardManager.prepareForTinycastPasteboardMutation()
+        guard clipboardManager.hasPendingCopies else { return pasteNext(into: target, at: now) }
+        // An HTML copy is still converting; a press meanwhile is dropped, like one while settling.
+        isLandingCopies = true
+        Task {
+            await clipboardManager.landPendingCopies()
+            isLandingCopies = false
+            pasteNext(into: target, at: Date())
+        }
+    }
+
+    private var isLandingCopies = false
+
+    private func pasteNext(into target: NSRunningApplication, at now: Date) {
         var sequence = continuingPasteSequence(at: now)
         while let item = sequence.next(in: clipboardStore.items) {
             if paletteCoordinator.isVisible { paletteCoordinator.hidePalette() }
@@ -203,7 +216,7 @@ final class ClipboardCoordinator {
 
     /// Nil only for a vanished file, which the HUD reports rather than hand over a dead path.
     func dragPayload(for item: ClipboardItem) -> ClipDragPayload? {
-        let payload = item.dragPayload
+        guard let payload = clipboardStore.resolved(item)?.dragPayload else { return nil }
         guard case .file = payload else { return payload }
         return clipURL(for: item).map(ClipDragPayload.file)
     }

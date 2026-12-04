@@ -174,6 +174,20 @@ extension CustomCommandTests {
         #expect(survivors.standardOutput == nil)
     }
 
+    // MARK: - Output window
+
+    @MainActor @Test func closingTheOutputWindowAsksToStopItsRunsAndDropsTheLog() {
+        var closes = 0
+        let presenter = CommandOutputPresenter(
+            activation: ActivationPolicy(), rerun: { _ in }, stop: { _ in }, closed: { closes += 1 },
+            openSettings: {})
+
+        presenter.windowDidClose()
+
+        #expect(closes == 1)
+        #expect(presenter.run == nil)
+    }
+
     // MARK: - Working directory
 
     @Test(arguments: [(nil, home), ("/usr/lib", "/usr/lib"), ("~/", home)] as [(String?, String)])

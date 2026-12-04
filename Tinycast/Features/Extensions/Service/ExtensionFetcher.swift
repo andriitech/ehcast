@@ -163,18 +163,25 @@ enum ExtensionAsyncProcess {
         var errorDescription: String? { "No running child process with that pid." }
     }
 
+    /// Long enough for a child to flush and exit on SIGTERM, short enough not to outlive a run.
+    private static let killGrace: DispatchTimeInterval = .seconds(2)
+
     struct Child: Sendable {
         let task: Process
         let exit: ProcessExit
-        let stdout: Pipe?
-        let stderr: Pipe?
+        let output: ChildOutput
+
+        init(task: Process, exit: ProcessExit, stdout: Pipe?, stderr: Pipe?) {
+            self.task = task
+            self.exit = exit
+            output = ChildOutput(stdout: stdout, stderr: stderr)
+        }
 
         /// A child filling the 64 KB pipe blocks before it can exit, so the drain comes first.
         func collect(timeout: Double?) -> [String: Any] {
             var watchdog: DispatchSourceTimer?
             if let timeout, timeout > 0 { watchdog = terminationWatchdog(after: timeout / 1000) }
-            let outData = stdout?.fileHandleForReading.readDataToEndOfFile() ?? Data()
-            let errData = stderr?.fileHandleForReading.readDataToEndOfFile() ?? Data()
+            let (outData, errData) = output.drain()
             exit.wait()
             watchdog?.cancel()
 
@@ -186,19 +193,102 @@ enum ExtensionAsyncProcess {
             ]
         }
 
-        /// Signals the pid rather than the `Process`, which a `@Sendable` timer handler cannot capture.
         fileprivate func terminationWatchdog(after seconds: Double) -> DispatchSourceTimer {
-            let pid = task.processIdentifier
+            let task = task
             let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
             timer.schedule(deadline: .now() + seconds)
-            timer.setEventHandler { kill(pid, SIGTERM) }
+            // A reaped child's pid can belong to someone else by now.
+            timer.setEventHandler { if task.isRunning { task.terminate() } }
             timer.resume()
             return timer
         }
+
+        /// Nobody will read or wait for it again: end its process group and release its pipes.
+        fileprivate func abandon() {
+            signalGroup(SIGTERM)
+            output.close()
+            let child = self
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + killGrace) {
+                child.signalGroup(SIGKILL)
+            }
+        }
+
+        /// `Process` makes each child a group leader, so the group reaches a shell's own children.
+        private func signalGroup(_ signal: Int32) {
+            guard task.isRunning else { return }
+            let pid = task.processIdentifier
+            if kill(-pid, signal) != 0 { kill(pid, signal) }
+        }
     }
 
-    /// Started by `enqueue` and not yet claimed by `wait`, keyed by pid.
-    private static let uncollected = Mutex<[Int32: (child: Child, watchdog: DispatchSourceTimer?)]>([:])
+    /// `availableData` on a closed handle raises, so the last reader out closes an abandoned pair.
+    final class ChildOutput: Sendable {
+        private let stdout: Pipe?
+        private let stderr: Pipe?
+        private let state = Mutex((readers: 0, isClosed: false))
+
+        init(stdout: Pipe?, stderr: Pipe?) {
+            self.stdout = stdout
+            self.stderr = stderr
+        }
+
+        /// The next chunk of fd 1 or 2, nil at EOF or once closed.
+        func read(_ descriptor: Int) -> Data? {
+            guard let pipe = descriptor == 2 ? stderr : stdout else { return nil }
+            let data = whileOpen { pipe.fileHandleForReading.availableData }
+            return data?.isEmpty == false ? data : nil
+        }
+
+        func drain() -> (Data, Data) {
+            whileOpen {
+                (
+                    stdout?.fileHandleForReading.readDataToEndOfFile() ?? Data(),
+                    stderr?.fileHandleForReading.readDataToEndOfFile() ?? Data()
+                )
+            } ?? (Data(), Data())
+        }
+
+        func close() {
+            let closesNow = state.withLock { state in
+                guard !state.isClosed else { return false }
+                state.isClosed = true
+                return state.readers == 0
+            }
+            if closesNow { closeHandles() }
+        }
+
+        private func whileOpen<Value>(_ body: () -> Value) -> Value? {
+            let isOpen = state.withLock { state in
+                guard !state.isClosed else { return false }
+                state.readers += 1
+                return true
+            }
+            guard isOpen else { return nil }
+            defer {
+                let closesNow = state.withLock { state in
+                    state.readers -= 1
+                    return state.isClosed && state.readers == 0
+                }
+                if closesNow { closeHandles() }
+            }
+            return body()
+        }
+
+        private func closeHandles() {
+            try? stdout?.fileHandleForReading.close()
+            try? stderr?.fileHandleForReading.close()
+        }
+    }
+
+    private struct Entry {
+        let child: Child
+        let watchdog: DispatchSourceTimer?
+        let owner: UUID
+        var isClaimed = false
+    }
+
+    /// Started by `enqueue`, held until `wait` has collected it or its owner abandons it.
+    private static let uncollected = Mutex<[Int32: Entry]>([:])
 
     /// An app bundle inherits no login shell, so a bare `brew` would otherwise fail.
     static func resolveExecutable(_ command: String) -> URL? {
@@ -223,10 +313,12 @@ enum ExtensionAsyncProcess {
         return nil
     }
 
-    static func enqueue(_ child: Child, timeout: Double?) {
+    static func enqueue(_ child: Child, timeout: Double?, owner: UUID) {
         // Armed at launch: `wait` only starts once streaming output has ended.
         let watchdog = timeout.flatMap { $0 > 0 ? child.terminationWatchdog(after: $0 / 1000) : nil }
-        uncollected.withLock { $0[child.task.processIdentifier] = (child, watchdog) }
+        uncollected.withLock {
+            $0[child.task.processIdentifier] = Entry(child: child, watchdog: watchdog, owner: owner)
+        }
     }
 
     /// Next chunk of fd 1 or 2, nil at EOF; `wait` then finds both pipes drained.
@@ -234,20 +326,22 @@ enum ExtensionAsyncProcess {
         guard let pid = arguments.first?.doubleValue.flatMap({ Int32(exactly: $0) }),
             let child = uncollected.withLock({ $0[pid]?.child })
         else { throw ProcessError.notStarted }
-        guard let pipe = arguments[safe: 1]?.doubleValue == 2 ? child.stderr : child.stdout else {
-            return nil
-        }
+        let descriptor = arguments[safe: 1]?.doubleValue == 2 ? 2 : 1
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                let data = pipe.fileHandleForReading.availableData
-                continuation.resume(returning: data.isEmpty ? nil : data.base64EncodedString())
+                continuation.resume(returning: child.output.read(descriptor)?.base64EncodedString())
             }
         }
     }
 
     static func wait(_ pid: RenderValue?) async throws -> [String: Any] {
         guard let pid = pid?.doubleValue.flatMap({ Int32(exactly: $0) }),
-            let entry = uncollected.withLock({ $0.removeValue(forKey: pid) })
+            let entry = uncollected.withLock({ table -> Entry? in
+                guard var entry = table[pid], !entry.isClaimed else { return nil }
+                entry.isClaimed = true
+                table[pid] = entry
+                return entry
+            })
         else { throw ProcessError.notStarted }
 
         let child = entry.child
@@ -258,6 +352,24 @@ enum ExtensionAsyncProcess {
             }
         }
         entry.watchdog?.cancel()
+        uncollected.withLock { if $0[pid]?.child.task === child.task { $0[pid] = nil } }
         return result
+    }
+
+    /// Ends every child `owner` started that is still running or unread when its context goes.
+    static func abandon(owner: UUID) {
+        let entries = uncollected.withLock { table in
+            let owned = table.filter { $0.value.owner == owner }
+            for pid in owned.keys { table[pid] = nil }
+            return Array(owned.values)
+        }
+        for entry in entries {
+            entry.watchdog?.cancel()
+            entry.child.abandon()
+        }
+    }
+
+    static func uncollectedChild(_ pid: Int32) -> Child? {
+        uncollected.withLock { $0[pid]?.child }
     }
 }

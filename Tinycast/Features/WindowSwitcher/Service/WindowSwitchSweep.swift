@@ -1,14 +1,13 @@
 import AppKit
+// `@preconcurrency` downgrades AX diagnostics: `kAX…` are mutable C globals, but constant.
 @preconcurrency import ApplicationServices
 
-/// Reads every switchable window over AX, once. Shallow enough to stay synchronous: unlike the
-/// menu walk it visits apps and their windows, never a tree.
-@MainActor
+/// Reads every switchable window over AX, once, off main: each read blocks on another app's IPC.
 enum WindowSwitchSweep {
     /// A sweep walks every app, so one hung process must not cost the full messaging timeout.
     private static let sweepTimeout: Float = 0.2
 
-    /// Live AX handles for one window. Never `Sendable`: these do not leave the main actor.
+    /// Live AX handles for one window. Not `Sendable`: the sweep hands them over once, `sending`.
     struct Element {
         let app: NSRunningApplication
         let application: AXUIElement
@@ -20,11 +19,21 @@ enum WindowSwitchSweep {
         var elements: [Int: Element]
     }
 
-    static func snapshot(ranks: [pid_t: Int]) -> Snapshot {
+    /// `apps` and `ranks` are cheap reads the caller makes on main; only the AX walk runs here.
+    @concurrent
+    static func snapshot(
+        of apps: [NSRunningApplication], ranks: [pid_t: Int]
+    ) async -> sending Snapshot {
+        Signposts.interval("WindowSwitchSweep.snapshot") { sweep(apps, ranks: ranks) }
+    }
+
+    private static func sweep(_ apps: [NSRunningApplication], ranks: [pid_t: Int]) -> Snapshot {
         var entries: [WindowSwitchEntry] = []
         var elements: [Int: Element] = [:]
 
-        for app in WindowInventory.candidates() {
+        for app in apps {
+            // A palette hidden mid-sweep wants no rows, so the apps not yet visited are skipped.
+            guard !Task.isCancelled else { break }
             guard let bundleID = app.bundleIdentifier else { continue }
             let pid = app.processIdentifier
             let application = AXWindowAccess.application(for: pid, timeout: sweepTimeout)

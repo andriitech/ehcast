@@ -235,6 +235,82 @@ struct ChatMarkdownTests {
         #expect(rendered.string.string == "Roots are ")
     }
 
+    @Test func aGrowingReplyEditsOnlyItsEndIntoTheSameText() throws {
+        let storage = NSMutableAttributedString()
+        var previous: ChatRenderedText?
+        var edits = 0
+        for end in stride(from: 1, through: Self.reply.count, by: 7) + [Self.reply.count] {
+            let text = String(Self.reply.prefix(end))
+            let source = Self.source(text, midStream: end < Self.reply.count)
+            let output = ChatMarkdownRenderer(source).render(reusing: previous)
+            if let previous, let edit = output.edit(from: previous) {
+                storage.replaceCharacters(in: edit.range, with: edit.replacement)
+                edits += 1
+            } else {
+                storage.setAttributedString(output.string)
+            }
+            #expect(storage.isEqual(to: output.string))
+            let fresh = ChatMarkdownRenderer(source).render()
+            #expect(storage.string == fresh.string.string)
+            #expect(output.codeBlocks.map(\.range) == fresh.codeBlocks.map(\.range))
+            #expect(output.current == fresh.current)
+            previous = output
+        }
+        #expect(edits > 0)
+    }
+
+    @Test func onlyTheChangedEndIsRenderedAgain() throws {
+        let first = ChatMarkdownRenderer(Self.source("# Title\n\nOne apple.\n\nTwo")).render()
+        let grown = ChatMarkdownRenderer(Self.source("# Title\n\nOne apple.\n\nTwo apples")).render(
+            reusing: first)
+        try #require(first.pieces.count == 3 && grown.pieces.count == 3)
+        #expect(grown.pieces[0].string === first.pieces[0].string)
+        #expect(grown.pieces[1].string === first.pieces[1].string)
+        #expect(grown.pieces[2].string !== first.pieces[2].string)
+        let found = ChatMarkdownRenderer(
+            Self.source("# Title\n\nOne apple.\n\nTwo apples", query: "two")
+        ).render(reusing: grown)
+        #expect(zip(found.pieces, grown.pieces).allSatisfy { $0.string !== $1.string })
+    }
+
+    /// A finite proposal takes only the height: `sizeThatFits` answers with the proposed width.
+    @Test func aGrowingTextViewLaysOutAsOneShownWhole() {
+        let growing = ChatSelectableTextView()
+        growing.setFrameSize(CGSize(width: 320, height: 10))
+        for end in stride(from: 1, through: Self.reply.count, by: 11) + [Self.reply.count] {
+            let source = Self.source(String(Self.reply.prefix(end)))
+            growing.show(source)
+            let whole = ChatSelectableTextView()
+            whole.setFrameSize(CGSize(width: 320, height: 10))
+            whole.show(source)
+            #expect(growing.measure(width: nil) == whole.measure(width: nil))
+            for width: CGFloat in [320, 0, 480] {
+                #expect(growing.measure(width: width).height == whole.measure(width: width).height)
+            }
+            #expect(Self.fragments(growing) == Self.fragments(whole))
+        }
+    }
+
+    private static func fragments(_ view: ChatSelectableTextView) -> [String] {
+        guard let layout = view.layoutManager, let container = view.textContainer else { return [] }
+        layout.ensureLayout(for: container)
+        var rects: [String] = []
+        let glyphs = NSRange(location: 0, length: layout.numberOfGlyphs)
+        layout.enumerateLineFragments(forGlyphRange: glyphs) { rect, used, _, range, _ in
+            rects.append("\(range) \(rect) \(used)")
+        }
+        return rects
+    }
+
+    private static func source(
+        _ text: String, midStream: Bool = false, query: String = "apple"
+    ) -> ChatMarkdownSource {
+        ChatMarkdownSource(
+            blocks: MarkdownBlock.parse(text, midStream: midStream),
+            highlight: ChatTextHighlight(query: query, current: nil), citations: [:], prefix: [0],
+            failedFrom: nil, metrics: .standard)
+    }
+
     private func render(
         _ text: String, midStream: Bool = false, current: ChatFindOccurrence? = nil,
         citations: [String: Int] = [:], failedFrom: Int? = nil

@@ -46,7 +46,11 @@ names. Launching, quitting and restarting a chosen copy is checked by hand, in t
 - **`EntryNaming.profile` runs over every kind, once per index change**, so a naming rule can never
   apply to applications and quietly skip snippets, and nothing is built per keystroke. `AppIndex.scan`
   names the app slice on its own, off-main: transliterating a CJK index is ICU work, and
-  `publishEntries` runs on the main actor whenever any unrelated slice changes.
+  `publishEntries` runs on the main actor whenever any unrelated slice changes. Slice edits in one
+  main-actor turn publish once, at the turn's end or at the first read (`apps`, `matches`,
+  `orderedResults`), whichever comes first, so launch's burst of setters costs one publish. A read
+  publishes into unobserved storage only, since Settings reads `apps` from a view's body; observers
+  track one revision that only the turn-end task moves.
 - **Ehcast never translates a name it did not write.** Apps, panes, quicklinks, snippets and
   extensions read the way their source names them. A built-in command shows its translated name and
   keeps its English source as an alternate title, so `clipboard` finds it in every language.
@@ -177,8 +181,10 @@ the Zed app: rule 3 only protects an exact title past three characters.
 - **Apps win the ties.** `KindDescriptor.rankPriority` puts applications (4) above command-like kinds
   (3), quicklinks (2), and System Settings panes and meetings (1), so a first-party app is never
   shadowed by the Ehcast command named after it: Calculator over Calculator History.
-- **One boosted command.** Only AI Chat carries boosted terms (`CommandID.boostedTerms`); boosting Show
-  Notes would shadow Apple's Notes.
+- **Two boosted commands.** Only Quick AI (`ai`) and AI Chat (`chat`) carry boosted terms
+  (`CommandID.boostedTerms`); boosting Show Notes would shadow Apple's Notes.
+- **Both are table lookups.** Ranking reads `Kind.rankPriority` and `AppIndex.boostedTerms`, each
+  built once, so a keystroke builds no `KindDescriptor` and parses no `CommandID` per entry.
 - **Two entries with the same alias** fall through to the next rule.
 
 `settings` is the case these were measured against. Apple declares `Settings` in System Settings'
@@ -522,6 +528,9 @@ screen-lock APIs. Those routes run only on explicit activation. **Lock Screen ne
 ⌃⌘Q**: a global hotkey fires on key-down, so its still-held modifiers would merge into the chord.
 Automation, Accessibility or Bluetooth permission is requested at first use, and denial produces an
 alert linking to the relevant System Settings pane.
+Dismiss Notifications walks Notification Center's Accessibility tree off-main, with a 1 s messaging
+timeout on every element, so a wedged Notification Center can neither freeze the palette nor hold
+each call for the system's default of about 6 s.
 Toggle System Appearance changes macOS; Ehcast follows it only while its own Appearance is System.
 
 Restart and Shut Down follow macOS's "Reopen windows when logging back in" preference through

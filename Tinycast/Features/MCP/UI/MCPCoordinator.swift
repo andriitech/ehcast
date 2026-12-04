@@ -300,13 +300,24 @@ final class MCPCoordinator {
             toolGrants.allow(tool, on: server)
             return true
         case .thisChat:
-            chatGrants[chat, default: []].insert(key)
+            chatGrants = Self.granting(key, in: chat, to: chatGrants) { id in
+                core.chatHistory.conversation(id: id) != nil || core.aiChats.holder(of: id) != nil
+            }
             return true
         case .once:
             return true
         case .refuse:
             return false
         }
+    }
+
+    /// Drops the grants of chats since deleted, so deleting one needs no hook here.
+    static func granting<Key: Hashable>(
+        _ key: Key, in chat: UUID, to grants: [UUID: Set<Key>], chatExists: (UUID) -> Bool
+    ) -> [UUID: Set<Key>] {
+        var result = grants.filter { $0.key == chat || chatExists($0.key) }
+        result[chat, default: []].insert(key)
+        return result
     }
 
     private func forgetGrants(for id: UUID) {

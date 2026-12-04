@@ -32,16 +32,27 @@ struct ClipboardList: View {
         selectedID != nil && selectedID == results.first?.id
     }
 
+    /// Which header an item sits under; compared per item instead of its localized title.
+    private enum Heading: Equatable {
+        case pinned
+        case date(DateBucket)
+    }
+
     /// Pins share one header; the rest are newest-first, a header per date bucket.
     private var rows: [Row] {
+        // Built once per render: per item, the bucket is then a few date comparisons.
+        let boundaries = DateBucket.Boundaries()
         var rows: [Row] = []
-        var currentTitle: String?
+        var currentHeading: Heading?
         var pinnedSlot = 0
         for item in results {
-            let title = item.isPinned ? String(localized: "Pinned") : DateBucket(for: item.createdAt).title
-            if title != currentTitle {
-                rows.append(.header(title))
-                currentTitle = title
+            let heading: Heading = item.isPinned ? .pinned : .date(boundaries.bucket(for: item.createdAt))
+            if heading != currentHeading {
+                switch heading {
+                case .pinned: rows.append(.header(String(localized: "Pinned")))
+                case .date(let bucket): rows.append(.header(bucket.title))
+                }
+                currentHeading = heading
             }
             let slot = item.isPinned ? FavoriteSlots.digit(at: pinnedSlot) : nil
             if item.isPinned { pinnedSlot += 1 }
@@ -109,6 +120,7 @@ enum DateBucket: Int {
         }
     }
 
+    /// For a single date; a list builds one `Boundaries`, whose spans cost more than this once.
     init(for date: Date, now: Date = Date(), calendar: Calendar = .current) {
         if calendar.isDateInToday(date) {
             self = .today
@@ -120,6 +132,43 @@ enum DateBucket: Int {
             self = .thisMonth
         } else {
             self = .earlier
+        }
+    }
+
+    /// Each bucket's span around one `now`, matching `init(for:)`; per item, a few comparisons.
+    struct Boundaries {
+        private let today: Range<Date>?
+        private let yesterday: Range<Date>?
+        private let week: Range<Date>?
+        private let month: Range<Date>?
+
+        init(now: Date = Date(), calendar: Calendar = .current) {
+            today = Self.span(of: .day, for: now, in: calendar)
+            yesterday = calendar.date(byAdding: .day, value: -1, to: now).flatMap {
+                Self.span(of: .day, for: $0, in: calendar)
+            }
+            week = Self.span(of: .weekOfYear, for: now, in: calendar)
+            month = Self.span(of: .month, for: now, in: calendar)
+        }
+
+        /// The first span holding `date` wins, so yesterday stays Yesterday across a week's start.
+        func bucket(for date: Date) -> DateBucket {
+            if today?.contains(date) == true { return .today }
+            if yesterday?.contains(date) == true { return .yesterday }
+            if week?.contains(date) == true { return .thisWeek }
+            if month?.contains(date) == true { return .thisMonth }
+            return .earlier
+        }
+
+        /// Up to the next unit's start: `dateInterval`'s own end overshoots a skipped day (Samoa, 2011).
+        private static func span(
+            of unit: Calendar.Component, for date: Date, in calendar: Calendar
+        ) -> Range<Date>? {
+            guard let start = calendar.dateInterval(of: unit, for: date)?.start,
+                let later = calendar.date(byAdding: unit, value: 1, to: start),
+                let end = calendar.dateInterval(of: unit, for: later)?.start, start < end
+            else { return nil }
+            return start..<end
         }
     }
 }
@@ -289,7 +338,8 @@ struct ClipboardPreview: View {
     @Environment(ClipboardStore.self) private var store
 
     var body: some View {
-        if let item {
+        // A long text's preview is a row's worth; the pane shows and counts the whole of it.
+        if let item = item.map({ store.resolved($0) ?? $0 }) {
             VStack(alignment: .leading, spacing: 0) {
                 content(for: item)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -347,6 +397,13 @@ private struct ClipboardInfoSection: View {
     let imageURL: URL?
 
     @State private var details = Details()
+    /// Kept until the next item's app resolves, as `details` is, so the rows below do not jump.
+    @State private var source: SourceApp?
+
+    private struct SourceApp {
+        let name: String
+        let icon: NSImage?
+    }
 
     private struct Details: Equatable, Sendable {
         var characters: Int?
@@ -398,6 +455,7 @@ private struct ClipboardInfoSection: View {
         }
         .padding(.top, metrics.spacing.xl)
         .task(id: item.id) { await loadDetails() }
+        .task(id: IconRequest(item.sourceBundleID)) { await loadSource() }
     }
 
     private var rows: [InfoRow] {
@@ -460,12 +518,23 @@ private struct ClipboardInfoSection: View {
         return rows
     }
 
-    private var source: (name: String, icon: NSImage)? {
-        IconCache.observeStyle()
-        guard let bundleID = item.sourceBundleID,
-            let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
-        else { return nil }
-        return (url.deletingPathExtension().lastPathComponent, IconCache.icon(forFile: url.path))
+    /// Off main: a LaunchServices lookup plus, on a cache miss, a 1-4 ms icon decode per app.
+    private func loadSource() async {
+        guard let bundleID = item.sourceBundleID else {
+            source = nil
+            return
+        }
+        let url = await Task.detached(priority: .userInitiated) {
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+        }.value
+        guard !Task.isCancelled else { return }
+        guard let url else {
+            source = nil
+            return
+        }
+        let icon = await IconCache.loadAsync(forFile: url.path)
+        guard !Task.isCancelled else { return }
+        source = SourceApp(name: url.deletingPathExtension().lastPathComponent, icon: icon)
     }
 
     private func loadDetails() async {

@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import SwiftUI
 
 struct ChatFindHighlight: Equatable {
@@ -188,6 +189,7 @@ private struct ChatMessageView: View, @MainActor Equatable {
     @Environment(\.chatTextHighlight) private var highlight
 
     @State private var hovered = false
+    @State private var parses = ChatSegmentParses()
 
     /// The fence is the choices' carrier, never prose: it is left out of the text and the copy.
     private var parts: (text: String, choices: [String]) {
@@ -302,8 +304,8 @@ private struct ChatMessageView: View, @MainActor Equatable {
                     Group {
                         switch segment {
                         case .text(let text):
-                            let blocks = MarkdownBlock.parse(
-                                ChatChoices.split(text).text,
+                            let blocks = parses.blocks(
+                                of: ChatChoices.split(text).text, segment: offset,
                                 midStream: message.isArriving(segmentAt: offset, of: segments.count))
                             ChatMarkdownText(
                                 blocks: blocks,
@@ -339,6 +341,15 @@ extension ChatMessageView {
         lhs.message == rhs.message && lhs.surface == rhs.surface && lhs.status == rhs.status
             && (lhs.onRegenerate == nil) == (rhs.onRegenerate == nil)
             && (lhs.onChoose == nil) == (rhs.onChoose == nil)
+    }
+}
+
+/// Per text segment, so a streaming flush re-reads only what follows a reply's settled blocks.
+private final class ChatSegmentParses {
+    private var parsers: [Int: MarkdownBlock.IncrementalParser] = [:]
+
+    func blocks(of text: String, segment: Int, midStream: Bool) -> [MarkdownBlock] {
+        parsers[segment, default: .init()].parse(text, midStream: midStream)
     }
 }
 
@@ -511,9 +522,11 @@ private struct ChatDocumentChip: View {
     }
 }
 
-/// Decoded once per image off the render path; a streaming transcript re-renders every flush.
+/// Decoded once per image, off the main thread and at tile size; a streaming transcript re-renders
+/// every flush, and `NSImage(data:)` would decode the full bitmap on main at its first draw.
 struct ChatImageThumbnail: View {
     @Environment(\.metrics) private var metrics
+    @Environment(\.displayScale) private var displayScale
     let image: AIImage
     let edge: CGFloat
     @State private var decoded: NSImage?
@@ -530,7 +543,30 @@ struct ChatImageThumbnail: View {
         }
         .frame(width: edge, height: edge)
         .clipShape(RoundedRectangle(cornerRadius: metrics.radius.row, style: .continuous))
-        .task(id: image) { decoded = NSImage(data: image.data) }
+        .task(id: image) {
+            decoded = await Self.thumbnail(of: image.data, covering: edge * displayScale).map {
+                NSImage(cgImage: $0, size: .zero)
+            }
+        }
+    }
+
+    /// The tile fills a square, so the image's short side is what has to cover it; never upscaled.
+    @concurrent
+    static func thumbnail(of data: Data, covering pixels: CGFloat) async -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        guard let width = properties?[kCGImagePropertyPixelWidth] as? Int,
+            let height = properties?[kCGImagePropertyPixelHeight] as? Int, min(width, height) > 0
+        else { return nil }
+        let long = CGFloat(max(width, height))
+        let short = CGFloat(min(width, height))
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: min(long, ceil(pixels * long / short))
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 }
 

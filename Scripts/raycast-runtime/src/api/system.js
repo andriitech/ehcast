@@ -51,15 +51,35 @@ export const LocalStorage = {
 // ─── Cache ──────────────────────────────────────────────────────────
 // Raycast's Cache is synchronous. Swift hands the whole namespace over at construction and every
 // mutation is fire-and-forget write-behind, so reads stay synchronous as the API promises.
+// Capacity is UTF-8 bytes, least recently used out first, and clamped to Swift's own ceiling.
+
+const defaultCacheCapacity = 10 * 1024 * 1024;
 
 const cacheSubscribers = new Map();
 let nextCacheSubscription = 1;
 
+/// One entries map and byte count per namespace, so every instance of it sees the others' writes.
+/// Subscribers stay per instance, as Raycast notifies only the instance that wrote.
+const cacheNamespaces = new Map();
+
+function cacheNamespace(namespace) {
+  let shared = cacheNamespaces.get(namespace);
+  if (!shared) {
+    // A Map iterates in insertion order, so re-inserting on every touch keeps the oldest first.
+    const entries = new Map(Object.entries(cacheSnapshot(namespace)));
+    let size = 0;
+    for (const [key, data] of entries) size += cacheEntrySize(key, data);
+    shared = { entries, size };
+    cacheNamespaces.set(namespace, shared);
+  }
+  return shared;
+}
+
 export class Cache {
   constructor(options = {}) {
     this.namespace = options.namespace ?? "default";
-    this.capacity = options.capacity ?? 10 * 1024 * 1024;
-    this._entries = new Map(Object.entries(cacheSnapshot(this.namespace)));
+    this.capacity = Math.min(options.capacity ?? defaultCacheCapacity, defaultCacheCapacity);
+    this._shared = cacheNamespace(this.namespace);
     this._subscribers = new Set();
     // `useCachedState` hands `cache.subscribe` straight to `useSyncExternalStore`, unbound — so every
     // method has to survive being detached from the instance.
@@ -72,31 +92,58 @@ export class Cache {
     return this._entries.size === 0;
   }
 
+  get _entries() {
+    return this._shared.entries;
+  }
+
+  get _size() {
+    return this._shared.size;
+  }
+
+  set _size(size) {
+    this._shared.size = size;
+  }
+
   has(key) {
     return this._entries.has(String(key));
   }
 
   get(key) {
-    return this._entries.get(String(key));
+    const name = String(key);
+    const data = this._entries.get(name);
+    if (data !== undefined) {
+      this._entries.delete(name);
+      this._entries.set(name, data);
+    }
+    return data;
   }
 
   set(key, data) {
-    this._entries.set(String(key), String(data));
-    this._persist(String(key), String(data));
-    this._notify(String(key), String(data));
+    const name = String(key);
+    const value = String(data);
+    this._forget(name);
+    const size = cacheEntrySize(name, value);
+    // Evictions go out before the write, so Swift never sees the namespace over capacity.
+    this._evict(this.capacity - size);
+    this._entries.set(name, value);
+    this._size += size;
+    this._persist(name, value);
+    this._notify(name, value);
   }
 
   remove(key) {
-    const existed = this._entries.delete(String(key));
+    const name = String(key);
+    const existed = this._forget(name);
     if (existed) {
-      this._persist(String(key), null);
-      this._notify(String(key), undefined);
+      this._persist(name, null);
+      this._notify(name, undefined);
     }
     return existed;
   }
 
   clear(options = {}) {
     this._entries.clear();
+    this._size = 0;
     hostCall("cache", "clear", [this.namespace]).catch(() => {});
     if (options.notifySubscribers !== false) this._notify(undefined, undefined);
   }
@@ -109,6 +156,24 @@ export class Cache {
       this._subscribers.delete(subscriber);
       cacheSubscribers.delete(id);
     };
+  }
+
+  _forget(key) {
+    const data = this._entries.get(key);
+    if (data === undefined) return false;
+    this._entries.delete(key);
+    this._size -= cacheEntrySize(key, data);
+    return true;
+  }
+
+  /// Drops the least recently used entries until at most `budget` bytes remain.
+  _evict(budget) {
+    for (const [key, data] of this._entries) {
+      if (this._size <= budget) return;
+      this._entries.delete(key);
+      this._size -= cacheEntrySize(key, data);
+      this._persist(key, null);
+    }
   }
 
   _persist(key, value) {
@@ -124,6 +189,29 @@ export class Cache {
       }
     }
   }
+}
+
+/// What Swift counts: a lone surrogate becomes U+FFFD there, which is also 3 bytes.
+function cacheEntrySize(key, data) {
+  return utf8Length(key) + utf8Length(data);
+}
+
+function utf8Length(text) {
+  let bytes = 0;
+  for (let index = 0; index < text.length; index++) {
+    const unit = text.charCodeAt(index);
+    if (unit < 0x80) bytes += 1;
+    else if (unit < 0x800) bytes += 2;
+    else if (unit >= 0xd800 && unit < 0xdc00 && isLowSurrogate(text.charCodeAt(index + 1))) {
+      bytes += 4;
+      index++;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
+function isLowSurrogate(unit) {
+  return unit >= 0xdc00 && unit < 0xe000;
 }
 
 /// Swift installs the initial contents of every cache namespace at boot; a namespace first touched

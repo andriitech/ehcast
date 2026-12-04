@@ -17,17 +17,50 @@ final class ClipboardManager: PasteboardCaptureControlling {
         !skippedTypes.isDisjoint(with: types)
     }
 
+    /// Each reason stops the poll on its own, so waking the display can't resume it behind a lock.
+    enum PauseReason {
+        case sessionInactive, screenLocked, displayAsleep
+    }
+
     private let store: ClipboardStore
     private let settings: AppSettings
+    private let pasteboard: NSPasteboard
+    private let workspaceCenter: NotificationCenter
+    private let distributedCenter: NotificationCenter
     private var timer: Timer?
-    private var sessionTokens: [NotificationToken] = []
+    private var systemTokens: [NotificationToken] = []
+    private var pauseReasons: Set<PauseReason> = []
+    private var rebaselinesOnResume = false
     private var lastChangeCount = 0
     private var isCapturing = false
     private var isCapturePaused = false
+    /// Image copies a helper is still reading, by change count; whoever removes one records it.
+    private var pendingImages: [Int: PendingImage] = [:]
 
-    init(store: ClipboardStore, settings: AppSettings) {
+    private struct PendingImage {
+        let sourceBundleID: String?
+        let capture: UUID
+        /// The bytes a drain took off the board, for when Ehcast's own write beats the helper.
+        var taken: (data: Data, isPNG: Bool)?
+    }
+
+    /// The newest HTML conversion still to land; copies polled after it wait behind it.
+    private var landing: (id: Int, task: Task<Void, Never>)?
+    private var landingCount = 0
+
+    /// True while an image or HTML copy is still landing, so history is not yet what was copied.
+    var hasPendingCopies: Bool { landing != nil }
+
+    init(
+        store: ClipboardStore, settings: AppSettings, pasteboard: NSPasteboard = .general,
+        workspaceCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
+        distributedCenter: NotificationCenter = DistributedNotificationCenter.default()
+    ) {
         self.store = store
         self.settings = settings
+        self.pasteboard = pasteboard
+        self.workspaceCenter = workspaceCenter
+        self.distributedCenter = distributedCenter
     }
 
     // Isolated so teardown can touch the main-actor timer; the poll block is already weak.
@@ -35,45 +68,83 @@ final class ClipboardManager: PasteboardCaptureControlling {
         timer?.invalidate()
     }
 
+    var isPolling: Bool { timer != nil }
+
     func start() {
         guard !isCapturing else { return }
         isCapturing = true
-        installSessionObservers()
+        pauseReasons = []
+        rebaselinesOnResume = false
+        installSystemObservers()
+        lastChangeCount = pasteboard.changeCount
         startPolling()
     }
 
     func stop() {
         isCapturing = false
-        sessionTokens = []
+        systemTokens = []
         stopPolling()
     }
 
-    // Fast user switching: another session's clipboard isn't ours, so stop waking up for it.
-    private func installSessionObservers() {
-        guard sessionTokens.isEmpty else { return }
-        let center = NSWorkspace.shared.notificationCenter
-        sessionTokens = [
-            NotificationToken(
-                center.addObserver(
-                    forName: NSWorkspace.sessionDidResignActiveNotification, object: nil,
-                    queue: .main
-                ) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.stopPolling() }
-                }, center: center),
-            NotificationToken(
-                center.addObserver(
-                    forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil,
-                    queue: .main
-                ) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.startPolling() }
-                }, center: center)
+    // Nobody copies at a locked or dark screen, so the poll stops waking the Mac twice a second.
+    private func installSystemObservers() {
+        guard systemTokens.isEmpty else { return }
+        systemTokens = [
+            observe(workspaceCenter, NSWorkspace.sessionDidResignActiveNotification) {
+                $0.pause(.sessionInactive)
+            },
+            observe(workspaceCenter, NSWorkspace.sessionDidBecomeActiveNotification) {
+                $0.resume(.sessionInactive)
+            },
+            observe(workspaceCenter, NSWorkspace.screensDidSleepNotification) {
+                $0.pause(.displayAsleep)
+            },
+            observe(workspaceCenter, NSWorkspace.screensDidWakeNotification) {
+                $0.resume(.displayAsleep)
+            },
+            observe(distributedCenter, Notification.Name("com.apple.screenIsLocked")) {
+                $0.pause(.screenLocked)
+            },
+            observe(distributedCenter, Notification.Name("com.apple.screenIsUnlocked")) {
+                $0.resume(.screenLocked)
+            }
         ]
     }
 
-    // Re-baselining first is what stops a clip made in another session reading as new on resume.
+    private func observe(
+        _ center: NotificationCenter, _ name: Notification.Name,
+        _ handler: @escaping @Sendable @MainActor (ClipboardManager) -> Void
+    ) -> NotificationToken {
+        NotificationToken(
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    handler(self)
+                }
+            }, center: center)
+    }
+
+    private func pause(_ reason: PauseReason) {
+        pauseReasons.insert(reason)
+        if reason == .sessionInactive { rebaselinesOnResume = true }
+        stopPolling()
+    }
+
+    // Another session's clip must not read as new; a copy made just before a lock still must.
+    private func resume(_ reason: PauseReason) {
+        pauseReasons.remove(reason)
+        guard isCapturing, pauseReasons.isEmpty, timer == nil else { return }
+        if rebaselinesOnResume {
+            rebaselinesOnResume = false
+            lastChangeCount = pasteboard.changeCount
+        } else {
+            poll()
+        }
+        startPolling()
+    }
+
     private func startPolling() {
-        guard isCapturing, timer == nil else { return }
-        lastChangeCount = NSPasteboard.general.changeCount
+        guard isCapturing, pauseReasons.isEmpty, timer == nil else { return }
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
         }
@@ -91,6 +162,23 @@ final class ClipboardManager: PasteboardCaptureControlling {
     func prepareForTinycastPasteboardMutation() {
         guard isCapturing else { return }
         poll()
+        takePendingImage()
+    }
+
+    /// The helper reads by change count and our write moves it, so the bytes are taken off the board
+    /// here as its fallback. Only a drain pays for the read in-app; a TIFF still re-encodes there.
+    private func takePendingImage() {
+        let changeCount = pasteboard.changeCount
+        guard pendingImages[changeCount] != nil,
+            let type = pasteboard.availableType(from: [.png, .tiff]),
+            let data = pasteboard.data(forType: type)
+        else { return }
+        pendingImages[changeCount]?.taken = (data, type == .png)
+    }
+
+    /// For a caller that reads history after a drain: lands every copy polled so far, in copy order.
+    func landPendingCopies() async {
+        while let task = landing?.task { await task.value }
     }
 
     /// For a ⌘C Ehcast sends itself, whose copy is read and restored but never recorded.
@@ -105,7 +193,7 @@ final class ClipboardManager: PasteboardCaptureControlling {
 
     // Load-bearing: a mismatched count means a foreign write the next poll must still see.
     func synchronizeAfterTinycastPasteboardMutation(changeCount: Int) {
-        guard NSPasteboard.general.changeCount == changeCount else { return }
+        guard pasteboard.changeCount == changeCount else { return }
         lastChangeCount = changeCount
     }
 
@@ -149,7 +237,7 @@ final class ClipboardManager: PasteboardCaptureControlling {
     }
 
     private func poll() {
-        let pb = NSPasteboard.general
+        let pb = pasteboard
         guard !isCapturePaused, pb.changeCount != lastChangeCount else { return }
         lastChangeCount = pb.changeCount
 
@@ -165,7 +253,7 @@ final class ClipboardManager: PasteboardCaptureControlling {
         // Ahead of the text branch: Finder puts the file's *name* on `.string` beside its URL.
         let roots = Self.volatileRoots(on: pb, copiedFrom: sourceBundleID)
         if let paths = Self.fileURLs(on: pb, volatileRoots: roots) {
-            store.addFiles(paths, sourceBundleID: sourceBundleID)
+            record { $0.store.addFiles(paths, sourceBundleID: sourceBundleID) }
             return
         }
 
@@ -173,41 +261,109 @@ final class ClipboardManager: PasteboardCaptureControlling {
             !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         {
             guard text.count <= ClipboardStore.maxTextLength else { return }
-            store.addText(text, sourceBundleID: sourceBundleID)
+            record { $0.store.addText(text, sourceBundleID: sourceBundleID) }
             return
         }
 
-        if let type = pb.availableType(from: [.png, .tiff]), let data = pb.data(forType: type) {
-            let isPNG = type == .png
-            let store = store
+        // Never read here: the pixels and any TIFF→PNG re-encode stay in `ClipboardTextHelper`.
+        if pb.availableType(from: [.png, .tiff]) != nil {
+            let changeCount = lastChangeCount
+            pendingImages[changeCount] = PendingImage(
+                sourceBundleID: sourceBundleID, capture: store.captureGeneration)
+            landPendingImage(changeCount, onPasteboard: pb.name.rawValue)
+            return
+        }
+
+        switch Self.richText(on: pb) {
+        case .text(let text): record { $0.addRichText(text, sourceBundleID: sourceBundleID) }
+        case .html(let html):
+            // Converted at once, but landed only after whatever was copied before it.
+            let ahead = landing?.task
             let capture = store.captureGeneration
-            // A big TIFF→PNG re-encode can take 100ms+, so keep the poll off that path.
-            Task.detached(priority: .utility) {
-                let png =
-                    isPNG
-                    ? data
-                    : NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
-                guard let png else { return }
-                await store.addImage(png, sourceBundleID: sourceBundleID, capture: capture)
+            enqueueLanding { manager in
+                let text = try? await ClipboardTextWorker.plainText(fromHTML: html)
+                await ahead?.value
+                guard let text, manager.store.captureGeneration == capture else { return }
+                manager.addRichText(text, sourceBundleID: sourceBundleID)
             }
-            return
+        case nil: return
         }
+    }
 
-        guard let text = Self.plainText(fromRichTextOn: pb),
-            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+    /// A copy lands at once unless an HTML copy polled before it is still converting.
+    private func record(_ add: @escaping @MainActor (ClipboardManager) -> Void) {
+        guard let ahead = landing?.task else { return add(self) }
+        let capture = store.captureGeneration
+        enqueueLanding { manager in
+            await ahead.value
+            // A Clear History since the copy was polled would have taken it too.
+            guard manager.store.captureGeneration == capture else { return }
+            add(manager)
+        }
+    }
+
+    private func enqueueLanding(_ land: @escaping @MainActor (ClipboardManager) async -> Void) {
+        landingCount += 1
+        let id = landingCount
+        let task = Task { [weak self] in
+            if let self { await land(self) }
+            if self?.landing?.id == id { self?.landing = nil }
+        }
+        landing = (id, task)
+    }
+
+    /// Read at once, but landed only after whatever was copied before it, like an HTML copy.
+    private func landPendingImage(_ changeCount: Int, onPasteboard board: String) {
+        let ahead = landing?.task
+        let blob = store.newImageBlobURL()
+        enqueueLanding { manager in
+            var written =
+                (try? await ClipboardTextWorker.writePNG(
+                    fromPasteboard: board, changeCount: changeCount, to: blob)) != nil
+            if !written, let taken = manager.pendingImages[changeCount]?.taken {
+                written = await Self.write(taken, to: blob)
+            }
+            await ahead?.value
+            guard let pending = manager.pendingImages.removeValue(forKey: changeCount), written else {
+                try? FileManager.default.removeItem(at: blob)
+                return
+            }
+            manager.store.landImage(
+                at: blob, sourceBundleID: pending.sourceBundleID, capture: pending.capture)
+        }
+    }
+
+    /// A drained PNG is already in the app, so only its multi-MB write has to leave the main actor.
+    @concurrent
+    private nonisolated static func write(_ taken: (data: Data, isPNG: Bool), to blob: URL) async -> Bool {
+        guard taken.isPNG else {
+            return (try? await ClipboardTextWorker.writePNG(fromTIFF: taken.data, to: blob)) != nil
+        }
+        return (try? taken.data.write(to: blob)) != nil
+    }
+
+    private func addRichText(_ text: String, sourceBundleID: String?) {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             text.count <= ClipboardStore.maxTextLength
         else { return }
         store.addText(text, sourceBundleID: sourceBundleID)
     }
 
+    enum RichText: Equatable {
+        case text(String)
+        /// Still markup: only `ClipboardTextHelper` may import it, or WebKit loads into the app.
+        case html(Data)
+    }
+
     private static let maxImportedHTMLBytes = 256 * 1024
 
-    static func plainText(fromRichTextOn pasteboard: NSPasteboard) -> String? {
+    /// RTF converts here: its reader is AppKit's own, and a copy imports in well under a millisecond.
+    static func richText(on pasteboard: NSPasteboard) -> RichText? {
         if let rtf = pasteboard.data(forType: .rtf) {
-            return NSAttributedString(rtf: rtf, documentAttributes: nil)?.string
+            return NSAttributedString(rtf: rtf, documentAttributes: nil).map { .text($0.string) }
         }
         guard let html = pasteboard.data(forType: .html), html.count <= maxImportedHTMLBytes
         else { return nil }
-        return NSAttributedString(html: html, documentAttributes: nil)?.string
+        return .html(html)
     }
 }

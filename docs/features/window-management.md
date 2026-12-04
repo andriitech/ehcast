@@ -20,9 +20,10 @@ entries and its shortcuts are unregistered, so their keys reach other apps.
   stay Foundation + CoreGraphics and pure**: no AX, no `NSScreen`, no clock (`WindowActionMemory`
   takes `now` as a parameter, `SpaceGesture` takes `timestamp`). Every `AXUIElement` call and the
   Cocoa↔AX flip live in `Service/`; every `CGEvent` call lives in `SpaceSwitcher.swift`.
-- **`AXWindowAccess` is the one AX layer**, shared by the mover, the layout runner and
-  [Navigation](navigation.md)'s window switcher. Its `write` is the size → position → size sequence:
-  two copies of it would land a stubborn app two ways.
+- **`AXWindowAccess` is the one AX layer**, shared by the mover, the layout runner, the rooms sweep
+  and [Navigation](navigation.md)'s window switcher. Its `write` is the size → position → size
+  sequence: two copies of it would land a stubborn app two ways. Its stateless reads (and the
+  `AXManualAccessibility` toggle) are `nonisolated`, so the off-main sweeps call them, not copies.
 - **Our own windows are written through AppKit, never AX.** `WindowMover.Surface` is the split:
   an `AXUIElement` write into our own process would stall the main thread that services it.
   `WindowInventory` still excludes us entirely, so layouts never name one of our windows.
@@ -40,7 +41,7 @@ entries and its shortcuts are unregistered, so their keys reach other apps.
 | `Model/WindowPlacementEngine.swift`        | Foundation + CoreGraphics    | **Pure.** Every frame the commands produce                            |
 | `Model/WindowActionMemory.swift`           | Foundation + CoreGraphics    | **Pure.** Per-window cycle position and restore point                 |
 | `Model/SpaceGesture.swift`                 | Foundation                   | **Pure.** The Dock-swipe field tables and the IOHID payload bytes     |
-| `Service/AXWindowAccess.swift`             | AppKit + ApplicationServices | `@MainActor`. Every `AXUIElement` call, and the one write sequence    |
+| `Service/AXWindowAccess.swift`             | AppKit + ApplicationServices | `@MainActor`, reads nonisolated. Every `AXUIElement` call, one write  |
 | `Service/AXScreens.swift`                  | AppKit + ColorSync           | `@MainActor`. `AXGeometry`, the one coordinate flip                   |
 | `Service/WindowMover.swift`                | AppKit + ApplicationServices | `@MainActor`. Command policy: cycle, restore, fullscreen              |
 | `Service/SpaceSwitcher.swift`              | CoreGraphics                 | `@MainActor`. Every `CGEvent` call and the payload splice             |

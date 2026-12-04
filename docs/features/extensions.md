@@ -28,8 +28,9 @@ produces, rendered natively into the palette. No Electron, no browser, no Node.j
 - **`ExtensionRuntime`'s `@unchecked Sendable` is load-bearing.** Every `JSContext` / `JSValue` touch
   happens on its private serial queue, and only plain `Sendable` values (`RenderValue`, `RenderTree`,
   JSON strings) cross in or out. Keep that boundary.
-- **`Resources/RaycastRuntime.generated.js` is emitted by `Scripts/raycast-runtime/build.mjs`** and
-  committed. Never edit it by hand; change `Scripts/raycast-runtime/src/` and rebuild.
+- **`Resources/RaycastRuntime.generated.js.gz` is emitted by `Scripts/raycast-runtime/build.mjs`** and
+  committed, gzipped; `ExtensionRuntime.runtimeSource()` inflates it at boot. Never edit it by hand;
+  change `Scripts/raycast-runtime/src/` and rebuild.
 - **`ExtensionScreen` is the only place extension row order is decided**, so the flat palette selection
   keeps matching the visible rows, the same invariant every other palette screen holds.
 - **Off means off.** `extensionsEnabled` is opt-in, and `ExtensionManager.setEnabled(false)` stops the
@@ -51,7 +52,7 @@ resolves any third-party packages shipped under `node_modules/`, then renders th
   <command>.js  (esbuild output, deps inlined or in node_modules)
         │  require("@raycast/api"), require("react"), require("node:fs"), …
         ▼
-  RaycastRuntime.generated.js          ← in the app bundle; React 19 + react-reconciler
+  RaycastRuntime.generated.js.gz       ← in the app bundle; React 19 + react-reconciler
         │                                 + the @raycast/api shim + Node/web polyfills
         │  render tree as JSON      ▲  dispatch(handlerId, args)
         ▼                          │
@@ -87,8 +88,10 @@ timers, `fetch`, `URL`, `URLSearchParams`, `Blob`/`File`/`FormData`, `DOMExcepti
 
 ## The JS runtime
 
-`Tinycast/Resources/RaycastRuntime.generated.js` (~200 KB minified) is **generated and committed**, the
-same arrangement as `EmojiData.generated.swift`: building Ehcast never needs Node. Sources live in
+`Tinycast/Resources/RaycastRuntime.generated.js.gz` (~265 KB minified, ~85 KB gzipped) is **generated
+and committed**, the same arrangement as `EmojiData.generated.swift`: building Ehcast never needs Node.
+It ships gzipped because the app only reads it once per boot, and inflating costs under a millisecond
+next to the ~8 ms JavaScriptCore spends evaluating it. Read it with `gunzip -c`. Sources live in
 [`Scripts/raycast-runtime/`](../../Scripts/raycast-runtime):
 
 | File                                             | What it is                                                                                                             |
@@ -791,7 +794,9 @@ session that refuses to start fails immediately; duplicate or late callbacks can
 the descriptor calls `tar` unpacks through), `os` (`networkInterfaces` reports every MAC as zeros),
 `child_process` (`exec`, `execFile`, `execSync`, `execFileSync`, `spawnSync`, and a streaming `spawn`,
 each async form reporting the child's real `pid` for `process.kill`: Timers pauses that way; an
-`fs.openSync` descriptor in `spawn` or `spawnSync`'s `stdio` replaces that stream's pipe),
+`fs.openSync` descriptor in `spawn` or `spawnSync`'s `stdio` replaces that stream's pipe; a child
+still running or unread when its context is discarded gets SIGTERM, then SIGKILL 2 s later, sent to
+its process group so a shell's own children go too, and its pipes close; a `detached` one is left),
 `crypto` (hashes, HMAC, PBKDF2, AES-CBC/ECB, AES-GCM with 16-byte tags and nonces of 12 bytes or
 more (CryptoKit's limits, narrower than Node's), random, UUID), `zlib` (gzip/zlib/raw deflate, both
 directions, plus `create*` streams that buffer until `end`), `http`/`https` (`request`, `get` and `Agent`, buffered over the same URLSession bridge
@@ -875,6 +880,8 @@ repeated `Set-Cookie` headers into one line, so the response splits it back into
 **WebSockets**: `WebSocket` is a global backed by `URLSessionWebSocketTask`. Swift owns the wire and
 the framing, and JS reads a socket by keeping one `receive` call outstanding, so an inbound message
 needs no push channel; sends are chained, because two host calls can otherwise settle out of order.
+When a command ends, its sockets close and the bridge invalidates its `URLSession`, which otherwise
+holds the bridge as its delegate; the next command's first `open` makes a fresh one.
 
 A bundled `ws` never looks at that global. It runs its handshake through `http.request` and waits for
 an `upgrade` carrying a raw socket it frames itself, so the shim answers with one that re-frames RFC
@@ -925,7 +932,7 @@ extensions / 114 of 147 view commands** boot and render. `Scripts/raycast-runtim
 cd Scripts/raycast-runtime
 pnpm install
 node gen-enums.mjs        # only after bumping the @raycast/api devDependency
-node build.mjs            # → Tinycast/Resources/RaycastRuntime.generated.js (commit it)
+node build.mjs            # → Tinycast/Resources/RaycastRuntime.generated.js.gz (commit it)
 node build.mjs --dev       # unminified, React in development mode (better error messages)
 ```
 
@@ -979,6 +986,22 @@ never shares with an installed copy.
 item, and Raycast keeps it encrypted, so extensions park session tokens there. `Cache` stays plaintext
 on purpose; Raycast treats it as non-secret and it can reach 10 MB.
 
+A `Cache` namespace holds at most `ExtensionStorage.cacheCapacity` (10 MB, Raycast's default) of
+UTF-8 keys and values. The runtime clamps a larger `capacity` to it and evicts least recently used
+entries before a write would pass it, sending the removals ahead of the write. Swift holds the same
+ceiling by dropping the oldest writes, and trims a file written before the cap when it loads. A
+`useCachedPromise` keyed by a search query adds an entry per query, so the cap is what bounds it.
+Every `new Cache` of one namespace in a session shares one entries map and byte count, so a write
+through one instance is read through the others and counts against the same 10 MB; subscribers stay
+per instance, as in Raycast.
+
+An extension's file is loaded on first use and let go when the last of its own live sessions ends
+(`beginSession`/`endSession`, from the palette, background and menu-bar runs), unless a write is
+still pending, so a command that ran once is not resident until quit. Any other session ending
+leaves it alone: a menu-bar run finishing while the palette command is open would otherwise cost the
+next `Cache` write a reread, at roughly 12 ms of decoding per MB of file (130 ms for a full 10 MB
+namespace). The 250 ms write-behind keeps the store, since its session is still running.
+
 An item that can't be read (a locked keychain, a denied access prompt) is never saved over.
 `ExtensionStorage` asks again on a later access, at most every 30 seconds. A Keychain prompt the user
 refuses is not shown again until the next launch. Edits made meanwhile, to
@@ -1030,6 +1053,11 @@ An extension's own artwork has its own cache (`Service/ExtensionIconCache.swift`
 living in `IconCache`. That split is the point: `IconCache` stays the app-and-symbol layer and knows
 nothing about extensions. It lends out only the pixel work (`displayPixel`, `artworkExtent`,
 `paintedExtent`, `rasterized`), so there is one definition of how an icon is measured and drawn.
+
+It holds two tiers. Fetched row icons, fitted to the 96px canvas at about 36 KB each, live in an
+8 MB cache for the life of the app. Unfitted originals (an animated GIF) and Detail markdown images,
+each up to several MB, live in a 16 MB cache that `purgeImages()` empties two minutes after the
+palette hides, once no extension screen can still be on show. Only `PaletteWindowController` calls it.
 
 `ExtensionIconCache.extent` fits that artwork to **0.76** of the canvas, where an app icon and a
 symbol tile both sit at `IconCache.artworkExtent` **0.83**. The gap is deliberate and optical, not a

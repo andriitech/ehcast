@@ -1,14 +1,16 @@
-// Bundles the embedded extension runtime into Tinycast/Resources/RaycastRuntime.generated.js.
+// Bundles the embedded extension runtime into Tinycast/Resources/RaycastRuntime.generated.js.gz.
+// Gzipped (85 KB, not 265 KB): ExtensionRuntime inflates it once per boot.
 //
 //   pnpm install && node gen-enums.mjs && node build.mjs
 //
 // The output is committed (like EmojiData.generated.swift) so building Tinycast never needs Node.
 
 import { build } from "esbuild";
-import { mkdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { constants, gzipSync } from "node:zlib";
 
-const outFile = resolve("../../Tinycast/Resources/RaycastRuntime.generated.js");
+const outFile = resolve("../../Tinycast/Resources/RaycastRuntime.generated.js.gz");
 const dev = process.argv.includes("--dev");
 
 mkdirSync(dirname(outFile), { recursive: true });
@@ -38,7 +40,11 @@ for (const warning of result.warnings) console.warn(warning.text);
 const [output] = result.outputFiles;
 // `__tinycastCompile` has to compile in the *global* scope so the extension bundle it evaluates can't
 // see the runtime's own module locals. It is installed by Swift, not here.
-writeFileSync(outFile, output.text);
+const gzipped = gzipSync(output.contents, { level: constants.Z_BEST_COMPRESSION });
+writeFileSync(outFile, gzipped);
 
-const { size } = statSync(outFile);
-console.log(`RaycastRuntime.generated.js — ${(size / 1024).toFixed(1)} KB${dev ? " (dev)" : ""}`);
+const kb = (bytes) => `${(bytes / 1024).toFixed(1)} KB`;
+console.log(
+  `RaycastRuntime.generated.js.gz — ${kb(gzipped.length)} (${kb(output.contents.length)} unzipped)` +
+    (dev ? " (dev)" : ""),
+);

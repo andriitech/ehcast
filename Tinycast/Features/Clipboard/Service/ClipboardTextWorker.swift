@@ -6,7 +6,7 @@ nonisolated enum ClipboardTextWorker {
 
     /// Mirrors `ClipboardTextExtractor.maximumTextBytes`: the helper is not in the app's module.
     private static let maximumOutputBytes = 32_000
-    private static let readSize = 4096
+    private static let readSize = 64 * 1024
     /// The read loop and the exit wait block, so they stay off the cooperative pool.
     private static let queue = DispatchQueue(
         label: "com.tinycast.clipboard-text", qos: .background, attributes: .concurrent)
@@ -23,18 +23,74 @@ nonisolated enum ClipboardTextWorker {
     static func extract(
         at url: URL, isPDF: Bool, executable: URL, timeout: Duration = .seconds(60)
     ) async throws -> String {
+        try text(
+            await run(
+                executable, arguments: [isPDF ? "pdf" : "image", url.path], input: nil,
+                outputLimit: maximumOutputBytes, timeout: timeout, priority: .background))
+    }
+
+    /// The HTML importer loads WebKit for the life of its process, so it only ever runs in a helper.
+    static func plainText(
+        fromHTML html: Data, executable: URL = executable, timeout: Duration = .seconds(15)
+    ) async throws -> String {
+        try text(
+            await run(
+                executable, arguments: ["html"], input: html,
+                outputLimit: ClipboardStore.maxTextLength * 4, timeout: timeout, priority: .utility))
+    }
+
+    /// Throws if the board moved past `changeCount`, or with `destination` maybe partly written.
+    static func writePNG(
+        fromPasteboard board: String, changeCount: Int, to destination: URL,
+        executable: URL = executable, timeout: Duration = .seconds(30)
+    ) async throws {
+        _ = try await run(
+            executable, arguments: ["pasteboard-image", board, String(changeCount), destination.path],
+            input: nil, outputLimit: 0, timeout: timeout, priority: .utility)
+    }
+
+    /// For the TIFF a drain took off the board; a throw may leave `destination` partly written.
+    static func writePNG(
+        fromTIFF tiff: Data, to destination: URL, executable: URL = executable,
+        timeout: Duration = .seconds(30)
+    ) async throws {
+        _ = try await run(
+            executable, arguments: ["image-png", destination.path], input: tiff, outputLimit: 0,
+            timeout: timeout, priority: .utility)
+    }
+
+    private static func text(_ data: Data) throws(Failure) -> String {
+        guard let text = String(data: data, encoding: .utf8) else { throw .recognition }
+        return text
+    }
+
+    private static func run(
+        _ executable: URL, arguments: [String], input: Data?, outputLimit: Int, timeout: Duration,
+        priority: QualityOfService
+    ) async throws -> Data {
         try Task.checkCancellation()
         let process = Process()
         let output = Pipe()
+        let inputPipe = input.map { _ in Pipe() }
         process.executableURL = executable
-        process.arguments = [isPDF ? "pdf" : "image", url.path]
-        process.standardInput = FileHandle.nullDevice
+        process.arguments = arguments
+        process.standardInput = inputPipe ?? FileHandle.nullDevice
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
-        process.qualityOfService = .background
+        process.qualityOfService = priority
+        // A helper that dies mid-write must fail the write, not SIGPIPE Ehcast.
+        if let inputPipe, fcntl(inputPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) != 0 {
+            throw Failure.recognition
+        }
         guard let exit = try? process.runObservingExit() else { throw Failure.recognition }
         // Cancellation can land between the check above and the launch, which nothing else catches.
         if Task.isCancelled { terminate(process) }
+        if let input, let writer = inputPipe?.fileHandleForWriting {
+            queue.async {
+                try? writer.write(contentsOf: input)
+                try? writer.close()
+            }
+        }
         let deadline = Task.detached(priority: .background) {
             do { try await Task.sleep(for: timeout) } catch { return }
             terminate(process)
@@ -42,7 +98,8 @@ nonisolated enum ClipboardTextWorker {
         let result = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 queue.async {
-                    continuation.resume(returning: collect(from: process, awaiting: exit, reading: output))
+                    continuation.resume(
+                        returning: collect(from: process, awaiting: exit, reading: output, limit: outputLimit))
                 }
             }
         } onCancel: {
@@ -55,8 +112,8 @@ nonisolated enum ClipboardTextWorker {
 
     /// Blocking throughout, and the only place a helper is reaped: every exit runs the `defer`.
     private static func collect(
-        from process: Process, awaiting exit: ProcessExit, reading output: Pipe
-    ) -> Result<String, Failure> {
+        from process: Process, awaiting exit: ProcessExit, reading output: Pipe, limit: Int
+    ) -> Result<Data, Failure> {
         let reader = output.fileHandleForReading
         defer {
             terminate(process)
@@ -67,16 +124,14 @@ nonisolated enum ClipboardTextWorker {
         do {
             while let chunk = try reader.read(upToCount: readSize), !chunk.isEmpty {
                 data.append(chunk)
-                if data.count > maximumOutputBytes { return .failure(.outputLimit) }
+                if data.count > limit { return .failure(.outputLimit) }
             }
         } catch {
             return .failure(.recognition)
         }
         exit.wait()
-        guard process.terminationStatus == 0, let text = String(data: data, encoding: .utf8) else {
-            return .failure(.recognition)
-        }
-        return .success(text)
+        guard process.terminationStatus == 0 else { return .failure(.recognition) }
+        return .success(data)
     }
 
     /// `terminate()` traps on a process that never launched, so the state has to be asked first.

@@ -10,6 +10,10 @@ final class WindowSwitchCoordinator {
     private unowned let core: AppCore
     /// Armed by a repeat press with its modifiers held: letting go switches, as ⌘Tab does.
     private var releaseMonitor: Any?
+    /// Steps the chord made before the sweep landed, replayed on its rows when they do.
+    private var pendingSteps = 0
+    /// The chord was let go before the sweep landed, so the switch waits for the rows.
+    private var switchesWhenRead = false
     private static let chordModifiers: NSEvent.ModifierFlags = [.command, .option, .control, .shift]
 
     init(
@@ -48,11 +52,21 @@ final class WindowSwitchCoordinator {
 
     /// The first step lands on the window behind the current one, which the list opens on.
     private func step(by offset: Int) {
-        let count = session.filtered.count
-        guard count > 0 else { return }
-        palette.selection = (palette.selection + offset + count) % count
-        palette.followToken = UUID()
+        if session.isReading {
+            pendingSteps += offset
+        } else {
+            guard moveSelection(by: offset) else { return }
+        }
         armSwitchOnRelease()
+    }
+
+    @discardableResult
+    private func moveSelection(by offset: Int) -> Bool {
+        let count = session.filtered.count
+        guard count > 0 else { return false }
+        palette.selection = ((palette.selection + offset) % count + count) % count
+        palette.followToken = UUID()
+        return true
     }
 
     /// A single press still searches: only a held chord, stepped again, switches on release.
@@ -74,16 +88,39 @@ final class WindowSwitchCoordinator {
 
     private func switchOnRelease() {
         disarmSwitchOnRelease()
+        if session.isReading {
+            switchesWhenRead = true
+        } else {
+            switchToSelection()
+        }
+    }
+
+    private func switchToSelection() {
         let rows = session.filtered
         guard paletteCoordinator.isShowing(.switchWindows), rows.indices.contains(palette.selection)
         else { return }
         activate(rows[palette.selection])
     }
 
-    /// Every open sweeps anew, a restore included: hiding dropped the last snapshot.
+    /// Every open sweeps anew, a restore included, and off main: a hung app delays only the rows.
     func load() {
         guard hasAccessibility() else { return }
-        session.present(WindowSwitchSweep.snapshot(ranks: WindowZOrder.appRanks()))
+        pendingSteps = 0
+        switchesWhenRead = false
+        let apps = WindowInventory.candidates()
+        session.startSweep(of: apps, ranks: WindowZOrder.appRanks()) { [weak self] in
+            self?.sweepLanded()
+        }
+    }
+
+    private func sweepLanded() {
+        defer {
+            pendingSteps = 0
+            switchesWhenRead = false
+        }
+        guard paletteCoordinator.isShowing(.switchWindows) else { return }
+        if pendingSteps != 0 { moveSelection(by: pendingSteps) }
+        if switchesWhenRead { switchToSelection() }
     }
 
     func activate(_ entry: WindowSwitchEntry) {

@@ -53,14 +53,15 @@ enum RoomRunner {
         let unhidden = unhide(apps)
         await wait(for: unhideDeadline, every: unhidePoll) { unhidden.allSatisfy { !$0.isHidden } }
 
-        var snapshot = RoomWindowSweep.snapshot()
+        // Every sweep here is off main: a cold or hung app costs its AX timeout on each read.
+        var snapshot = await RoomWindowSweep.snapshotOffMain()
         guard var plan = makePlan(room, in: snapshot, context: context) else { return Outcome() }
         let late = launched.union(unhidden.compactMap(\.bundleIdentifier))
         if !late.isEmpty {
             await wait(for: launched.isEmpty ? unhideDeadline : launchDeadline, every: launchPoll) {
                 guard plan.missing.contains(where: { late.contains(room.windows[$0].bundleID) })
                 else { return true }
-                snapshot = RoomWindowSweep.snapshot()
+                snapshot = await RoomWindowSweep.snapshotOffMain()
                 plan = makePlan(room, in: snapshot, context: context) ?? plan
                 return false
             }
@@ -73,7 +74,7 @@ enum RoomRunner {
         for _ in 0..<relayoutPasses {
             try? await Task.sleep(for: settleDelay)
             guard await learnMinimums(from: plan, in: snapshot, into: context.minimums) else { break }
-            snapshot = RoomWindowSweep.snapshot()
+            snapshot = await RoomWindowSweep.snapshotOffMain()
             guard let replanned = makePlan(room, in: snapshot, context: context) else { break }
             plan = replanned
             place(plan.placements, in: snapshot)
@@ -98,14 +99,30 @@ enum RoomRunner {
         }
         hidden.forEach(show)
         await wait(for: unhideDeadline, every: unhidePoll) { hidden.allSatisfy { !$0.isHidden } }
-        returnParkedWindows(ledger: ledger)
+        await returnParkedWindowsOffMain(ledger: ledger)
+    }
+
+    /// Every parked window home, the desk read off main: at launch nothing waits for it.
+    static func returnParkedWindowsOffMain(ledger: RoomParkingLedger) async {
+        guard canReturn(ledger) else { return }
+        returnParked(in: await RoomWindowSweep.snapshotOffMain(), ledger: ledger)
     }
 
     /// Every parked window home, how many came back. Synchronous, so quitting runs it through.
     @discardableResult
     static func returnParkedWindows(ledger: RoomParkingLedger) -> Int {
-        guard Permissions.isAccessibilityTrusted(), !ledger.isEmpty else { return 0 }
-        let snapshot = RoomWindowSweep.snapshot()
+        guard canReturn(ledger) else { return 0 }
+        return returnParked(in: RoomWindowSweep.snapshot(), ledger: ledger)
+    }
+
+    private static func canReturn(_ ledger: RoomParkingLedger) -> Bool {
+        Permissions.isAccessibilityTrusted() && !ledger.isEmpty
+    }
+
+    @discardableResult
+    private static func returnParked(
+        in snapshot: RoomWindowSweep.Snapshot, ledger: RoomParkingLedger
+    ) -> Int {
         let screens = snapshot.screens.map(\.screen.frame)
         let returned = snapshot.windows.compactMap { window -> UInt32? in
             guard let element = snapshot.elements[window.handle] else { return nil }
@@ -157,10 +174,10 @@ enum RoomRunner {
 
     /// Polls inside the gesture's own task; `ContinuousClock`, so a clock step cannot shorten it.
     private static func wait(
-        for duration: Duration, every interval: Duration, until isDone: () -> Bool
+        for duration: Duration, every interval: Duration, until isDone: () async -> Bool
     ) async {
         let deadline = ContinuousClock.now + duration
-        while !isDone(), ContinuousClock.now < deadline, !Task.isCancelled {
+        while await !isDone(), ContinuousClock.now < deadline, !Task.isCancelled {
             try? await Task.sleep(for: interval, tolerance: interval)
         }
     }

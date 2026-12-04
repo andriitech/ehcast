@@ -10,6 +10,8 @@ A palette sub-screen (reached like Clipboard / Calculator History) presenting a 
   (Node 18+ for global `fetch`) and are never edited by hand. Regenerate and commit instead.
 - **Keyword packs are plain files, never `.lproj` folders.** Search loads packs for the user's
   macOS languages independently of Ehcast's UI language.
+- **Keyword packs ship zlib-compressed** (1.1 MB of text, 0.34 MB on disk). `EmojiIndex` inflates
+  only the packs for the user's languages, off the main thread, when the picker first shows.
 
 ## Layout
 
@@ -18,7 +20,7 @@ A palette sub-screen (reached like Clipboard / Calculator History) presenting a 
 | `Model/EmojiCatalog.swift`                          | The catalog model: groups, names, keywords  |
 | `Model/EmojiGridGeometry.swift`                     | Pure grid math: columns, item sizing        |
 | `Model/EmojiData.generated.swift`                   | The dataset                                 |
-| `Resources/EmojiKeywords/<language>.txt`            | CLDR keyword packs, `glyph\|terms` per line |
+| `Resources/EmojiKeywords/<language>.zlib`           | CLDR keyword packs, `glyph\|terms` per line |
 | `Service/EmojiIndex.swift`                          | Search index over the catalog               |
 | `Service/FrequentEmojiStore.swift`                  | Persisted emoji history and usage counts    |
 | `Service/PinnedEmojiStore.swift`                    | Persisted pins, in the order the user set   |
@@ -38,13 +40,16 @@ are pure.
 - **A full name ranks first, then a complete leading name word, then an exact keyword**, then a partial
   leading word: `birthday` keeps 🎂 first, and `pray` favours the annotation over "prayer beads".
 - **Colon-wrapped queries are unwrapped**, so `:+1:` reuses CLDR's `+1` annotation with no alias table.
-- **Other languages add keywords; English always stays.** `AppCore` loads one pack per language in
-  `SystemLanguages.preferred`, matched by `Bundle.preferredLocalizations` (`zh-CN` reads `zh-Hans`), so
-  a Simplified Chinese Mac finds 🐱 by `猫` and by `cat`. Pack terms join after the English keywords,
+- **Other languages add keywords; English always stays.** `EmojiIndex.prepare()` loads one pack per
+  language in `SystemLanguages.preferred`, matched by `Bundle.preferredLocalizations` (`zh-CN` reads
+  `zh-Hans`), so a Simplified Chinese Mac finds 🐱 by `猫` and by `cat`. Pack terms join after the English keywords,
   so an English name match still ranks first. An English-only Mac reads no pack. The generator drops terms
   English already has, folds `’` to `'`, and gives katakana a hiragana twin, since an IME shows hiragana
   until conversion. Packs ship for German, Spanish, French, Japanese, Korean, Portuguese, Russian and
   Simplified Chinese.
+- **The catalog loads on the picker's first show, never at launch.** The loading placeholder calls
+  `EmojiIndex.prepare()`, so a session that never opens the picker holds none of its 1–3 MB of tables.
+  `EmojiScreen.frequentlyUsed` is nil until then, so the catalog's arrival moves no selection.
 - **Search text is folded once, at load.** `EmojiIndex` keeps a `FuzzyMatch.Candidate` for each name
   and keyword, so a keystroke folds only the query. Folding non-ASCII keywords per keystroke made one
   pack cost 5–7× the English-only search.

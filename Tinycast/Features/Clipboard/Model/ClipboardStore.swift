@@ -18,6 +18,12 @@ struct ClipboardItem: Identifiable, Hashable, Sendable {
     let sourceBundleID: String?
     /// When the entry was pinned; pins lead the list and are exempt from pruning.
     let pinnedAt: Date?
+    /// `text` is a preview of a longer stored text; `ClipboardStore.fullText(of:)` reads the rest.
+    let isTruncated: Bool
+
+    /// The most UTF-8 a resident text entry holds. At least the 2,048 bytes `textForm` and
+    /// `colorValue` scan, so a longer text is plain prose and its preview classifies the same.
+    nonisolated static let previewBytes = 2048
 
     var isPinned: Bool { pinnedAt != nil }
 
@@ -57,7 +63,7 @@ struct ClipboardItem: Identifiable, Hashable, Sendable {
 
     init(
         id: UUID, kind: Kind, text: String?, imagePath: String?, createdAt: Date,
-        sourceBundleID: String?, pinnedAt: Date? = nil
+        sourceBundleID: String?, pinnedAt: Date? = nil, isTruncated: Bool = false
     ) {
         self.id = id
         self.kind = kind
@@ -66,6 +72,7 @@ struct ClipboardItem: Identifiable, Hashable, Sendable {
         self.createdAt = createdAt
         self.sourceBundleID = sourceBundleID
         self.pinnedAt = pinnedAt
+        self.isTruncated = isTruncated
     }
 
     /// Copy with the two fields the store rewrites; the pin is always stated outright.
@@ -73,10 +80,35 @@ struct ClipboardItem: Identifiable, Hashable, Sendable {
         ClipboardItem(
             id: id, kind: kind, text: text, imagePath: imagePath,
             createdAt: createdAt ?? self.createdAt, sourceBundleID: sourceBundleID,
-            pinnedAt: pinnedAt)
+            pinnedAt: pinnedAt, isTruncated: isTruncated)
     }
 
-    /// Case-insensitive substring match: how the store filters without FTS.
+    /// Copy carrying `text` as the whole stored text.
+    func with(fullText text: String) -> ClipboardItem {
+        ClipboardItem(
+            id: id, kind: kind, text: text, imagePath: imagePath, createdAt: createdAt,
+            sourceBundleID: sourceBundleID, pinnedAt: pinnedAt)
+    }
+
+    /// As the resident history holds it: a text entry past `previewBytes` keeps only its preview.
+    var previewed: ClipboardItem {
+        guard kind == .text, !isTruncated, let text, let preview = Self.preview(of: text.utf8) else {
+            return self
+        }
+        return ClipboardItem(
+            id: id, kind: kind, text: preview, imagePath: imagePath, createdAt: createdAt,
+            sourceBundleID: sourceBundleID, pinnedAt: pinnedAt, isTruncated: true)
+    }
+
+    /// Nil when `bytes` fit; else the longest prefix within `previewBytes` that ends on a scalar.
+    nonisolated static func preview<Bytes: BidirectionalCollection<UInt8>>(of bytes: Bytes) -> String? {
+        guard bytes.count > previewBytes else { return nil }
+        var end = bytes.index(bytes.startIndex, offsetBy: previewBytes)
+        while end > bytes.startIndex, UTF8.isContinuation(bytes[end]) { bytes.formIndex(before: &end) }
+        return String(decoding: bytes[..<end], as: UTF8.self)
+    }
+
+    /// Case-insensitive substring match: how the store filters without FTS. Sees only a preview.
     func matches(_ query: String) -> Bool {
         text?.localizedCaseInsensitiveContains(query) ?? false
     }
@@ -172,7 +204,8 @@ enum ClipboardChord: CaseIterable, Sendable {
 final class ClipboardStore {
     enum UpdateError: Error { case tooLong, writeFailed }
 
-    /// Newest-first with pins in place, every pin resident. docs/features/clipboard.md
+    /// Newest-first with pins in place, every pin resident, long texts `previewed`.
+    /// docs/features/clipboard.md
     private(set) var items: [ClipboardItem] = [] {
         didSet {
             if !textSearchMatches.isEmpty {
@@ -214,8 +247,12 @@ final class ClipboardStore {
     nonisolated private static let memoryWindow = 1000
     /// The most unpinned rows any one query answers with, ordinary and OCR-only alike.
     nonisolated private static let searchLimit = 200
-    /// Long enough to outlast a sync merge, which holds the write lock on its own connection.
+    /// Off-main writers wait out each other's lock this long; so does a close with writes queued.
     nonisolated private static let busyTimeout: Int32 = 5_000
+    /// Main waits only this long for a sync's or import's lock; a write it turns away is queued.
+    nonisolated private static let mainBusyTimeout: Int32 = 50
+    /// How often a queued write tries the lock again, without waiting on it.
+    nonisolated private static let writeRetryInterval = Duration.milliseconds(250)
     /// Above every row, which is what keeps rowid order the history's recency.
     nonisolated private static let nextRowID = "(SELECT COALESCE(MAX(rowid), 0) + 1 FROM items)"
 
@@ -295,6 +332,26 @@ final class ClipboardStore {
     @ObservationIgnored private var pinStmt: OpaquePointer?
     @ObservationIgnored private var staleImagesStmt: OpaquePointer?
     @ObservationIgnored private var deleteStaleStmt: OpaquePointer?
+    @ObservationIgnored private var textByIDStmt: OpaquePointer?
+
+    /// A main-connection write another connection's lock turned away, replayed in order.
+    private enum PendingWrite {
+        case insert(ClipboardItem)
+        case remove(ClipboardItem)
+        case pin(UUID, at: Date)
+        case reinsert(ClipboardItem)
+        case clearUnpinned
+        case extractedText(String, for: UUID, generation: UUID)
+        case extractionFailure(UUID, generation: UUID, retryAt: Date)
+    }
+
+    /// Oldest first; `items` already shows each, so none may be dropped while the store is open.
+    @ObservationIgnored private var pendingWrites: [PendingWrite] = []
+    @ObservationIgnored private var writeRetryTask: Task<Void, Never>?
+    /// A `load` that found writes still queued, run once they land.
+    @ObservationIgnored private var reloadAfterWrites = false
+
+    var hasPendingWrites: Bool { !pendingWrites.isEmpty }
 
     /// `directory` defaults to the per-channel store; a suite passes a throwaway one.
     init(directory: URL? = nil, opensDatabase: Bool = true) {
@@ -308,14 +365,20 @@ final class ClipboardStore {
     func open() {
         guard db == nil else { return }
         try? FileManager.default.createDirectory(at: imagesDir, withIntermediateDirectories: true)
-        if openDatabase() { return }
+        if openDatabase() { return resumeKeptWrites() }
         // Captured, not authored: discard a corrupt or outdated database and start over.
-        closeDatabase()
+        closeDatabase(landing: false)
         for suffix in ["", "-wal", "-shm"] {
             try? FileManager.default.removeItem(atPath: dbURL.path + suffix)
         }
         wasRebuilt = true
-        if !openDatabase() { closeDatabase() }
+        if openDatabase() { resumeKeptWrites() } else { closeDatabase(landing: false) }
+    }
+
+    /// Writes a close could not land are retried as soon as the file is open again.
+    private func resumeKeptWrites() {
+        guard !pendingWrites.isEmpty, !flushPendingWrites() else { return }
+        scheduleWriteRetry()
     }
 
     var isOpen: Bool { db != nil }
@@ -344,13 +407,19 @@ final class ClipboardStore {
     }
 
     func load() {
+        // A queued write lands first, or the reload would drop a capture `items` already shows.
+        guard flushPendingWrites() else {
+            reloadAfterWrites = true
+            return
+        }
+        reloadAfterWrites = false
         invalidateSearch()
         extractionGeneration = UUID()
         guard let stmt = loadStmt else { return }
         sqlite3_bind_int64(stmt, 1, windowFloor())
         var loaded: [ClipboardItem] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
-            if let item = Self.row(stmt) { loaded.append(item) }
+            if let item = Self.row(stmt, previewing: true) { loaded.append(item) }
         }
         sqlite3_reset(stmt)
         sqlite3_clear_bindings(stmt)
@@ -376,7 +445,12 @@ final class ClipboardStore {
     }
 
     func addText(_ text: String, sourceBundleID: String?) {
-        if items.first?.kind == .text, items.first?.text == text { return }
+        // The preview rules out most copies before a long entry's stored text is read back.
+        if let first = items.first, first.kind == .text,
+            first.text == ClipboardItem.preview(of: text.utf8) ?? text, fullText(of: first) == text
+        {
+            return
+        }
         insert(ClipboardItem(text: text, sourceBundleID: sourceBundleID))
     }
 
@@ -386,22 +460,20 @@ final class ClipboardStore {
         if paths.count == 1, items.first?.kind == .file, items.first?.text == paths[0] { return }
         for path in paths {
             let item = ClipboardItem(filePath: path, sourceBundleID: sourceBundleID)
-            if let stmt = insertStmt { Self.bindAndInsert(stmt, item) }
+            perform(.insert(item))
             items.insert(item, at: 0)
             trimWindow()
         }
         prune()
     }
 
-    func addImage(_ data: Data, sourceBundleID: String?, capture: UUID) {
-        guard capture == captureGeneration else { return }
-        let url = imagesDir.appendingPathComponent(UUID().uuidString + ".png")
-        let item = ClipboardItem(imagePath: url.path, sourceBundleID: sourceBundleID)
-        // The blob write is multi-MB I/O; only the row insert returns to the main actor.
-        Task.detached(priority: .utility) { [weak self] in
-            guard (try? data.write(to: url, options: .atomic)) != nil else { return }
-            await self?.insertCapture(item, from: capture)
-        }
+    func newImageBlobURL() -> URL {
+        imagesDir.appendingPathComponent(UUID().uuidString + ".png")
+    }
+
+    /// Takes ownership of a blob written to a `newImageBlobURL()`: a stale capture deletes it.
+    func landImage(at url: URL, sourceBundleID: String?, capture: UUID) {
+        insertCapture(ClipboardItem(imagePath: url.path, sourceBundleID: sourceBundleID), from: capture)
     }
 
     private func insertCapture(_ item: ClipboardItem, from capture: UUID) {
@@ -446,7 +518,8 @@ final class ClipboardStore {
     func updateText(_ text: String, of item: ClipboardItem) throws(UpdateError) -> ClipboardItem? {
         guard item.kind == .text else { return nil }
         guard text.count <= Self.maxTextLength else { throw .tooLong }
-        guard let stmt = prepare("UPDATE items SET text = ?1 WHERE id = ?2") else {
+        // Not queued: an edit behind a lock fails visibly, which its caller reports.
+        guard flushPendingWrites(), let stmt = prepare("UPDATE items SET text = ?1 WHERE id = ?2") else {
             throw .writeFailed
         }
         defer { sqlite3_finalize(stmt) }
@@ -458,7 +531,8 @@ final class ClipboardStore {
         let current = index.map { items[$0] } ?? item
         let edited = ClipboardItem(
             id: current.id, kind: .text, text: text, imagePath: nil, createdAt: current.createdAt,
-            sourceBundleID: current.sourceBundleID, pinnedAt: current.pinnedAt)
+            sourceBundleID: current.sourceBundleID, pinnedAt: current.pinnedAt
+        ).previewed
         if let index {
             items[index] = edited
         } else {
@@ -471,14 +545,8 @@ final class ClipboardStore {
 
     func remove(_ item: ClipboardItem) {
         textSearchMatches.removeAll { $0.id == item.id }
-        if let stmt = deleteByIDStmt {
-            sqlite3_bind_text(stmt, 1, item.id.uuidString, -1, SQLITE_TRANSIENT)
-            sqlite3_step(stmt)
-            sqlite3_reset(stmt)
-            sqlite3_clear_bindings(stmt)
-        }
+        perform(.remove(item))
         items.removeAll { $0.id == item.id }
-        deleteBlob(item)
     }
 
     /// A pin is a deliberate keep, so it outlives the bulk clear; `remove` is the way to drop one.
@@ -486,21 +554,7 @@ final class ClipboardStore {
         invalidateSearch()
         extractionGeneration = UUID()
         captureGeneration = UUID()
-        // RETURNING hands back the deleted blobs in the same pass, so no separate SELECT is needed.
-        if db != nil,
-            let stmt = prepare("DELETE FROM items WHERE pinned_at IS NULL RETURNING image_path")
-        {
-            var orphaned: [String] = []
-            while sqlite3_step(stmt) == SQLITE_ROW {
-                if let path = Self.columnString(stmt, 0), owns(path) { orphaned.append(path) }
-            }
-            sqlite3_finalize(stmt)
-            if !orphaned.isEmpty {
-                Task.detached(priority: .utility) {
-                    for path in orphaned { Self.removeBlob(atPath: path) }
-                }
-            }
-        }
+        if db != nil { perform(.clearUnpinned) }
         // Every pinned row is resident however old, so the window stays whole without a reload.
         items = items.filter(\.isPinned)
     }
@@ -523,7 +577,8 @@ final class ClipboardStore {
     }
 
     func nextExtractionItem(now: Date = Date()) -> ClipboardItem? {
-        guard textSearchEnabled else { return nil }
+        // A queued result's item would be recognized again; the drain reschedules the indexer.
+        guard textSearchEnabled, pendingWrites.isEmpty else { return nil }
         guard
             let stmt = prepare(
                 """
@@ -537,7 +592,7 @@ final class ClipboardStore {
         else { return nil }
         defer { sqlite3_finalize(stmt) }
         sqlite3_bind_double(stmt, 1, now.timeIntervalSince1970)
-        return sqlite3_step(stmt) == SQLITE_ROW ? Self.row(stmt) : nil
+        return sqlite3_step(stmt) == SQLITE_ROW ? Self.row(stmt, previewing: false) : nil
     }
 
     var nextExtractionRetry: Date? {
@@ -553,43 +608,13 @@ final class ClipboardStore {
     }
 
     func recordExtractionFailure(for item: ClipboardItem, generation: UUID, retryAt: Date) {
-        guard textSearchEnabled, generation == extractionGeneration,
-            let stmt = prepare(
-                """
-                INSERT INTO item_text_failures(item_id, attempts, retry_at)
-                SELECT id, 1, ?2 FROM items WHERE id = ?1
-                ON CONFLICT(item_id) DO UPDATE SET attempts = attempts + 1, retry_at = excluded.retry_at
-                """)
-        else { return }
-        defer { sqlite3_finalize(stmt) }
-        sqlite3_bind_text(stmt, 1, item.id.uuidString, -1, SQLITE_TRANSIENT)
-        sqlite3_bind_double(stmt, 2, retryAt.timeIntervalSince1970)
-        sqlite3_step(stmt)
+        perform(.extractionFailure(item.id, generation: generation, retryAt: retryAt))
     }
 
-    /// Selects the row rather than naming it, so an item deleted mid-recognition stays deleted.
+    /// False when nothing was stored, or when the write is queued behind another connection's lock.
     @discardableResult
     func setExtractedText(_ text: String, for item: ClipboardItem, generation: UUID) -> Bool {
-        guard textSearchEnabled, generation == extractionGeneration,
-            let stmt = prepare(
-                """
-                INSERT OR IGNORE INTO item_text(item_id, text)
-                SELECT id, ?2 FROM items WHERE id = ?1 AND kind IN ('image', 'file')
-                """)
-        else { return false }
-        sqlite3_bind_text(stmt, 1, item.id.uuidString, -1, SQLITE_TRANSIENT)
-        sqlite3_bind_text(stmt, 2, text, -1, SQLITE_TRANSIENT)
-        let stored = sqlite3_step(stmt) == SQLITE_DONE && sqlite3_changes(db) > 0
-        sqlite3_finalize(stmt)
-        guard stored else { return false }
-        if let stmt = prepare("DELETE FROM item_text_failures WHERE item_id = ?1") {
-            sqlite3_bind_text(stmt, 1, item.id.uuidString, -1, SQLITE_TRANSIENT)
-            sqlite3_step(stmt)
-            sqlite3_finalize(stmt)
-        }
-        invalidateSearch(preservingMatches: true)
-        searchRevision += 1
-        return true
+        perform(.extractedText(text, for: item.id, generation: generation)) == true
     }
 
     /// Only an owned blob is immutable and ours, so only it may grow downscaled copies.
@@ -607,7 +632,30 @@ final class ClipboardStore {
         else { return nil }
         defer { sqlite3_finalize(stmt) }
         sqlite3_bind_text(stmt, 1, id.uuidString, -1, SQLITE_TRANSIENT)
-        return sqlite3_step(stmt) == SQLITE_ROW ? Self.row(stmt) : nil
+        return sqlite3_step(stmt) == SQLITE_ROW ? Self.row(stmt, previewing: false) : nil
+    }
+
+    /// The whole text: `items` and search answers hold a long entry's preview, so paste,
+    /// preview, edit and drag read it back by id. Nil once the row is gone.
+    func fullText(of item: ClipboardItem) -> String? {
+        guard item.isTruncated else { return item.text }
+        // A capture still queued behind another connection's lock has no row to read back yet.
+        for case .insert(let waiting) in pendingWrites where waiting.id == item.id {
+            return waiting.text
+        }
+        guard let stmt = textByIDStmt else { return nil }
+        defer {
+            sqlite3_reset(stmt)
+            sqlite3_clear_bindings(stmt)
+        }
+        sqlite3_bind_text(stmt, 1, item.id.uuidString, -1, SQLITE_TRANSIENT)
+        return sqlite3_step(stmt) == SQLITE_ROW ? Self.columnString(stmt, 0) : nil
+    }
+
+    /// `item` carrying its whole text, or nil once its row is gone.
+    func resolved(_ item: ClipboardItem) -> ClipboardItem? {
+        guard item.isTruncated else { return item }
+        return fullText(of: item).map(item.with(fullText:))
     }
 
     func imageURL(for item: ClipboardItem) -> URL? {
@@ -656,7 +704,7 @@ final class ClipboardStore {
     private func unfiltered(_ q: String, filter: ClipboardFilter) -> [ClipboardItem] {
         guard !q.isEmpty else { return orderedItems }
         // Pins are matched in memory: all resident, and the LIMIT would otherwise drop one.
-        let ordinary = pinnedItems.filter { $0.matches(q) } + runSearch(q).filter { !$0.isPinned }
+        let ordinary = pinnedItems.filter { matches($0, q) } + runSearch(q).filter { !$0.isPinned }
         guard !textSearchMatches.isEmpty else { return ordinary }
         let ordinaryIDs = Set(ordinary.map(\.id))
         let additional = textSearchMatches.filter { !ordinaryIDs.contains($0.id) }
@@ -678,7 +726,7 @@ final class ClipboardStore {
         var results: [ClipboardItem] = []
         var status = sqlite3_step(stmt)
         while status == SQLITE_ROW {
-            if let item = Self.row(stmt) { results.append(item) }
+            if let item = Self.row(stmt, previewing: true) { results.append(item) }
             status = sqlite3_step(stmt)
         }
         sqlite3_reset(stmt)
@@ -794,7 +842,7 @@ final class ClipboardStore {
         var matches: [ClipboardItem] = []
         var unpinned = 0
         while !Task.isCancelled, sqlite3_step(stmt) == SQLITE_ROW {
-            guard let item = row(stmt) else { continue }
+            guard let item = row(stmt, previewing: true) else { continue }
             if let residentIDs, !residentIDs.contains(item.id) { continue }
             if isShort || item.isPinned,
                 columnString(stmt, 7)?.localizedCaseInsensitiveContains(query) != true
@@ -811,7 +859,17 @@ final class ClipboardStore {
     // MARK: - Private
 
     private func fallbackSearch(_ q: String) -> [ClipboardItem] {
-        items.filter { $0.matches(q) }
+        items.filter { matches($0, q) }
+    }
+
+    /// A preview's own hit is not trusted either: its cut can split what the whole text joins.
+    private func matches(_ item: ClipboardItem, _ q: String) -> Bool {
+        guard item.isTruncated else { return item.matches(q) }
+        // All but the preview's last character is the whole text's own; only the cut can mislead.
+        if let preview = item.text, String(preview.dropLast()).localizedCaseInsensitiveContains(q) {
+            return true
+        }
+        return fullText(of: item)?.localizedCaseInsensitiveContains(q) ?? false
     }
 
     private var orderedItems: [ClipboardItem] {
@@ -833,14 +891,8 @@ final class ClipboardStore {
     private func pin(_ item: ClipboardItem) {
         let stamp = Date()
         let current = items.first { $0.id == item.id } ?? item
-        let pinned = current.with(pinnedAt: stamp)
-        if let stmt = pinStmt {
-            sqlite3_bind_double(stmt, 1, stamp.timeIntervalSince1970)
-            sqlite3_bind_text(stmt, 2, item.id.uuidString, -1, SQLITE_TRANSIENT)
-            sqlite3_step(stmt)
-            sqlite3_reset(stmt)
-            sqlite3_clear_bindings(stmt)
-        }
+        let pinned = current.with(pinnedAt: stamp).previewed
+        perform(.pin(item.id, at: stamp))
         if let index = items.firstIndex(where: { $0.id == item.id }) {
             items[index] = pinned
         } else {
@@ -857,24 +909,10 @@ final class ClipboardStore {
 
     /// Rewrites the row under the same id so it leads; a delete would take its derived text too.
     private func reinsert(_ updated: ClipboardItem) {
-        if let stmt = prepare(
-            """
-            UPDATE items SET rowid = \(Self.nextRowID), created_at = ?1, pinned_at = ?2 WHERE id = ?3
-            """)
-        {
-            sqlite3_bind_double(stmt, 1, updated.createdAt.timeIntervalSince1970)
-            if let stamp = updated.pinnedAt {
-                sqlite3_bind_double(stmt, 2, stamp.timeIntervalSince1970)
-            } else {
-                sqlite3_bind_null(stmt, 2)
-            }
-            sqlite3_bind_text(stmt, 3, updated.id.uuidString, -1, SQLITE_TRANSIENT)
-            sqlite3_step(stmt)
-            sqlite3_finalize(stmt)
-        }
+        perform(.reinsert(updated))
         // Array ops also cover items surfaced by FTS from beyond the in-memory window.
         items.removeAll { $0.id == updated.id }
-        items.insert(updated, at: 0)
+        items.insert(updated.previewed, at: 0)
         trimWindow()
     }
 
@@ -886,14 +924,202 @@ final class ClipboardStore {
     }
 
     private func insert(_ item: ClipboardItem) {
-        if let stmt = insertStmt { Self.bindAndInsert(stmt, item) }
-        items.insert(item, at: 0)
+        perform(.insert(item))
+        items.insert(item.previewed, at: 0)
         trimWindow()
         prune()
     }
 
+    /// Runs `write` now, or queues it behind the writes already waiting so they land in order.
+    /// Nil when it waits; otherwise whether it changed a row.
     @discardableResult
-    nonisolated private static func bindAndInsert(_ stmt: OpaquePointer, _ item: ClipboardItem) -> Bool {
+    private func perform(_ write: PendingWrite) -> Bool? {
+        if pendingWrites.isEmpty, let changed = execute(write) { return changed }
+        pendingWrites.append(write)
+        scheduleWriteRetry()
+        return nil
+    }
+
+    /// Lands every queued write in order; false while another connection still holds the lock.
+    @discardableResult
+    func flushPendingWrites() -> Bool {
+        while let next = pendingWrites.first {
+            guard execute(next) != nil else { return false }
+            pendingWrites.removeFirst()
+        }
+        return true
+    }
+
+    /// For quitting, which closes nothing: the queue lives only in memory, so this waits out another
+    /// connection's lock as long as a close would. False if the lock outlasted that wait.
+    @discardableResult
+    func landPendingWritesBeforeExit() -> Bool {
+        guard !pendingWrites.isEmpty else { return true }
+        guard db == nil else { return landWaitingOutLock() }
+        // A close the lock outlasted kept its writes; the file opens once more to land them.
+        guard openDatabase() else {
+            closeDatabase(landing: false)
+            return false
+        }
+        let landed = landWaitingOutLock()
+        closeDatabase(landing: false)
+        return landed
+    }
+
+    private func landWaitingOutLock() -> Bool {
+        guard let db else { return pendingWrites.isEmpty }
+        sqlite3_busy_timeout(db, Self.busyTimeout)
+        defer { sqlite3_busy_timeout(db, Self.mainBusyTimeout) }
+        return flushPendingWrites()
+    }
+
+    private func scheduleWriteRetry() {
+        guard writeRetryTask == nil else { return }
+        writeRetryTask = Task { [weak self] in
+            repeat {
+                do {
+                    try await Task.sleep(for: Self.writeRetryInterval, tolerance: .milliseconds(100))
+                } catch { return }
+            } while self?.retryPendingWrites() == false
+        }
+    }
+
+    /// True once the queue is empty, or the store has closed and dropped it.
+    private func retryPendingWrites() -> Bool {
+        guard let db else { return true }
+        // Only tries the lock: waiting here would hold main on every tick of a long import.
+        sqlite3_busy_timeout(db, 0)
+        let landed = flushPendingWrites()
+        sqlite3_busy_timeout(db, Self.mainBusyTimeout)
+        guard landed else { return false }
+        writeRetryTask = nil
+        if reloadAfterWrites {
+            load()
+        } else {
+            // Rows landed that the text indexer has not seen; `items` itself already showed them.
+            onItemsChanged?()
+        }
+        return true
+    }
+
+    /// Nil when another connection's lock turned it away; otherwise whether it changed a row.
+    private func execute(_ write: PendingWrite) -> Bool? {
+        switch write {
+        case .insert(let item):
+            guard let stmt = insertStmt else { return false }
+            return Self.landed(Self.bindAndInsert(stmt, item))
+        case .remove(let item):
+            guard let stmt = deleteByIDStmt else {
+                deleteBlob(item)
+                return false
+            }
+            sqlite3_bind_text(stmt, 1, item.id.uuidString, -1, SQLITE_TRANSIENT)
+            let result = sqlite3_step(stmt)
+            sqlite3_reset(stmt)
+            sqlite3_clear_bindings(stmt)
+            guard let changed = Self.landed(result) else { return nil }
+            deleteBlob(item)
+            return changed
+        case .pin(let id, let stamp):
+            guard let stmt = pinStmt else { return false }
+            sqlite3_bind_double(stmt, 1, stamp.timeIntervalSince1970)
+            sqlite3_bind_text(stmt, 2, id.uuidString, -1, SQLITE_TRANSIENT)
+            let result = sqlite3_step(stmt)
+            sqlite3_reset(stmt)
+            sqlite3_clear_bindings(stmt)
+            return Self.landed(result)
+        case .reinsert(let updated):
+            guard
+                let stmt = prepare(
+                    """
+                    UPDATE items SET rowid = \(Self.nextRowID), created_at = ?1, pinned_at = ?2
+                    WHERE id = ?3
+                    """)
+            else { return false }
+            defer { sqlite3_finalize(stmt) }
+            sqlite3_bind_double(stmt, 1, updated.createdAt.timeIntervalSince1970)
+            if let stamp = updated.pinnedAt {
+                sqlite3_bind_double(stmt, 2, stamp.timeIntervalSince1970)
+            } else {
+                sqlite3_bind_null(stmt, 2)
+            }
+            sqlite3_bind_text(stmt, 3, updated.id.uuidString, -1, SQLITE_TRANSIENT)
+            return Self.landed(sqlite3_step(stmt))
+        case .clearUnpinned:
+            return clearUnpinnedRows()
+        case .extractedText(let text, let id, let generation):
+            return storeExtractedText(text, for: id, generation: generation)
+        case .extractionFailure(let id, let generation, let retryAt):
+            guard textSearchEnabled, generation == extractionGeneration,
+                let stmt = prepare(
+                    """
+                    INSERT INTO item_text_failures(item_id, attempts, retry_at)
+                    SELECT id, 1, ?2 FROM items WHERE id = ?1
+                    ON CONFLICT(item_id) DO UPDATE SET attempts = attempts + 1, retry_at = excluded.retry_at
+                    """)
+            else { return false }
+            defer { sqlite3_finalize(stmt) }
+            sqlite3_bind_text(stmt, 1, id.uuidString, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_double(stmt, 2, retryAt.timeIntervalSince1970)
+            return Self.landed(sqlite3_step(stmt))
+        }
+    }
+
+    /// Nil for a lock another connection holds; else whether the statement finished.
+    nonisolated private static func landed(_ result: Int32) -> Bool? {
+        result & 0xFF == SQLITE_BUSY ? nil : result == SQLITE_DONE
+    }
+
+    /// RETURNING hands back the deleted blobs in the same pass, so no separate SELECT is needed.
+    private func clearUnpinnedRows() -> Bool? {
+        guard let stmt = prepare("DELETE FROM items WHERE pinned_at IS NULL RETURNING image_path")
+        else { return false }
+        defer { sqlite3_finalize(stmt) }
+        var orphaned: [String] = []
+        var result = sqlite3_step(stmt)
+        while result == SQLITE_ROW {
+            if let path = Self.columnString(stmt, 0), owns(path) { orphaned.append(path) }
+            result = sqlite3_step(stmt)
+        }
+        guard let changed = Self.landed(result) else { return nil }
+        if !orphaned.isEmpty {
+            Task.detached(priority: .utility) {
+                for path in orphaned { Self.removeBlob(atPath: path) }
+            }
+        }
+        return changed
+    }
+
+    /// Selects the row rather than naming it, so an item deleted mid-recognition stays deleted.
+    private func storeExtractedText(_ text: String, for id: UUID, generation: UUID) -> Bool? {
+        guard textSearchEnabled, generation == extractionGeneration,
+            let stmt = prepare(
+                """
+                INSERT OR IGNORE INTO item_text(item_id, text)
+                SELECT id, ?2 FROM items WHERE id = ?1 AND kind IN ('image', 'file')
+                """)
+        else { return false }
+        sqlite3_bind_text(stmt, 1, id.uuidString, -1, SQLITE_TRANSIENT)
+        sqlite3_bind_text(stmt, 2, text, -1, SQLITE_TRANSIENT)
+        let result = sqlite3_step(stmt)
+        let stored = result == SQLITE_DONE && sqlite3_changes(db) > 0
+        sqlite3_finalize(stmt)
+        guard Self.landed(result) != nil else { return nil }
+        guard stored else { return false }
+        // Best effort: a failure row left behind costs one idle recheck, never a new recognition.
+        if let stmt = prepare("DELETE FROM item_text_failures WHERE item_id = ?1") {
+            sqlite3_bind_text(stmt, 1, id.uuidString, -1, SQLITE_TRANSIENT)
+            sqlite3_step(stmt)
+            sqlite3_finalize(stmt)
+        }
+        invalidateSearch(preservingMatches: true)
+        searchRevision += 1
+        return true
+    }
+
+    /// The step's result code, so a caller can tell a lock another connection holds from a failure.
+    @discardableResult
+    nonisolated private static func bindAndInsert(_ stmt: OpaquePointer, _ item: ClipboardItem) -> Int32 {
         sqlite3_bind_text(stmt, 1, item.id.uuidString, -1, SQLITE_TRANSIENT)
         sqlite3_bind_text(stmt, 2, item.kind.rawValue, -1, SQLITE_TRANSIENT)
         if let text = item.text {
@@ -917,10 +1143,10 @@ final class ClipboardStore {
         } else {
             sqlite3_bind_null(stmt, 7)
         }
-        let inserted = sqlite3_step(stmt) == SQLITE_DONE
+        let result = sqlite3_step(stmt)
         sqlite3_reset(stmt)
         sqlite3_clear_bindings(stmt)
-        return inserted
+        return result
     }
 
     private func owns(_ path: String) -> Bool {
@@ -935,7 +1161,8 @@ final class ClipboardStore {
     private func prune() {
         let cutoff = Date().addingTimeInterval(-maxAge)
         textSearchMatches.removeAll { $0.createdAt < cutoff && !$0.isPinned }
-        if let imagesStmt = staleImagesStmt, let deleteStmt = deleteStaleStmt {
+        // Skipped while writes are queued: the lock is taken, and the next insert or load prunes.
+        if pendingWrites.isEmpty, let imagesStmt = staleImagesStmt, let deleteStmt = deleteStaleStmt {
             sqlite3_bind_double(imagesStmt, 1, cutoff.timeIntervalSince1970)
             var staleOwnedPaths: [String] = []
             while sqlite3_step(imagesStmt) == SQLITE_ROW {
@@ -947,15 +1174,16 @@ final class ClipboardStore {
             sqlite3_reset(imagesStmt)
             sqlite3_clear_bindings(imagesStmt)
             sqlite3_bind_double(deleteStmt, 1, cutoff.timeIntervalSince1970)
-            sqlite3_step(deleteStmt)
-            if sqlite3_changes(db) > 0 {
+            let deleted = sqlite3_step(deleteStmt) == SQLITE_DONE
+            if deleted, sqlite3_changes(db) > 0 {
                 invalidateSearch(preservingMatches: true)
                 searchRevision += 1
             }
             sqlite3_reset(deleteStmt)
             sqlite3_clear_bindings(deleteStmt)
             // A retention cut can strand hundreds of files, so delete them off the main actor.
-            if !staleOwnedPaths.isEmpty {
+            // Only once their rows are gone: a locked delete must not leave rows without blobs.
+            if deleted, !staleOwnedPaths.isEmpty {
                 Task.detached(priority: .utility) {
                     for path in staleOwnedPaths { Self.removeBlob(atPath: path) }
                 }
@@ -986,7 +1214,7 @@ final class ClipboardStore {
                 == SQLITE_OK,
             sqlite3_exec(db, Self.schema, nil, nil, nil) == SQLITE_OK
         else { return false }
-        sqlite3_busy_timeout(db, Self.busyTimeout)
+        sqlite3_busy_timeout(db, Self.mainBusyTimeout)
         insertStmt = prepare(Self.insertSQL)
         // Two indexed branches, deliberately not one OR. See docs/features/clipboard.md#store.
         loadStmt = prepare(
@@ -1016,9 +1244,10 @@ final class ClipboardStore {
             WHERE created_at < ? AND pinned_at IS NULL AND image_path IS NOT NULL
             """)
         deleteStaleStmt = prepare("DELETE FROM items WHERE created_at < ? AND pinned_at IS NULL")
+        textByIDStmt = prepare("SELECT text FROM items WHERE id = ?")
         return insertStmt != nil && loadStmt != nil && windowFloorStmt != nil && searchStmt != nil
             && deleteByIDStmt != nil && pinStmt != nil && staleImagesStmt != nil
-            && deleteStaleStmt != nil
+            && deleteStaleStmt != nil && textByIDStmt != nil
     }
 
     private func prepare(_ sql: String) -> OpaquePointer? {
@@ -1031,10 +1260,17 @@ final class ClipboardStore {
         return stmt
     }
 
-    private func closeDatabase() {
+    /// Writes the lock still turns away are kept, not dropped: `items` already showed them, and a
+    /// Delete All or removal that vanished would bring erased rows back. The next open or quit lands them.
+    private func closeDatabase(landing: Bool = true) {
+        writeRetryTask?.cancel()
+        writeRetryTask = nil
+        reloadAfterWrites = false
+        // The last try waits as long as an off-main writer would.
+        if landing, !pendingWrites.isEmpty { _ = landWaitingOutLock() }
         [
             insertStmt, loadStmt, windowFloorStmt, searchStmt, deleteByIDStmt, pinStmt,
-            staleImagesStmt, deleteStaleStmt
+            staleImagesStmt, deleteStaleStmt, textByIDStmt
         ].forEach { sqlite3_finalize($0) }
         insertStmt = nil
         loadStmt = nil
@@ -1044,6 +1280,7 @@ final class ClipboardStore {
         pinStmt = nil
         staleImagesStmt = nil
         deleteStaleStmt = nil
+        textByIDStmt = nil
         sqlite3_close_v2(db)
         db = nil
     }
@@ -1124,7 +1361,7 @@ final class ClipboardStore {
     nonisolated private static func upsertRows(_ items: [ClipboardItem], in db: OpaquePointer?) -> Bool {
         guard let stmt = prepare(upsertSQL, in: db) else { return false }
         defer { sqlite3_finalize(stmt) }
-        return items.allSatisfy { bindAndInsert(stmt, $0) }
+        return items.allSatisfy { bindAndInsert(stmt, $0) == SQLITE_DONE }
     }
 
     nonisolated private static func resequence(_ db: OpaquePointer?, since date: Date) -> Bool {
@@ -1242,21 +1479,30 @@ final class ClipboardStore {
         defer { sqlite3_finalize(stmt) }
         var result = sqlite3_step(stmt)
         while result == SQLITE_ROW {
-            if let item = row(stmt) { body(item) }
+            if let item = row(stmt, previewing: false) { body(item) }
             result = sqlite3_step(stmt)
         }
         return result == SQLITE_DONE
     }
 
-    nonisolated private static func row(_ stmt: OpaquePointer?) -> ClipboardItem? {
+    /// `previewing` decodes only a long text's preview, so the whole never becomes a `String`.
+    nonisolated private static func row(_ stmt: OpaquePointer?, previewing: Bool) -> ClipboardItem? {
         guard let idString = columnString(stmt, 0), let id = UUID(uuidString: idString),
             let kindString = columnString(stmt, 1),
             let kind = ClipboardItem.Kind(rawValue: kindString)
         else { return nil }
+        var text: String?
+        var isTruncated = false
+        if previewing, kind == .text, let ptr = sqlite3_column_text(stmt, 2) {
+            let bytes = UnsafeBufferPointer(start: ptr, count: Int(sqlite3_column_bytes(stmt, 2)))
+            text = ClipboardItem.preview(of: bytes)
+            isTruncated = text != nil
+        }
         return ClipboardItem(
-            id: id, kind: kind, text: columnString(stmt, 2), imagePath: columnString(stmt, 3),
+            id: id, kind: kind, text: text ?? columnString(stmt, 2), imagePath: columnString(stmt, 3),
             createdAt: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 4)),
-            sourceBundleID: columnString(stmt, 5), pinnedAt: columnDate(stmt, 6))
+            sourceBundleID: columnString(stmt, 5), pinnedAt: columnDate(stmt, 6),
+            isTruncated: isTruncated)
     }
 
     nonisolated private static func columnDate(_ stmt: OpaquePointer?, _ index: Int32) -> Date? {

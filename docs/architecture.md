@@ -125,9 +125,16 @@ time; the split is the boundary.
 Clipboard text recognition runs outside the process. `AppCore` owns the indexer;
 the stateless `ClipboardTextWorker` runs one bundled `ClipboardTextHelper` per item, from
 `Contents/Helpers`, and reaps it before returning. Vision's and PDFKit's allocations therefore belong
-to a process that exits, and the helper (which has no database, clipboard or settings access) is
-handed an input path and answers with bounded text down a pipe. Its `thumbnail` mode writes the
+to a process that exits, and the helper (which has no database or settings access) is handed an
+input path and answers with bounded text down a pipe. Its `thumbnail` mode writes the
 clipboard's downscaled image copies, so a full-size decode stays out of the app unless that fails.
+Its `html` mode reads a copied HTML fragment from stdin and answers with its plain text, so WebKit,
+which the HTML importer loads for good, never enters the app. Its `pasteboard-image` mode is the one
+that reads the clipboard: handed a board's name, the change count the poll saw and a blob path in the
+store's `images` folder, it writes that copy's image there as PNG and answers with nothing, so neither
+a screenshot's TIFF bytes, which the pasteboard copies three times and caches, nor its PNG enter the
+app on a poll. Its `image-png` mode writes TIFF bytes from stdin to a blob path as PNG, for the one
+copy a drain had to take off the board before Ehcast overwrote it.
 
 Dictation similarly runs its model adapters in a bundled helper, with bounded in-memory audio and
 text over pipes. The coordinator keeps microphone capture, UI and insertion in Ehcast; the model
@@ -336,7 +343,7 @@ Tinycast/
                     NotificationToken, AppPaths, Signposts, HealthTicker, Memo, ActivationPolicy,
                     PipeFraming, ProcessLink, ProcessDisplayName, LaunchedExecutable,
                     Images/, Compression/
-  Resources/        RaycastRuntime.generated.js, the embedded extension runtime
+  Resources/        RaycastRuntime.generated.js.gz, the embedded extension runtime (gzipped)
   Palette/          the palette shell: PalettePanel, PaletteWindowController, RootPaletteView,
                     the PaletteScreen protocol, PaletteCoordinator, PaletteState, PaletteMode
   Windows/          the non-palette AppKit surfaces: AppWindowController, Dialog/, HUD/, About/

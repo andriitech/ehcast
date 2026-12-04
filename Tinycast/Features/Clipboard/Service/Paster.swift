@@ -30,7 +30,7 @@ enum Paster {
     static func pastePlainText(
         _ item: ClipboardItem, store: ClipboardStore, previousApp: NSRunningApplication?
     ) -> Bool {
-        guard let text = item.plainText else { return false }
+        guard item.plainText != nil, let text = store.fullText(of: item) else { return false }
         pasteString(text, previousApp: previousApp)
         store.promote(item)
         return true
@@ -118,7 +118,7 @@ enum Paster {
     ) -> Bool {
         switch item.kind {
         case .text:
-            guard let text = item.text else { return false }
+            guard let text = store.fullText(of: item) else { return false }
             pb.clearContents()
             pb.declareTypes([.string, ClipboardManager.internalType], owner: nil)
             pb.setString(text, forType: .string)

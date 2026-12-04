@@ -102,6 +102,63 @@ struct MCPStdioTests {
         #expect(connection.status == .ready(tools: 2))
     }
 
+    /// The lookup can take seconds, and a save or sign-out that stops the server inside it wins.
+    @Test func aStopDuringTheCommandLookupLeavesNoServerRunning() async throws {
+        let stub = try await RecordedStub()
+        let entered = AsyncStream<Void>.makeStream()
+        let released = AsyncStream<Void>.makeStream()
+        let connection = MCPServerConnection(
+            server: stub.server, secrets: stub.secrets,
+            locate: { command, _ in
+                entered.continuation.yield()
+                for await _ in released.stream { break }
+                return URL(fileURLWithPath: command)
+            })
+        defer { connection.stop() }
+        let starting = Task { await connection.start() }
+        var lookups = entered.stream.makeAsyncIterator()
+        _ = await lookups.next()
+
+        connection.stop()
+        released.continuation.yield()
+        await starting.value
+
+        #expect(connection.status == .stopped)
+        #expect(!stub.wasLaunched, "the lookup's answer is never launched")
+        #expect(await stub.serverIsGone())
+    }
+
+    /// Nothing else holds the child, so whoever drops a transport without closing it ends it too.
+    @Test func aTransportDroppedWithoutClosingEndsItsServer() async throws {
+        let stub = try await RecordedStub()
+        var transport: MCPStdioTransport? = MCPStdioTransport(
+            command: stub.executable.path, arguments: [], environment: stub.secrets.environment,
+            searchEnvironment: [:], locate: { command, _ in URL(fileURLWithPath: command) })
+        try await transport?.connect()
+        _ = try await transport?.request("initialize", nil)
+        #expect(stub.wasLaunched)
+
+        transport = nil
+        #expect(await stub.serverIsGone())
+    }
+
+    /// The manager's start runs on a later turn, and a stopped connection reads as idle.
+    @Test func aStartTheManagerQueuedBeforeItStoppedNeverRuns() async throws {
+        let stub = try await RecordedStub()
+        let keychain = KeychainSecretStore(scope: "MCPStdioTests-\(UUID().uuidString)")
+        let manager = MCPServerManager(secrets: MCPSecretStore(keychain: keychain))
+        manager.reconcile([stub.server])
+        let connection = try #require(manager.connections[stub.server.id])
+        defer { connection.stop() }
+
+        manager.stop()
+        // Queued on the main actor after the manager's start, so that start has had its turn.
+        await Task { @MainActor in }.value
+
+        #expect(connection.status == .stopped)
+        #expect(!stub.wasLaunched)
+    }
+
     private func hasSettled(_ status: MCPServerStatus) -> Bool {
         switch status {
         case .ready, .failed: true
@@ -129,5 +186,57 @@ private final class StubServer {
             transport: .stdio(command: stub.executable.path, arguments: [], environmentKeys: []))
         connection = MCPServerConnection(
             server: server, secrets: MCPSecretStore.Secrets(environment: ["TC_MCP_MODE": mode]))
+    }
+}
+
+/// The stub behind a shell that records its pid, so a test can tell whether its server outlived it.
+@MainActor
+private final class RecordedStub {
+    let server: MCPServer
+    let executable: URL
+    let secrets = MCPSecretStore.Secrets(environment: ["TC_MCP_MODE": "normal"])
+    private let pidFile: URL
+    private let scratch: ScratchDirectory
+
+    init() async throws {
+        scratch = try ScratchDirectory("mcp-stdio")
+        let stub = try await NodeScript("MCP/mcp-stub.js", in: scratch, named: "tinycast-mcp-stub")
+        pidFile = scratch.url.appending(path: "server.pid")
+        // Beside the stub, so the launch's PATH still leads with the folder holding `node`.
+        executable = stub.executable.deletingLastPathComponent().appending(path: "recorded-stub")
+        let script = "#!/bin/sh\necho $$ > '\(pidFile.path)'\nexec '\(stub.executable.path)'\n"
+        try script.write(to: executable, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o755], ofItemAtPath: executable.path)
+        server = MCPServer(
+            name: "Stub", slug: "stub",
+            transport: .stdio(command: executable.path, arguments: [], environmentKeys: []))
+    }
+
+    var wasLaunched: Bool { pid != nil }
+
+    /// Closing stdin ends the stub at once, and SIGTERM follows a second later.
+    func serverIsGone(within limit: Duration = .seconds(5)) async -> Bool {
+        guard let pid else { return true }
+        let deadline = ContinuousClock.now + limit
+        while ContinuousClock.now < deadline {
+            if !Self.isRunning(pid) { return true }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return false
+    }
+
+    private var pid: pid_t? {
+        guard let text = try? String(contentsOf: pidFile, encoding: .utf8) else { return nil }
+        return pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// A zombie counts as gone: it runs no code and holds no pipe.
+    private static func isRunning(_ pid: pid_t) -> Bool {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0 else { return false }
+        return info.kp_proc.p_stat != SZOMB
     }
 }

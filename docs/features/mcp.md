@@ -210,6 +210,12 @@ so `didExit` drains the pipe before composing its message: what a server printed
 the only reason a reader will ever see. And pending calls are failed _before_ the owner is told,
 because the owner's own `close()` would otherwise overwrite the real reason with "not running".
 
+Nothing but the transport holds a server's child, so no path may drop one that is running. A
+`close()` during the command lookup marks the transport closed and `connect()` re-checks that after
+the await, as `CodexAppServerClient.checkNotStopped(since:)` does; a start that a `stop()` overtook
+closes its own transport on every early exit; the manager's queued start runs only for a connection
+it still holds, since a stopped one reads as idle; and an isolated `deinit` ends whatever is left.
+
 The command is found by `Platform/ExecutableLocator`, which asks a login shell first and only then
 walks PATH, the usual install prefixes and every nvm Node version: a GUI app inherits Finder's PATH,
 which has none of `npx`, `uvx` or `node` on it.

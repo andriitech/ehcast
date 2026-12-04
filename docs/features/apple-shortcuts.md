@@ -38,8 +38,12 @@ or a binding follows the shortcut rather than its old title. The entry id is
 `apple-shortcut:<uuid>`, with no bundle id, so shortcuts never share a `preferenceKey` with the
 Shortcuts app itself.
 
-The list is re-read whenever the launcher opens, the Settings pane appears, or the switch turns on.
-The tool answers in ~10 ms, so an overlapping request is simply dropped rather than queued. An
+The switch turning on always reads. A launcher open or the Settings pane appearing reads only when
+the library may have changed: the first time, once the last good read is
+`AppleShortcutCoordinator.rereadInterval` (5 minutes) old, after the user has left Shortcuts.app, or
+while Shortcuts.app is frontmost (the palette never activates, so it opens over the editor). Each
+read spawns the tool (~30 ms wall, ~5 ms CPU across the tool and `siriactionsd`), so reading on every
+summon was a process per open. An overlapping request is simply dropped rather than queued. An
 unchanged list publishes nothing.
 
 ## Sweeping deleted shortcuts

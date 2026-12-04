@@ -1,9 +1,10 @@
 // Adapted from Rooms (MIT): https://github.com/saragordic/rooms/blob/main/LICENSE
 import AppKit
+// `@preconcurrency` downgrades AX diagnostics: `kAX…` are mutable C globals, but constant.
 @preconcurrency import ApplicationServices
 
 /// Reads every window a room can hold, once: minimized ones and hidden apps' windows included.
-@MainActor
+/// The walk is nonisolated: entering a room sweeps off main; quitting sweeps on main to finish.
 enum RoomWindowSweep {
     /// A sweep walks every app, so one hung process must not cost the full messaging timeout.
     private static let sweepTimeout: Float = 0.2
@@ -12,6 +13,7 @@ enum RoomWindowSweep {
     /// Layer 0 is the normal window band; above it sit the menu bar, the Dock and overlays.
     private static let normalLayer = 0
 
+    /// Not `Sendable`: an off-main sweep hands its live handles over once, `sending`.
     struct Snapshot {
         var screens: [WindowLayoutScreen]
         /// `handle` is the index into this array, and the key into `elements`.
@@ -29,38 +31,64 @@ enum RoomWindowSweep {
         }
     }
 
+    /// Synchronous on main, for a caller that must finish before it returns, such as quitting.
+    @MainActor
     static func snapshot() -> Snapshot {
-        let geometry = AXGeometry(screens: NSScreen.screens)
-        let ranks = frontRanks()
-        var windows: [RoomLiveWindow] = []
-        var elements: [Int: WindowInventory.Element] = [:]
-        for app in WindowInventory.candidates() {
-            guard let bundleID = app.bundleIdentifier else { continue }
-            let application = AXWindowAccess.application(
-                for: app.processIdentifier, timeout: sweepTimeout)
-            for window in reportedWindows(of: application, app: app) {
-                AXUIElementSetMessagingTimeout(window, sweepTimeout)
-                let minimized = AXWindowAccess.bool(window, kAXMinimizedAttribute) == true
-                guard isRoomWindow(window, of: app, minimized: minimized),
-                    let frame = AXWindowAccess.frame(of: window),
-                    frame.width >= smallest.width, frame.height >= smallest.height
-                else { continue }
-                let handle = windows.count
-                let windowID = AXWindowAccess.windowID(of: window)
-                windows.append(
-                    RoomLiveWindow(
-                        handle: handle, bundleID: bundleID, appName: app.localizedName ?? bundleID,
-                        title: AXWindowAccess.string(window, kAXTitleAttribute) ?? "",
-                        windowID: windowID, frame: frame, isMinimized: minimized,
-                        isAppHidden: app.isHidden, frontRank: windowID.flatMap { ranks[$0] } ?? .max,
-                        appURL: app.bundleURL))
-                elements[handle] = WindowInventory.Element(
-                    bundleID: bundleID, app: app, application: application, window: window)
+        walk(WindowInventory.candidates(), screens: layoutScreens())
+    }
+
+    /// The same read with the walk off main: every AX read blocks on another app's IPC.
+    @MainActor
+    static func snapshotOffMain() async -> Snapshot {
+        await walkOffMain(WindowInventory.candidates(), screens: layoutScreens())
+    }
+
+    @MainActor
+    private static func layoutScreens() -> [WindowLayoutScreen] {
+        AXScreens.layoutScreens(geometry: AXGeometry(screens: NSScreen.screens))
+    }
+
+    @concurrent
+    private static func walkOffMain(
+        _ apps: [NSRunningApplication], screens: [WindowLayoutScreen]
+    ) async -> sending Snapshot {
+        walk(apps, screens: screens)
+    }
+
+    /// Never stops early on cancellation: a partial desk would plan, park and hide the wrong set.
+    static func walk(_ apps: [NSRunningApplication], screens: [WindowLayoutScreen]) -> Snapshot {
+        Signposts.interval("RoomWindowSweep.walk") {
+            let ranks = frontRanks()
+            var windows: [RoomLiveWindow] = []
+            var elements: [Int: WindowInventory.Element] = [:]
+            for app in apps {
+                guard let bundleID = app.bundleIdentifier else { continue }
+                let application = AXWindowAccess.application(
+                    for: app.processIdentifier, timeout: sweepTimeout)
+                for window in reportedWindows(of: application, app: app) {
+                    AXUIElementSetMessagingTimeout(window, sweepTimeout)
+                    let minimized = AXWindowAccess.bool(window, kAXMinimizedAttribute) == true
+                    guard isRoomWindow(window, of: app, minimized: minimized),
+                        let frame = AXWindowAccess.frame(of: window),
+                        frame.width >= smallest.width, frame.height >= smallest.height
+                    else { continue }
+                    let handle = windows.count
+                    let windowID = AXWindowAccess.windowID(of: window)
+                    windows.append(
+                        RoomLiveWindow(
+                            handle: handle, bundleID: bundleID,
+                            appName: app.localizedName ?? bundleID,
+                            title: AXWindowAccess.string(window, kAXTitleAttribute) ?? "",
+                            windowID: windowID, frame: frame, isMinimized: minimized,
+                            isAppHidden: app.isHidden,
+                            frontRank: windowID.flatMap { ranks[$0] } ?? .max,
+                            appURL: app.bundleURL))
+                    elements[handle] = WindowInventory.Element(
+                        bundleID: bundleID, app: app, application: application, window: window)
+                }
             }
+            return Snapshot(screens: screens, windows: windows, elements: elements)
         }
-        return Snapshot(
-            screens: AXScreens.layoutScreens(geometry: geometry), windows: windows,
-            elements: elements)
     }
 
     /// A web-based app can list no windows until asked through accessibility; ask, then stop.

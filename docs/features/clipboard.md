@@ -37,9 +37,18 @@
 - **Rowid order is the history's recency, synced rows included.** `applySynced` writes another
   Mac's entries on its own connection off the main actor, in one transaction, then moves every row
   from the earliest arrival on to fresh rowids in time order. Re-indexing FTS is what that costs,
-  about 70 µs a row, which is why it never runs on the main actor; the main connection's busy
-  timeout outlasts it, so a capture waits rather than failing. Anything that fails rolls the batch
-  back and comes back as ids to retry, and a removed row's blob is deleted only after the commit.
+  about 70 µs a row, which is why it never runs on the main actor. Anything that fails rolls the
+  batch back and comes back as ids to retry, and a removed row's blob is deleted only after the commit.
+- **Main never waits out another connection's write lock.** A sync merge or an import holds it on its
+  own connection, so the main connection's busy timeout is 50 ms, not the off-main writers' 5 s. A
+  capture, pin, promotion, removal, Clear History or recognition result it turns away is queued,
+  in order, behind any write already waiting, and `items` shows it at once. A 250 ms retry only tries
+  the lock; `load` lands the queue first or reruns once it drains, `fullText` answers a queued
+  capture from the queue, and both `close` and quitting (`landPendingWritesBeforeExit`, from
+  `AppCore.prepareForTermination`) wait up to the full 5 s once for the lock. What a lock held past
+  that still turns away is kept, not dropped, and lands at the next `open` or at quit (which opens
+  the file once more), so a Delete All made with the feature off cannot bring erased rows back. Retention
+  pruning is skipped while writes wait, and an edit fails visibly rather than queue.
 - **A link or an address is derived from the text, never persisted.** `ClipboardItem.Kind` holds
   only what capture can tell apart on the pasteboard (`text`, `image`, `file`), so improving the
   _classifier_ stays a code change rather than a database migration plus a backfill, while a new
@@ -62,6 +71,21 @@
 - **No recognition ever runs in the app process.** `ClipboardTextWorker` spawns one bundled
   `ClipboardTextHelper` per item and reaps it, which is the whole reason Vision's and PDFKit's
   allocations do not accumulate in Ehcast. The helper is handed a path and answers with text.
+- **No HTML is ever imported in the app process.** `NSAttributedString`'s HTML importer loads WebKit
+  for the rest of the process's life, so a copied HTML fragment goes down the helper's stdin in its
+  `html` mode and only the plain text comes back.
+- **A polled image's bytes are never read in the app process.** Reading a 5K TIFF screenshot off the
+  pasteboard costs about three copies of it, and AppKit caches one until the next copy: 170 MB at
+  peak and about 115 MB still in the footprint afterwards. The poll only checks that `.png` or
+  `.tiff` is present, and the helper's `pasteboard-image` mode reads that board, re-encodes a TIFF,
+  and writes the PNG straight to the blob path the store handed out: no image bytes come back over
+  the pipe, which used to leave about one PNG of freed memory in the footprint per copy. The one
+  exception is a drain before Ehcast writes the pasteboard: the helper refuses a board that has
+  moved on, so the drain takes the copy's raw bytes itself (one copy, freed after the write) as the
+  landing's fallback for when Ehcast's own write beats the helper to the board. A drained PNG is
+  written to the blob path off the main actor, and a TIFF goes to the helper's `image-png` mode,
+  which writes it there re-encoded. Only the landing records the copy, so it lands once whichever
+  read wins.
 
 ## Poll-based capture
 
@@ -75,8 +99,30 @@ falls through to the `.png`/`.tiff` branch untouched.
 **Rich text is the last resort.** A copy with no file URL, plain text or image, such as a web page's
 HTML-only Clipboard API write, is converted through `NSAttributedString`, RTF before HTML, and
 recorded as a plain text entry. It sits after the image branch because a browser's image copy
-carries an `<img>` fragment beside the pixels. The HTML importer runs WebKit on the main actor, so
-fragments over 256 KB are skipped to bound the stall.
+carries an `<img>` fragment beside the pixels. RTF converts on the poll: AppKit's own reader takes
+well under a millisecond. HTML goes to `ClipboardTextHelper` through
+`ClipboardTextWorker.plainText(fromHTML:)`, whose result lands like an image's, only if no clear or
+store close has moved `captureGeneration` meanwhile. Fragments over 256 KB are still skipped, and a
+helper that runs past 15 seconds is terminated and records nothing.
+
+**Copies land in the order they were made.** An HTML conversion takes 0.3 to 1.2 seconds and an
+image's helper read and blob write a moment too, so both land through `ClipboardManager`'s landing
+chain, and a copy the poll sees meanwhile (text, files, RTF, HTML or another image) waits behind
+them instead of landing first. Each conversion or read still starts at once; with nothing in
+flight, a text or file copy lands on the poll as before. `hasPendingCopies` and
+`landPendingCopies()` let a caller that reads history right after a drain wait for the chain.
+
+**An image is read by the helper, at the poll's own change count.** The poll takes a blob path
+from `ClipboardStore.newImageBlobURL()`, and
+`ClipboardTextWorker.writePNG(fromPasteboard:changeCount:to:)` hands the helper the board's name, the
+count the poll saw and that path. The helper refuses a board that has moved on, before or during its
+read, since those pixels belong to the next copy, which the next poll records; it then writes
+nothing. It writes the file in place rather than atomically, and exits 0 only once the whole file is
+down: a killed helper would strand an atomic write's temp file under a name nobody knows, while the
+landing knows the one path to remove. The row lands through `ClipboardStore.landImage(at:)`, which
+deletes the blob instead if `captureGeneration` moved meanwhile. A landing whose every read failed,
+or whose helper ran past 30 seconds, records nothing and removes the blob path itself, so no partial
+file is left behind, and the copy does not fall through to rich text.
 
 `ClipboardManager.fileURLs(on:volatileRoots:)` takes both the pasteboard and the roots as
 parameters, so `PasteboardTests` can drive an `NSPasteboard.withUniqueName()` and its own scratch
@@ -105,7 +151,14 @@ A ⌘C Ehcast sends to read a selection can't carry that marker, since the other
 between, and the restore's baseline keeps the copy from being recorded once it resumes.
 `TextInjector` refuses a second borrow while one is in flight, so the pause is never nested.
 
-`stop()` is the off switch: it drops the timer and the fast-user-switching observers, and clears the
+The timer stops while nobody can copy: another session is active (fast user switching), the screen
+is locked, or the displays sleep. Each is its own pause reason, so waking the display behind a lock
+keeps it stopped. Resuming from a lock or a sleep polls once straight away, which records a copy
+made just before it; resuming from another session re-baselines instead, since that copy was
+another user's. Every input is injected (board, workspace and distributed notification centers), so
+`PasteboardTests` drives the pauses without a real lock.
+
+`stop()` is the off switch: it drops the timer and the pause observers, and clears the
 `isCapturing` flag that `prepareForTinycastPasteboardMutation` reads, so a paste Ehcast performs
 itself no longer drains the pasteboard into history either.
 
@@ -120,6 +173,20 @@ again), so a reader who turns the feature off can still erase what it kept.
 blobs as loose PNG files, all under `~/Library/Application Support/<bundle-id>/`. The newest 1000 rows
 are mirrored in the observable `items` window; FTS search reaches older rows.
 
+**A long text is resident only as its preview.** `items` and every search answer hold at most
+`ClipboardItem.previewBytes` (2,048) of an entry's UTF-8, cut on a scalar boundary and marked
+`isTruncated`; the load query decodes only that much, so the rest never becomes a `String`. Without
+it a window of 32,000-character copies kept about 32 MB on the heap for the life of the app; with it
+the same window holds 2 MB. Anything that hands over or shows the text reads the whole back by id with
+`ClipboardStore.fullText(of:)` or `resolved(_:)`: `Paster` for paste, copy and plain text, the preview
+pane and its counts, Edit Entry, a row drag, and the snippet `{clipboard}` history. In-memory matching
+(pins, and queries under three characters) checks a truncated entry's preview first, less its last
+character (the cut can split a grapheme), and reads the whole text only when the preview misses, so a
+keystroke whose query the previews answer reads no stored text. 2,048 is the length `textForm` and `colorValue` stop scanning at, so a truncated entry is
+always plain prose and needs no reclassifying. A copy that repeats the newest entry compares previews
+first and reads the stored text back only when they agree. `item(id:)` and `forEachStoredItem` always
+return whole rows.
+
 **Application Support, not Caches.** `~/Library/Caches` is excluded from Time Machine and the system
 may reclaim it at any time without telling the app, so a history kept there survives neither a restore
 nor a full disk, while the retention setting offers **Forever** and a pin is an explicit act.
@@ -127,8 +194,8 @@ nor a full disk, while the retention setting offers **Forever** and a pin is an 
 A database that won't open is deleted and recreated (worst case the store degrades to session-only
 in-memory history).
 
-Image capture (TIFF→PNG re-encode + blob write) runs off the main actor via detached tasks; row
-inserts, original-text search, and pruning stay on the main actor.
+Image capture (pasteboard read and TIFF→PNG re-encode in `ClipboardTextHelper`, blob write in a
+detached task) stays off the main actor; row inserts, original-text search, and pruning stay on it.
 Image copy uses Foundation’s `mappedIfSafe` hint before publishing the original PNG, its file URL
 and marker. The file URL is what a terminal pastes, as the path, since it ignores image data; there
 is deliberately no `.string`, which a rich text field would take over the image.
@@ -405,7 +472,8 @@ Pins change five things:
   it. Original text on pinned rows is matched **in memory**
   rather than taken from the FTS result, since the statement's `LIMIT` could otherwise drop one out
   of a busy query's matches, which holds because every pinned row is resident in `items`, however
-  old (`load` fetches them all, and neither the window trim nor pruning drops one). OCR metadata
+  old (`load` fetches them all, and neither the window trim nor pruning drops one), a long one
+  matched against its stored text rather than its preview. OCR metadata
   for matching pins is queried separately off-main without the unpinned result limit.
 - **Unpinning re-recencies.** An unpinned row rejoins the history as its _newest_ entry rather than
   dropping back into the date bucket it came from, which would scroll the list out from under the
@@ -463,7 +531,15 @@ thing that renders a _content_ thumbnail for any type (a video's poster frame, a
 and with `representationTypes: .all` it falls back to the type icon itself, so every file paints
 something through one path. It copies `ImageThumbnail`'s shape exactly: two byte-bounded caches
 split at 128px, cost measured as the real bitmap footprint, and `purgePreviews()` called from
-`PaletteWindowController.hide()` beside the other two.
+`PaletteWindowController.hide()` beside the other two. QuickLook answers a type icon (an app, a
+folder, a text file) at twice the asked size and often at 16 bits per channel, 256–512 KB for a
+64pt row tile, so `fitting(_:within:)` redraws anything larger than the request into the asked box
+at 8 bits (64 KB); a content thumbnail already comes back at the asked size and is left alone.
+
+Both thumbnail caches keep their row tiles across a quick re-open, but not forever: two minutes
+after the palette hides (past the longest Pop to Root Search delay), `PaletteWindowController`
+calls `purgeRows()` on both, so an idle app does not hold up to 16 MB of tiles for a list nobody
+has open. The first open of the history after that redraws its visible tiles, as after a launch.
 
 **The player's teardown is the part with a lifetime to get wrong.** `orderOut` leaves the SwiftUI
 tree mounted, so `onDisappear` never fires on hide, which is exactly why `hide()` already has to
@@ -540,7 +616,10 @@ writes nothing, so the same press moves on to the next entry.
 
 **A press drains the poller before it writes**, through `prepareForTinycastPasteboardMutation`. A
 copy made inside the 0.5s poll interval would otherwise be overwritten unrecorded, and the walk
-would start one entry too old.
+would start one entry too old. An image copy is taken off the board in that drain rather than left
+to the helper, which would find the press's own write there instead. While an image or HTML copy is
+still landing, the press waits for `landPendingCopies()` before it walks, and a press made during
+that wait is dropped like one made while settling.
 
 **What keeps a walk going is the pasteboard count its own write left.** Any other count means the
 user copied since, and a pause of `PasteSequence.idleTimeout` (60s) since the last paste does the

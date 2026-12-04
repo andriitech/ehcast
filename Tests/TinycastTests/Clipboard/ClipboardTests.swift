@@ -1,6 +1,6 @@
 import AppKit
 import Foundation
-import Observation
+import SQLite3
 import Testing
 
 @testable import Tinycast
@@ -36,7 +36,7 @@ struct ClipboardTests {
         }
 
         func row(_ text: String) throws -> ClipboardItem {
-            try #require(store.items.first { $0.text == text })
+            try #require(store.items.first { store.fullText(of: $0) == text })
         }
 
         func pin(_ strings: String...) throws {
@@ -53,29 +53,24 @@ struct ClipboardTests {
         #expect(FileManager.default.fileExists(atPath: history.store.dbURL.path))
     }
 
-    @Test(.timeLimit(.minutes(1)))
-    func clearAndCloseRetireImageCapturesWhileAFreshCapturePersists() async throws {
+    @Test func clearAndCloseRetireImageCapturesAndTheirBlobsWhileAFreshCapturePersists() throws {
         let history = try History()
         let store = history.store
-        let data = Data("captured image".utf8)
 
         let beforeClear = store.captureGeneration
         store.clearAll()
-        store.addImage(data, sourceBundleID: nil, capture: beforeClear)
+        try landImage(in: store, capture: beforeClear)
         let beforeClose = store.captureGeneration
         store.close()
         store.open()
-        store.addImage(data, sourceBundleID: nil, capture: beforeClose)
+        try landImage(in: store, capture: beforeClose)
         #expect(store.items.isEmpty)
         let blobs = try FileManager.default.contentsOfDirectory(atPath: store.imagesDir.path)
         #expect(blobs.isEmpty)
 
-        store.addImage(data, sourceBundleID: nil, capture: store.captureGeneration)
+        try landImage(in: store, capture: store.captureGeneration)
         store.clearAll()
-        let counts = Observations { store.items.count }
-        store.addImage(data, sourceBundleID: nil, capture: store.captureGeneration)
-        for await count in counts where count > 0 { break }
-        try Task.checkCancellation()
+        try landImage(in: store, capture: store.captureGeneration)
         #expect(store.items.count == 1)
         let reopened = history.reopen()
         reopened.load()
@@ -350,6 +345,133 @@ struct ClipboardTests {
         #expect(updated.isPinned)
     }
 
+    @Test func writesBehindASyncLockReturnAtOnceKeepTheirOrderAndLandOnceItLifts() throws {
+        let history = try History()
+        let store = history.store
+        history.add("dropped", "kept")
+        let long = longText(tail: "queued tail")
+        let lock = try WriteLock(store.dbURL)
+        let clock = ContinuousClock()
+
+        // Each of these waited up to 5 s on main behind the lock before.
+        let capture = clock.measure { store.addText("pinned", sourceBundleID: nil) }
+        let queued = try clock.measure {
+            store.addText(long, sourceBundleID: nil)
+            store.togglePinned(try history.row("pinned"))
+            store.remove(try history.row("dropped"))
+        }
+        #expect(capture < .milliseconds(500))
+        #expect(queued < .milliseconds(100))
+        #expect(store.hasPendingWrites)
+        #expect(texts(in: store) == ["pinned", long, "kept"])
+        let reload = clock.measure { store.load() }
+        #expect(reload < .milliseconds(500))
+        #expect(texts(in: store) == ["pinned", long, "kept"])
+
+        try lock.release()
+        #expect(store.flushPendingWrites())
+        #expect(!store.hasPendingWrites)
+        let reopened = history.reopen()
+        reopened.load()
+        #expect(texts(in: reopened) == ["pinned", long, "kept"])
+        #expect(reopened.items.first { $0.text == "pinned" }?.isPinned == true)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aQueuedCaptureLandsOnItsOwnAndAReloadItDeferredRunsThen() async throws {
+        let history = try History()
+        let store = history.store
+        let lock = try WriteLock(store.dbURL)
+        store.addText("queued", sourceBundleID: nil)
+        store.load()
+        let deferred = store.extractionGeneration
+        var notified = 0
+        store.onItemsChanged = { notified += 1 }
+
+        try lock.release()
+        while store.hasPendingWrites { try await Task.sleep(for: .milliseconds(20)) }
+
+        #expect(notified > 0)
+        #expect(store.extractionGeneration != deferred)
+        #expect(texts(in: store) == ["queued"])
+        let reopened = history.reopen()
+        reopened.load()
+        #expect(texts(in: reopened) == ["queued"])
+    }
+
+    @Test func closingLandsWritesStillQueued() throws {
+        let history = try History()
+        let lock = try WriteLock(history.store.dbURL)
+        history.add("copied while syncing")
+        try lock.release()
+
+        history.store.close()
+
+        let reopened = history.reopen()
+        reopened.load()
+        #expect(texts(in: reopened) == ["copied while syncing"])
+    }
+
+    /// Delete All with the feature off is open, clear, close: a clear the lock outlasts must survive.
+    @Test(.timeLimit(.minutes(1)))
+    func aDeleteAllALockOutlastsSurvivesTheCloseAndLandsOnTheNextOpen() throws {
+        let history = try History()
+        history.add("erase me")
+        let lock = try WriteLock(history.store.dbURL)
+        history.store.clearAll()
+        history.store.close()
+        #expect(history.store.hasPendingWrites)
+
+        try lock.release()
+        history.store.open()
+
+        #expect(!history.store.hasPendingWrites)
+        let reopened = history.reopen()
+        reopened.load()
+        #expect(texts(in: reopened).isEmpty)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aDeleteAllALockOutlastsSurvivesTheCloseAndLandsAtQuit() throws {
+        let history = try History()
+        history.add("erase me")
+        let lock = try WriteLock(history.store.dbURL)
+        history.store.clearAll()
+        history.store.close()
+
+        try lock.release()
+        #expect(history.store.landPendingWritesBeforeExit())
+
+        #expect(!history.store.isOpen)
+        let reopened = history.reopen()
+        reopened.load()
+        #expect(texts(in: reopened).isEmpty)
+    }
+
+    /// Quitting closes nothing, so the termination path lands the queue itself, waiting the lock out.
+    @Test func quittingWaitsOutALockAndLandsWritesStillQueued() async throws {
+        let history = try History()
+        let lock = try WriteLock(history.store.dbURL)
+        history.add("copied just before quitting")
+        #expect(history.store.hasPendingWrites)
+        // Lifts while main is inside the exit flush's busy wait, as a sync merge finishing would.
+        let sync = Task.detached {
+            try await Task.sleep(for: .milliseconds(300))
+            try lock.release()
+        }
+
+        let wait = ContinuousClock().measure {
+            #expect(history.store.landPendingWritesBeforeExit())
+        }
+        try await sync.value
+
+        #expect(wait < .seconds(4))
+        #expect(!history.store.hasPendingWrites)
+        let reopened = history.reopen()
+        reopened.load()
+        #expect(texts(in: reopened) == ["copied just before quitting"])
+    }
+
     @Test func anUnreadableDatabaseIsRebuiltAndFlaggedOnlyOnce() throws {
         let scratch = try ScratchDirectory("clipboard-corrupt")
         try Data("not a database".utf8).write(to: scratch.url.appending(path: "clipboard.sqlite3"))
@@ -538,6 +660,106 @@ struct ClipboardTests {
         #expect(history.store.items.allSatisfy { $0.imagePath == nil })
     }
 
+    @Test func aLongTextIsResidentOnlyAsItsPreviewAndReadsBackWhole() throws {
+        let history = try History()
+        let now = Date()
+        let texts = (0..<1000).map { longText(tail: "tail \($0)") }
+        history.store.importEntries(texts.enumerated().map { textEntry($1, at: now + Double($0 - 1000)) })
+        try history.pin(texts[0])
+        let store = history.reopen()
+        store.load()
+
+        #expect(store.items.count == 1000)
+        #expect(store.items.allSatisfy { $0.isTruncated })
+        #expect(store.items.map { $0.text?.utf8.count ?? 0 }.max() == ClipboardItem.previewBytes)
+        #expect(store.items.compactMap(store.fullText(of:)).sorted() == texts.sorted())
+        let pinned = try #require(store.items.first { $0.isPinned })
+        #expect(store.resolved(pinned)?.text == texts[0])
+        #expect(store.resolved(pinned)?.isTruncated == false)
+    }
+
+    @Test func pasteDragAndPlainTextHandOverTheWholeOfALongEntry() throws {
+        let history = try History()
+        let long = longText(tail: "the very end")
+        history.add(long)
+        let item = try #require(history.store.items.first)
+        #expect(item.isTruncated)
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+
+        #expect(Paster.write(item, store: history.store, to: board))
+
+        #expect(board.string(forType: .string) == long)
+        #expect(history.store.resolved(item)?.dragPayload == .text(long))
+    }
+
+    @Test func searchMatchesTheTailOfALongEntryInEveryPath() throws {
+        let history = try History()
+        history.add(longText(tail: "pinned-needle ű"), longText(tail: "loose-needle ő"))
+        try history.pin(longText(tail: "pinned-needle ű"))
+        let store = history.store
+
+        #expect(store.search("pinned-needle", filter: .all).map(\.isPinned) == [true])
+        #expect(store.search("loose-needle", filter: .all).map(\.isPinned) == [false])
+        #expect(store.search("ű", filter: .all).map(\.isPinned) == [true])
+        #expect(store.search("ő", filter: .all).map(\.isPinned) == [false])
+        #expect(store.search("", filter: .text).count == 2)
+    }
+
+    @Test func aSearchTheLongEntrysPreviewAnswersNeverReadsItsWholeText() throws {
+        let history = try History()
+        let long = "preview-needle " + longText(tail: "tail-needle")
+        history.add(long)
+        try history.pin(long)
+        try rewriteLongTexts(to: "rewritten", in: history.store.dbURL)
+        let store = history.store
+
+        #expect(store.search("preview-needle", filter: .all).map(\.isPinned) == [true])
+        #expect(store.search("tail-needle", filter: .all).isEmpty)
+        #expect(store.search("rewritten", filter: .all).map(\.isPinned) == [true])
+    }
+
+    @Test func aRepeatedLongCopyIsSkippedAndOneDifferingPastThePreviewIsKept() throws {
+        let history = try History()
+        history.add(longText(tail: "one"), longText(tail: "one"))
+        #expect(history.store.items.count == 1)
+
+        history.add(longText(tail: "two"))
+
+        #expect(history.store.items.count == 2)
+        #expect(history.store.items.allSatisfy { $0.isTruncated })
+    }
+
+    @Test func pinningPromotingAndEditingKeepALongEntryAsItsPreview() throws {
+        let history = try History()
+        let store = history.store
+        history.add(longText(tail: "kept"), "short")
+        let long = try history.row(longText(tail: "kept"))
+        store.togglePinned(long)
+        store.togglePinned(try history.row(longText(tail: "kept")))
+        store.promote(try history.row("short"))
+        let short = try history.row("short")
+        let edited = try #require(try store.updateText(longText(tail: "edited"), of: short))
+
+        #expect(store.items.allSatisfy { ($0.text?.utf8.count ?? 0) <= ClipboardItem.previewBytes })
+        #expect(edited.isTruncated)
+        #expect(store.fullText(of: edited) == longText(tail: "edited"))
+        #expect(store.fullText(of: try history.row(longText(tail: "kept"))) == longText(tail: "kept"))
+    }
+
+    @Test func aPreviewEndsOnAScalarAndClassifiesAsTheWholeText() throws {
+        let link = "https://apple.co/" + String(repeating: "é", count: 1500)
+        let item = ClipboardItem(text: link, sourceBundleID: nil).previewed
+        let preview = try #require(item.text)
+
+        #expect(item.isTruncated)
+        #expect(preview.utf8.count == ClipboardItem.previewBytes - 1)
+        #expect(link.hasPrefix(preview))
+        #expect(item.textForm == .plain)
+        #expect(item.colorValue == nil)
+        #expect(ClipboardItem(text: "#FF5733", sourceBundleID: nil).previewed.isTruncated == false)
+    }
+
     private func typedHistory() throws -> History {
         let history = try History()
         history.add(
@@ -546,8 +768,19 @@ struct ClipboardTests {
         return history
     }
 
+    private func landImage(in store: ClipboardStore, capture: UUID) throws {
+        let blob = store.newImageBlobURL()
+        try Data("captured image".utf8).write(to: blob)
+        store.landImage(at: blob, sourceBundleID: nil, capture: capture)
+    }
+
     private func texts(in store: ClipboardStore, filter: ClipboardFilter = .all) -> [String] {
-        store.search("", filter: filter).compactMap(\.text)
+        store.search("", filter: filter).compactMap(store.fullText(of:))
+    }
+
+    /// Past the preview, so only its stored text holds `tail`.
+    private func longText(tail: String) -> String {
+        String(repeating: "lorem ipsum ", count: 400) + tail
     }
 
     private func numberedEntries(count: Int) -> [ClipboardItem] {
@@ -566,5 +799,37 @@ struct ClipboardTests {
         let copies = ImageDerivative.all(of: blob).map(\.url)
         for copy in copies { try Data("copy".utf8).write(to: copy) }
         return copies
+    }
+
+    /// Behind the store's back, so a search that reads a long entry's whole text sees `replacement`.
+    private func rewriteLongTexts(to replacement: String, in url: URL) throws {
+        var handle: OpaquePointer?
+        let opened = sqlite3_open(url.path, &handle)
+        let db = try #require(handle)
+        defer { sqlite3_close(db) }
+        try #require(opened == SQLITE_OK)
+        let sql = "UPDATE items SET text = '\(replacement)' WHERE length(CAST(text AS BLOB)) > 2048"
+        try #require(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
+        try #require(sqlite3_changes(db) == 1)
+    }
+
+    /// Another connection holding the write lock, as a sync merge or an import does.
+    /// Unchecked: SQLite serializes a connection's calls, so a suite may release it from another task.
+    private final class WriteLock: @unchecked Sendable {
+        private let db: OpaquePointer
+
+        init(_ url: URL) throws {
+            var handle: OpaquePointer?
+            let opened = sqlite3_open(url.path, &handle)
+            db = try #require(handle)
+            try #require(opened == SQLITE_OK)
+            try #require(sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+        }
+
+        deinit { sqlite3_close(db) }
+
+        func release() throws {
+            try #require(sqlite3_exec(db, "COMMIT", nil, nil, nil) == SQLITE_OK)
+        }
     }
 }

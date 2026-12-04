@@ -528,6 +528,41 @@ export default async function Command() {
 }
 `;
 
+// Capacity is 10 bytes here: each "k" + "1234" entry is 5, so a third write must push one out.
+const cacheCapacitySource = `
+import { Cache } from "@raycast/api";
+
+export default function Command() {
+  const cache = new Cache({ namespace: "lru", capacity: 10 });
+  cache.set("a", "1234");
+  cache.set("b", "1234");
+  cache.get("a");
+  cache.set("c", "1234");
+  const multibyte = new Cache({ namespace: "bytes", capacity: 6 });
+  multibyte.set("x", "é");
+  multibyte.set("y", "é");
+  multibyte.set("z", "é");
+  const huge = new Cache({ namespace: "huge", capacity: 1e12 });
+  const small = new Cache({ namespace: "small", capacity: 5 });
+  small.set("a", "1234");
+  small.set("b", "123456789");
+  const first = new Cache({ namespace: "shared", capacity: 10 });
+  const second = new Cache({ namespace: "shared", capacity: 10 });
+  const heard = [];
+  second.subscribe((key) => heard.push(key));
+  first.set("a", "1234");
+  second.set("b", "1234");
+  first.set("c", "1234");
+  globalThis.__cache = {
+    keys: ["a", "b", "c"].filter((key) => cache.has(key)),
+    bytes: ["x", "y", "z"].filter((key) => multibyte.has(key)),
+    clamped: huge.capacity,
+    oversized: ["a", "b"].filter((key) => small.has(key)),
+    shared: [second.get("c"), ["a", "b", "c"].filter((key) => first.has(key)), heard],
+  };
+}
+`;
+
 // A child's output arrives in one go once the process has already exited, so both ways of reading a
 // stream have to work after the fact: `execa` async-iterates stdout, others attach a `data` listener.
 const spawnSource = `
@@ -1163,6 +1198,28 @@ export async function runFixtures() {
     check("creates a typed Blob from Response.blob", equals(result.responseBlob, [2, "text/custom", "hi"]), JSON.stringify(result.responseBlob));
     check("DOMException is an Error carrying its name", equals(result.domException, ["AbortError", "stopped", true, true, "Error"]), JSON.stringify(result.domException));
   });
+
+  const cacheWrites = [];
+  await run(
+    "Cache evicts the least recently used entries at capacity",
+    cacheCapacitySource,
+    "no-view",
+    async (harness) => {
+      const result = harness.call("globalThis.__cache");
+      const lru = cacheWrites.filter(([namespace]) => namespace === "lru").map(([, key, value]) => `${key}=${value}`);
+      check("keeps the entry read most recently", JSON.stringify(result?.keys) === '["a","c"]', JSON.stringify(result?.keys));
+      check("sends the eviction before the write", lru.join(",") === "a=1234,b=1234,b=null,c=1234", lru.join(","));
+      check("counts UTF-8 bytes, not characters", JSON.stringify(result?.bytes) === '["y","z"]', JSON.stringify(result?.bytes));
+      check("clamps capacity to Swift's ceiling", result?.clamped === 10 * 1024 * 1024, String(result?.clamped));
+      check("an entry over capacity lands alone", JSON.stringify(result?.oversized) === '["b"]', JSON.stringify(result?.oversized));
+      check(
+        "instances of one namespace share entries and capacity, each notifying its own subscribers",
+        JSON.stringify(result?.shared) === '["1234",["b","c"],["b"]]',
+        JSON.stringify(result?.shared),
+      );
+    },
+    { stubs: { "cache.set": (args) => (cacheWrites.push(args), null) } },
+  );
 
   const sentTypes = [];
   await run(

@@ -181,6 +181,16 @@ struct MCPTrustTests {
         #expect(!reopened.isAllowed("delete_file", on: server))
     }
 
+    @Test func aThisChatGrantDropsTheGrantsOfChatsSinceDeleted() {
+        let (kept, deleted, current) = (UUID(), UUID(), UUID())
+        let earlier: [UUID: Set<String>] = [kept: ["read"], deleted: ["read", "write"]]
+        let granted = MCPCoordinator.granting("write", in: current, to: earlier) { $0 == kept }
+        #expect(granted == [kept: ["read"], current: ["write"]])
+        // The chat being granted stays even before it is saved anywhere.
+        let again = MCPCoordinator.granting("read", in: current, to: granted) { _ in false }
+        #expect(again == [current: ["write", "read"]])
+    }
+
     // MARK: Consent text
 
     @Test func theConsentTextShowsTheToolAndItsArguments() {

@@ -11,15 +11,19 @@ launcher and a still-recorded shortcut for any does nothing.
 
 ## Invariants
 
-- **The sweep is synchronous, and that is deliberate.** `WindowSwitchSweep.snapshot` visits apps and
-  their windows (one level, two AX reads each), where the menu walk descends a tree. A
-  `Task.detached` here would buy a "Reading windows…" state nobody would ever see, and cost a
-  revision counter to keep superseded sweeps from publishing. `WindowInventory` made the same call.
-- **A live `AXUIElement` never leaves the main actor, and never outlives the show.** The pure entry
-  carries a `handle`; `WindowSwitchSession` holds the `handle → Element` table `@ObservationIgnored`
-  and drops it in `reset()`, which `hidePalette` and every mode change call. So every open sweeps
-  anew (`WindowSwitchCoordinator.load()`, through `PaletteCoordinator.onScreenOpening`), and a
-  screen restored inside the Pop to Root window lists today's windows, not an empty snapshot.
+- **The palette never waits for the sweep.** Every AX read is a blocking IPC into another app, and
+  a hung one costs its timeout on every element, so `WindowSwitchSweep.snapshot` is `@concurrent`.
+  `WindowSwitchSession.startSweep` shows "Reading windows…" until the rows land, and a revision
+  counter keeps a sweep superseded by a newer open, a hide or a mode change from publishing. Only the
+  app list and `WindowZOrder` are read on main before the show, both well under a millisecond.
+- **A live `AXUIElement` crosses to main once, `sending`, and never outlives the show.** The pure
+  entry carries a `handle`; `WindowSwitchSession` holds the `handle → Element` table
+  `@ObservationIgnored` and drops it in `reset()`, which `hidePalette` and every mode change call. So
+  every open sweeps anew (`WindowSwitchCoordinator.load()`, through
+  `PaletteCoordinator.onScreenOpening`), and a screen restored inside the Pop to Root window lists
+  today's windows, not an empty snapshot.
+- **A chord pressed before the rows land is not lost.** Steps made while the sweep reads are summed
+  and replayed on its rows, and letting go of the chord in that window switches once they land.
 - **Nothing in `Model/` knows what a window is.** `WindowSwitchEntry` takes `appRank` as a number
   someone else measured, so `WindowSwitchOrder` and `WindowSwitchQuery` stay Foundation-only.
 - **The order is total.** `(isMinimized, appRank, appName, handle)`, so a sweep that enumerated apps
@@ -32,7 +36,7 @@ launcher and a still-recorded shortcut for any does nothing.
   which races the raise and can land on the wrong window (the same reason a Space command does it).
 - **`AXWindowAccess` stays the one AX window layer.** `minimize`, `unminimize` and `focus` live
   there rather than in a second AX shim, and Window Layouts brings its frontmost window forward
-  through `focus`.
+  through `focus`. The off-main sweep calls its `nonisolated` reads rather than copies of them.
 
 ## How it is put together
 
@@ -43,10 +47,10 @@ launcher and a still-recorded shortcut for any does nothing.
 | `Model/WindowSwitchPolicy.swift`    | which windows the sweep offers, pure                               |
 | `Model/WindowSwitchQuery.swift`     | ranking over `SearchRelevance`, capped at 200 rows                 |
 | `Service/WindowZOrder.swift`        | the one `CGWindowList` call: per-pid front rank                    |
-| `Service/WindowSwitchSweep.swift`   | the AX sweep, and the live element table it hands back             |
-| `Service/WindowSwitchSession.swift` | the observable state: snapshot, filtered rows, elements, exits     |
+| `Service/WindowSwitchSweep.swift`   | the off-main AX sweep, and the live element table it hands back    |
+| `Service/WindowSwitchSession.swift` | the observable state: the sweep in flight, rows, elements, exits   |
 | `UI/WindowSwitchCoordinator.swift`  | show, activate, the ⌘K actions, the switch, the failure reports    |
-| `UI/WindowSwitchScreen.swift`       | the `PaletteScreen` conformance, the ⌘K menu, the two empty states |
+| `UI/WindowSwitchScreen.swift`       | the `PaletteScreen` conformance, the ⌘K menu, the reading state    |
 | `UI/WindowSwitchList.swift`         | the list and its row: app icon, title, app name                    |
 
 ## Recency without a private symbol
@@ -84,7 +88,7 @@ is what still tells a minimized window from a real dialog. `WindowSwitchTests` e
 Foundation-only policy using fixture attributes.
 
 Each element gets a 0.2 s messaging timeout, the same as the layout inventory and the menu walk, so
-one hung app cannot stall the summon.
+one hung app delays the rows by about that much and never stalls the summon itself.
 
 The app icon rides on the entry as a `FileIconStamp` and its bundle URL, and the row draws it through
 `EntryIconView(source: .file(stamp:))`, so `IconCache` decodes once per app however many windows it
@@ -168,8 +172,9 @@ window's app quit between the sweep and the ↵.
 
 `WindowSwitchTests` covers the handle-derived id, the untitled-window
 fallback, the name/owner split in the search fields, the MRU order and its totality under a shuffled
-sweep, the minimized run at the end, which windows the sweep offers, ranking, and the 200-row cap
-under both an empty and a matching query.
+sweep, the minimized run at the end, which windows the sweep offers, ranking, the 200-row cap
+under both an empty and a matching query, and the session's sweep: reading until the rows land under
+the query typed meanwhile, a newer sweep superseding one in flight, and `reset()` ending a read.
 
 Verify the AX and `CGWindowList` paths in `WindowZOrder` and `WindowSwitchSweep` manually:
 
@@ -178,6 +183,8 @@ Verify the AX and `CGWindowList` paths in `WindowZOrder` and `WindowSwitchSweep`
 2. A window on another Space is listed, and ↵ pulls that Space forward.
 3. An app with several windows lists them in its own front-to-back order, under one app rank.
 4. An app quit between the summon and the ↵ reports rather than failing silently.
+5. With one app stopped (`kill -STOP <pid>`), the palette appears at once on "Reading windows…",
+   the rows follow about 0.2 s later, and a held chord stepped meanwhile still switches on release.
 5. Minimize moves the row into the minimized run; on a full-screen window it does nothing.
 6. Hide hides the frontmost app as well as a background one, and Escape does not bring it back.
 7. ⌃⇧Q on an app with unsaved work keeps its rows until the save sheet lets it exit.
