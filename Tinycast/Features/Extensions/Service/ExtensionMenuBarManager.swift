@@ -193,6 +193,7 @@ final class ExtensionMenuBarManager: ExtensionRuntimeDelegate {
         runtime.setDelegate(self)
         let session = Session(request: request, owner: owner, mode: command.mode, execution: execution)
         active = session
+        storage.beginSession(session.id, extension: owner.manifest.name)
         if controllers[entryID]?.isOpen == true { session.enableInteraction() }
         let support = supportDirectory.appendingPathComponent(ExtensionCatalog.safeName(owner.manifest.name))
         let context = ExtensionLaunchContext(
@@ -319,7 +320,7 @@ final class ExtensionMenuBarManager: ExtensionRuntimeDelegate {
         active = nil
         session.execution.stop()
         session.runtime.shutdown()
-        storage.flush()
+        storage.endSession(session.id)
         controllers[session.request.reference.entryID]?.clearMenu()
     }
 

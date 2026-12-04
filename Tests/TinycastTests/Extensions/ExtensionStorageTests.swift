@@ -39,8 +39,8 @@ final class ExtensionStorageTests {
         storage.flush()
     }
 
-    private func fileURL() -> URL {
-        scratch.url.appending(path: "\(ExtensionCatalog.safeName(Self.name)).json")
+    private func fileURL(_ name: String = name) -> URL {
+        scratch.url.appending(path: "\(ExtensionCatalog.safeName(name)).json")
     }
 
     private func diskContents() throws -> String {
@@ -286,11 +286,11 @@ final class ExtensionStorageTests {
     }
 
     /// Changes the cache on disk behind the storage's back, to tell a resident store from a reread.
-    private func replaceCacheOnDisk(with value: String) throws {
-        var file = try #require(
-            try JSONSerialization.jsonObject(with: Data(contentsOf: fileURL())) as? [String: Any])
+    private func replaceCacheOnDisk(with value: String, extension name: String = name) throws {
+        let data = try Data(contentsOf: fileURL(name))
+        var file = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         file["caches"] = ["": ["issues": value]]
-        try JSONSerialization.data(withJSONObject: file).write(to: fileURL())
+        try JSONSerialization.data(withJSONObject: file).write(to: fileURL(name))
     }
 
     @Test func aStoreIsNotResidentOnceItsSessionFlushes() throws {
@@ -302,6 +302,34 @@ final class ExtensionStorageTests {
         #expect(storage.caches(extension: Self.name) == ["": ["issues": "written-elsewhere"]])
         #expect(storage.localStorageValue(extension: Self.name, key: "lastTeam") == .string("plain-team"))
         #expect(storage.accessoryValue(extension: Self.name, key: "filter") == "active")
+    }
+
+    @Test func aStoreStaysResidentUntilTheLastSessionOfItsExtensionEnds() throws {
+        let storage = storage()
+        storage.beginSession("palette", extension: Self.name)
+        storage.beginSession("menu-bar", extension: Self.name)
+        storage.setCache(extension: Self.name, namespace: "", key: "issues", value: "in-session")
+        storage.endSession("menu-bar")
+        try replaceCacheOnDisk(with: "written-elsewhere")
+        #expect(storage.caches(extension: Self.name) == ["": ["issues": "in-session"]])
+        storage.endSession("palette")
+        try replaceCacheOnDisk(with: "written-elsewhere")
+        #expect(storage.caches(extension: Self.name) == ["": ["issues": "written-elsewhere"]])
+    }
+
+    @Test func anotherExtensionsSessionEndingLetsGoOfOnlyItsOwnStore() throws {
+        let other = "@acme/github"
+        defer { try? secretStore.remove(forFile: ExtensionCatalog.safeName(other)) }
+        let storage = storage()
+        storage.beginSession("palette", extension: Self.name)
+        storage.beginSession("menu-bar", extension: other)
+        storage.setCache(extension: Self.name, namespace: "", key: "issues", value: "in-session")
+        storage.setCache(extension: other, namespace: "", key: "issues", value: "in-session")
+        storage.endSession("menu-bar")
+        try replaceCacheOnDisk(with: "written-elsewhere")
+        try replaceCacheOnDisk(with: "written-elsewhere", extension: other)
+        #expect(storage.caches(extension: Self.name) == ["": ["issues": "in-session"]])
+        #expect(storage.caches(extension: other) == ["": ["issues": "written-elsewhere"]])
     }
 
     @Test func aWriteBehindFlushKeepsTheStoreResident() async throws {
