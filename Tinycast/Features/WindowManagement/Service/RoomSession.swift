@@ -4,6 +4,8 @@ import Foundation
 @MainActor
 @Observable
 final class RoomSession {
+    typealias SweepOperation = @MainActor @Sendable () async -> RoomWindowSweep.Snapshot
+
     /// An app a room holds without naming a window: opened on entry, kept visible.
     struct App: Hashable, Sendable {
         var bundleID: String
@@ -28,6 +30,33 @@ final class RoomSession {
     private(set) var roomName = ""
     /// Live AX handles, so they are never observed and never outlive the screen.
     @ObservationIgnored private(set) var snapshot: RoomWindowSweep.Snapshot?
+    @ObservationIgnored private let sweepOperation: SweepOperation
+    @ObservationIgnored private var loading: Task<Void, Never>?
+    @ObservationIgnored private var loadGeneration = 0
+
+    init(sweepOperation: @escaping SweepOperation = RoomWindowSweep.snapshotOffMain) {
+        self.sweepOperation = sweepOperation
+    }
+
+    /// One read per opening; `landed` runs only for the read still current.
+    func load(parked: @escaping () -> Set<UInt32>, landed: @escaping () -> Void = {}) {
+        guard !isLoaded, loading == nil else { return }
+        let generation = loadGeneration
+        loading = Task { [weak self, sweepOperation] in
+            let snapshot = await sweepOperation()
+            guard let self, self.loadGeneration == generation else { return }
+            self.loading = nil
+            self.present(snapshot, parked: parked())
+            landed()
+        }
+    }
+
+    /// Supersedes the read in flight, so a late desk never lands on a screen that has closed.
+    func cancelLoad() {
+        loadGeneration &+= 1
+        loading?.cancel()
+        loading = nil
+    }
 
     func present(_ snapshot: RoomWindowSweep.Snapshot, parked: Set<UInt32>) {
         self.snapshot = snapshot
@@ -55,6 +84,7 @@ final class RoomSession {
     }
 
     func reset() {
+        cancelLoad()
         snapshot = nil
         pickable = []
         picked = []

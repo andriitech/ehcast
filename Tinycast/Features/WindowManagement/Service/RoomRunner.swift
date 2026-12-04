@@ -99,6 +99,11 @@ enum RoomRunner {
         }
         hidden.forEach(show)
         await wait(for: unhideDeadline, every: unhidePoll) { hidden.allSatisfy { !$0.isHidden } }
+        await returnParkedWindowsOffMain(ledger: ledger)
+    }
+
+    /// Every parked window home, the desk read off main: at launch nothing waits for it.
+    static func returnParkedWindowsOffMain(ledger: RoomParkingLedger) async {
         guard canReturn(ledger) else { return }
         returnParked(in: await RoomWindowSweep.snapshotOffMain(), ledger: ledger)
     }
