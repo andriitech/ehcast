@@ -28,9 +28,10 @@ struct ChatHistoryList: View {
 
     private var rows: [Row] {
         var rows: [Row] = []
+        let boundaries = DateBucket.Boundaries()
         var currentBucket: DateBucket?
         for conversation in results {
-            let bucket = DateBucket(for: conversation.updatedAt)
+            let bucket = boundaries.bucket(for: conversation.updatedAt)
             if bucket != currentBucket {
                 rows.append(.header(bucket.title))
                 currentBucket = bucket
