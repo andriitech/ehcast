@@ -45,8 +45,9 @@
   in order, behind any write already waiting, and `items` shows it at once. A 250 ms retry only tries
   the lock; `load` lands the queue first or reruns once it drains, `fullText` answers a queued
   capture from the queue, and both `close` and quitting (`landPendingWritesBeforeExit`, from
-  `AppCore.prepareForTermination`) wait up to the full 5 s once for the lock; only a lock held past
-  that drops the queue. Retention
+  `AppCore.prepareForTermination`) wait up to the full 5 s once for the lock. What a lock held past
+  that still turns away is kept, not dropped, and lands at the next `open` or at quit (which opens
+  the file once more), so a Delete All made with the feature off cannot bring erased rows back. Retention
   pruning is skipped while writes wait, and an edit fails visibly rather than queue.
 - **A link or an address is derived from the text, never persisted.** `ClipboardItem.Kind` holds
   only what capture can tell apart on the pasteboard (`text`, `image`, `file`), so improving the
