@@ -30,10 +30,11 @@ final class CustomCommandCoordinator: CustomCommandHandling {
         activation: activationPolicy,
         rerun: { [unowned self] in self.rerunOutput(id: $0) },
         stop: { [unowned self] in self.stopOutputRun(id: $0) },
+        closed: { [unowned self] in self.stopOutputRuns() },
         openSettings: { [unowned self] in self.settingsCoordinator.showSettings(tab: .commands) })
     private let activationPolicy: ActivationPolicy
-    /// Superseding never touches it — only the button ends a command.
-    private var liveRun: (id: UUID, stop: @Sendable () -> Void)?
+    /// Every output run still going, so one a newer run superseded can still be stopped.
+    private var liveRuns: [UUID: @Sendable () -> Void] = [:]
     /// The last fallback shell line, which has no library entry for the window's Rerun to find.
     private var lastShellCommand: (id: UUID, text: String)?
 
@@ -365,8 +366,8 @@ final class CustomCommandCoordinator: CustomCommandHandling {
         let runID = outputPresenter.begin(
             commandID: command.id, name: command.name, commandText: command.command,
             symbol: command.symbol)
-        liveRun = (runID, session.stop)
-        defer { if liveRun?.id == runID { liveRun = nil } }
+        liveRuns[runID] = session.stop
+        defer { liveRuns[runID] = nil }
 
         for await event in session.events {
             switch event {
@@ -384,8 +385,12 @@ final class CustomCommandCoordinator: CustomCommandHandling {
     }
 
     private func stopOutputRun(id: UUID) {
-        guard let liveRun, liveRun.id == id else { return }
-        liveRun.stop()
+        liveRuns[id]?()
+    }
+
+    /// A closed window leaves no way to watch or stop a run, so none outlives it.
+    private func stopOutputRuns() {
+        for stop in liveRuns.values { stop() }
     }
 
     private func removeCustomCommandReferences(ids: Set<UUID>, entryIDs: Set<String>) {

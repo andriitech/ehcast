@@ -30,7 +30,7 @@ struct CommandRun: Identifiable, Sendable {
     var isRunning: Bool { outcome == nil }
 }
 
-/// One window, reused: a second run replaces what it shows and never cancels the first.
+/// One window, reused: a second run replaces what it shows; closing it stops every live run.
 @MainActor
 @Observable
 final class CommandOutputPresenter {
@@ -42,19 +42,22 @@ final class CommandOutputPresenter {
     @ObservationIgnored private let activation: ActivationPolicy
     @ObservationIgnored private let rerun: (UUID) -> Void
     @ObservationIgnored private let stop: (UUID) -> Void
+    @ObservationIgnored private let closed: () -> Void
     @ObservationIgnored private let openSettings: () -> Void
     @ObservationIgnored private lazy var window = AppWindowController(
         title: String(localized: "Command Output"), contentSize: CommandOutputView.initialSize,
         resizable: true, autosaveName: "CommandOutputWindow", activation: activation,
-        closesOnEscape: true)
+        closesOnEscape: true, onClose: { [unowned self] in windowDidClose() })
 
     init(
         activation: ActivationPolicy, rerun: @escaping (UUID) -> Void,
-        stop: @escaping (UUID) -> Void, openSettings: @escaping () -> Void
+        stop: @escaping (UUID) -> Void, closed: @escaping () -> Void,
+        openSettings: @escaping () -> Void
     ) {
         self.activation = activation
         self.rerun = rerun
         self.stop = stop
+        self.closed = closed
         self.openSettings = openSettings
     }
 
@@ -102,6 +105,12 @@ final class CommandOutputPresenter {
 
     func showCommandSettings() {
         openSettings()
+    }
+
+    /// Nothing reopens onto a closed run, so its log goes with the window.
+    func windowDidClose() {
+        run = nil
+        closed()
     }
 
     /// Re-raise an open output window; false when none is up, so a reopen falls through.
