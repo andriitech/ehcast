@@ -124,8 +124,13 @@ nonisolated enum ClipboardTextWorker {
         }
         var data = Data()
         do {
-            while let chunk = try reader.read(upToCount: readSize), !chunk.isEmpty {
+            // Each chunk is autoreleased, and this queue drains only when the block ends: unpooled, a
+            // 30 MB PNG keeps another 30 MB of chunks alive until the read ends and in the footprint after.
+            while try autoreleasepool(invoking: { () throws -> Bool in
+                guard let chunk = try reader.read(upToCount: readSize), !chunk.isEmpty else { return false }
                 data.append(chunk)
+                return true
+            }) {
                 if data.count > limit { return .failure(.outputLimit) }
             }
         } catch {
