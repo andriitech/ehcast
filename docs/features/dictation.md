@@ -97,7 +97,9 @@ compilation of its 2-bit weights; Ultra's encoder and both variants' decoder/joi
   Repositories and revisions are explicit in `DictationModel`, and `DictationModelFiles.swift`
   embeds every file's path, size and SHA-256 for those revisions; the Hub's own listing is never
   asked. Each download is staged and published only when every pinned file arrives with its pinned
-  size and hash. Moving a revision means re-pinning every file's hash in the same change. Settings
+  size and hash, hashed a 1 MB chunk at a time, each read in its own autorelease pool (unpooled, a
+  300 MB file stayed resident whole through the check and after it). Moving a revision means
+  re-pinning every file's hash in the same change. Settings
   shows combined byte counts and a percentage in a full-width progress row for the selected model.
   Download delegate callbacks report actual transferred bytes, with intermediate updates limited to
   one per 100 ms per file; each verified file reports its final count immediately. Progress

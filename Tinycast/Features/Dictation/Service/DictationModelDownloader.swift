@@ -147,9 +147,13 @@ enum DictationModelDownloader {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         var hash = SHA256()
-        while let data = try handle.read(upToCount: 1_048_576), !data.isEmpty {
-            try Task.checkCancellation()
+        // Each chunk is autoreleased: unpooled, a whole model's worth stays resident until the end.
+        while try autoreleasepool(invoking: { () throws -> Bool in
+            guard let data = try handle.read(upToCount: 1_048_576), !data.isEmpty else { return false }
             hash.update(data: data)
+            return true
+        }) {
+            try Task.checkCancellation()
         }
         guard hash.finalize().map({ String(format: "%02x", $0) }).joined() == checksum else {
             throw URLError(.badServerResponse)
