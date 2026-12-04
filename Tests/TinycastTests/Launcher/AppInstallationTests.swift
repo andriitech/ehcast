@@ -262,6 +262,19 @@ struct AppInstallationTests {
         #expect(index.apps.contains { $0.id == link.entryID })
     }
 
+    /// A view's body reads `apps`; publishing there must not change state the view observes.
+    @Test func aReadThatPublishesChangesNothingObservedUntilTheTurnEnds() async throws {
+        let launcher = try Launcher()
+        let index = launcher.index
+        let changes = Mutex(0)
+        withObservationTracking { _ = index.apps } onChange: { changes.withLock { $0 += 1 } }
+        let link = Self.burst(into: index)
+        #expect(index.apps.contains { $0.id == link.entryID })
+        #expect(changes.withLock { $0 } == 0)
+        for _ in 0..<100 where changes.withLock({ $0 }) == 0 { await Task.yield() }
+        #expect(changes.withLock { $0 } == 1)
+    }
+
     /// Three slice edits in one turn, the way launch sets them.
     private static func burst(into index: AppIndex) -> Quicklink {
         let link = Quicklink(name: "Burst Fixture Link", link: "https://example.com/burst")
