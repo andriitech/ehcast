@@ -991,6 +991,9 @@ UTF-8 keys and values. The runtime clamps a larger `capacity` to it and evicts l
 entries before a write would pass it, sending the removals ahead of the write. Swift holds the same
 ceiling by dropping the oldest writes, and trims a file written before the cap when it loads. A
 `useCachedPromise` keyed by a search query adds an entry per query, so the cap is what bounds it.
+Every `new Cache` of one namespace in a session shares one entries map and byte count, so a write
+through one instance is read through the others and counts against the same 10 MB; subscribers stay
+per instance, as in Raycast.
 
 An extension's file is loaded on first use and let go by the `flush()` that ends a session, unless a
 write is still pending, so a command that ran once is not resident until quit. The next launch reads
