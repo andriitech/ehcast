@@ -390,16 +390,16 @@ final class WindowMover {
             if window.styleMask.contains(.fullScreen) != wanted { window.toggleFullScreen(nil) }
             return .sent
         case .external(_, let window):
-            if AXWindowAccess.isSettable(AXWindowAccess.fullScreenAttribute as String, on: window) {
+            if AXWindowAccess.isSettable(AXWindowAccess.fullScreenAttribute, on: window) {
                 let result = AXUIElementSetAttributeValue(
-                    window, AXWindowAccess.fullScreenAttribute,
+                    window, AXWindowAccess.fullScreenAttribute as CFString,
                     wanted ? kCFBooleanTrue : kCFBooleanFalse)
                 // No button after a failed write: a window that flipped anyway would flip back.
                 return result == .success ? .sent : .unconfirmed
             }
             guard
                 let button = AXWindowAccess.element(
-                    window, AXWindowAccess.fullScreenButtonAttribute as String),
+                    window, AXWindowAccess.fullScreenButtonAttribute),
                 AXUIElementPerformAction(button, kAXPressAction as CFString) == .success
             else { return nil }
             return .sent

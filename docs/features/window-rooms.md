@@ -43,7 +43,7 @@ under its MIT licence; [NOTICE.md](../../NOTICE.md) lists the adapted files.
   cross back once, `sending`. Writes stay on main. `returnParkedWindows` keeps the synchronous
   `snapshot()`, so quitting finishes before exit.
   The walk never stops early on cancellation: a partial desk would park and hide the wrong set.
-  Its AX reads mirror `AXWindowAccess`'s, which is main-actor.
+  It reads through `AXWindowAccess`'s `nonisolated` reads, `windowID(of:)` included.
 - **A screen's desk read lands only while it is current.** Closing both Rooms screens, the palette
   hiding and a newer read each supersede it (`RoomSession.cancelLoad`), so a late desk is dropped,
   never presented under the room moving in or kept for the next open. Until it lands the picker

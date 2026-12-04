@@ -36,7 +36,7 @@ launcher and a still-recorded shortcut for any does nothing.
   which races the raise and can land on the wrong window (the same reason a Space command does it).
 - **`AXWindowAccess` stays the one AX window layer.** `minimize`, `unminimize` and `focus` live
   there rather than in a second AX shim, and Window Layouts brings its frontmost window forward
-  through `focus`. The sweep's four reads are its one exception: `AXWindowAccess` is main-actor.
+  through `focus`. The off-main sweep calls its `nonisolated` reads rather than copies of them.
 
 ## How it is put together
 

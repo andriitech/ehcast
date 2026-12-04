@@ -36,20 +36,19 @@ enum WindowSwitchSweep {
             guard !Task.isCancelled else { break }
             guard let bundleID = app.bundleIdentifier else { continue }
             let pid = app.processIdentifier
-            let application = AXUIElementCreateApplication(pid)
-            AXUIElementSetMessagingTimeout(application, sweepTimeout)
+            let application = AXWindowAccess.application(for: pid, timeout: sweepTimeout)
             let iconURL = app.bundleURL
             let iconStamp = iconURL.map(FileIconStamp.value(for:)) ?? 0
-            for window in windows(in: application) {
+            for window in AXWindowAccess.windows(in: application) {
                 AXUIElementSetMessagingTimeout(window, sweepTimeout)
-                let minimized = bool(window, kAXMinimizedAttribute) == true
+                let minimized = AXWindowAccess.bool(window, kAXMinimizedAttribute) == true
                 guard isSwitchable(window, minimized: minimized) else { continue }
                 let handle = entries.count
                 entries.append(
                     WindowSwitchEntry(
                         handle: handle, appName: app.localizedName ?? bundleID,
                         bundleID: bundleID, iconURL: iconURL, iconStamp: iconStamp,
-                        title: string(window, kAXTitleAttribute) ?? "",
+                        title: AXWindowAccess.string(window, kAXTitleAttribute) ?? "",
                         isMinimized: minimized, appRank: ranks[pid] ?? .max))
                 elements[handle] = Element(app: app, application: application, window: window)
             }
@@ -61,43 +60,9 @@ enum WindowSwitchSweep {
     /// for, and a window on another Space reports no frame until it is raised.
     private static func isSwitchable(_ window: AXUIElement, minimized: Bool) -> Bool {
         WindowSwitchPolicy.isSwitchable(
-            isStandardWindow: string(window, kAXSubroleAttribute)
+            isStandardWindow: AXWindowAccess.string(window, kAXSubroleAttribute)
                 == (kAXStandardWindowSubrole as String),
             isMinimized: minimized,
-            canMinimize: hasElement(window, kAXMinimizeButtonAttribute))
-    }
-
-    // MARK: - Reads (`AXWindowAccess` is main-actor; every write still goes through it)
-
-    private static func windows(in application: AXUIElement) -> [AXUIElement] {
-        var value: CFTypeRef?
-        guard
-            AXUIElementCopyAttributeValue(application, kAXWindowsAttribute as CFString, &value)
-                == .success,
-            let windows = value as? [AXUIElement]
-        else { return [] }
-        return windows
-    }
-
-    private static func string(_ element: AXUIElement, _ attribute: String) -> String? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success
-        else { return nil }
-        return value as? String
-    }
-
-    private static func bool(_ element: AXUIElement, _ attribute: String) -> Bool? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success
-        else { return nil }
-        return value as? Bool
-    }
-
-    private static func hasElement(_ element: AXUIElement, _ attribute: String) -> Bool {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
-            let value
-        else { return false }
-        return CFGetTypeID(value) == AXUIElementGetTypeID()
+            canMinimize: AXWindowAccess.element(window, kAXMinimizeButtonAttribute) != nil)
     }
 }
