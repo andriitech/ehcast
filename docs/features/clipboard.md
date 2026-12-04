@@ -114,7 +114,10 @@ flight, a text or file copy lands on the poll as before. `hasPendingCopies` and
 the poll saw. The helper refuses a board that has moved on, before or during its read, since those
 pixels belong to the next copy, which the next poll records. The PNG lands through
 `ClipboardStore.addImage`, which drops it if `captureGeneration` moved meanwhile. A helper that fails,
-or runs past 30 seconds, records nothing, and the copy does not fall through to rich text.
+or runs past 30 seconds, records nothing, and the copy does not fall through to rich text. The
+worker reads the helper's output a 64 KB chunk at a time, each in its own autorelease pool: the
+queue drains only when its block ends, so unpooled every chunk of a 30 MB PNG stayed alive until the
+read finished, a 95 MB peak that left about 20 MB more in the footprint than `main` kept.
 
 `ClipboardManager.fileURLs(on:volatileRoots:)` takes both the pasteboard and the roots as
 parameters, so `PasteboardTests` can drive an `NSPasteboard.withUniqueName()` and its own scratch
