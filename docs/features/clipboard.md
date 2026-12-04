@@ -78,11 +78,14 @@
   pasteboard costs about three copies of it, and AppKit caches one until the next copy: 170 MB at
   peak and about 115 MB still in the footprint afterwards. The poll only checks that `.png` or
   `.tiff` is present, and the helper's `pasteboard-image` mode reads that board, re-encodes a TIFF,
-  and answers with the PNG. The one exception is a drain before Ehcast writes the pasteboard: the
-  helper refuses a board that has moved on, so the drain takes the copy's raw bytes itself (one
-  copy, freed after the write) as the landing's fallback for when Ehcast's own write beats the
-  helper to the board, and a TIFF still goes to the helper's `image-png` mode to re-encode. Only
-  the landing records the copy, so it lands once whichever read wins.
+  and writes the PNG straight to the blob path the store handed out: no image bytes come back over
+  the pipe, which used to leave about one PNG of freed memory in the footprint per copy. The one
+  exception is a drain before Ehcast writes the pasteboard: the helper refuses a board that has
+  moved on, so the drain takes the copy's raw bytes itself (one copy, freed after the write) as the
+  landing's fallback for when Ehcast's own write beats the helper to the board. A drained PNG is
+  written to the blob path off the main actor, and a TIFF goes to the helper's `image-png` mode,
+  which writes it there re-encoded. Only the landing records the copy, so it lands once whichever
+  read wins.
 
 ## Poll-based capture
 
@@ -109,15 +112,17 @@ them instead of landing first. Each conversion or read still starts at once; wit
 flight, a text or file copy lands on the poll as before. `hasPendingCopies` and
 `landPendingCopies()` let a caller that reads history right after a drain wait for the chain.
 
-**An image is read by the helper, at the poll's own change count.**
-`ClipboardTextWorker.png(onPasteboard:changeCount:)` hands the helper the board's name and the count
-the poll saw. The helper refuses a board that has moved on, before or during its read, since those
-pixels belong to the next copy, which the next poll records. The PNG lands through
-`ClipboardStore.addImage`, which drops it if `captureGeneration` moved meanwhile. A helper that fails,
-or runs past 30 seconds, records nothing, and the copy does not fall through to rich text. The
-worker reads the helper's output a 64 KB chunk at a time, each in its own autorelease pool: the
-queue drains only when its block ends, so unpooled every chunk of a 30 MB PNG stayed alive until the
-read finished, a 95 MB peak that left about 20 MB more in the footprint than `main` kept.
+**An image is read by the helper, at the poll's own change count.** The poll takes a blob path
+from `ClipboardStore.newImageBlobURL()`, and
+`ClipboardTextWorker.writePNG(fromPasteboard:changeCount:to:)` hands the helper the board's name, the
+count the poll saw and that path. The helper refuses a board that has moved on, before or during its
+read, since those pixels belong to the next copy, which the next poll records; it then writes
+nothing. It writes the file in place rather than atomically, and exits 0 only once the whole file is
+down: a killed helper would strand an atomic write's temp file under a name nobody knows, while the
+landing knows the one path to remove. The row lands through `ClipboardStore.landImage(at:)`, which
+deletes the blob instead if `captureGeneration` moved meanwhile. A landing whose every read failed,
+or whose helper ran past 30 seconds, records nothing and removes the blob path itself, so no partial
+file is left behind, and the copy does not fall through to rich text.
 
 `ClipboardManager.fileURLs(on:volatileRoots:)` takes both the pasteboard and the roots as
 parameters, so `PasteboardTests` can drive an `NSPasteboard.withUniqueName()` and its own scratch
