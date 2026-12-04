@@ -172,8 +172,9 @@ it a window of 32,000-character copies kept about 32 MB on the heap for the life
 the same window holds 2 MB. Anything that hands over or shows the text reads the whole back by id with
 `ClipboardStore.fullText(of:)` or `resolved(_:)`: `Paster` for paste, copy and plain text, the preview
 pane and its counts, Edit Entry, a row drag, and the snippet `{clipboard}` history. In-memory matching
-(pins, and queries under three characters) reads a truncated entry's whole text too, never trusting
-its preview. 2,048 is the length `textForm` and `colorValue` stop scanning at, so a truncated entry is
+(pins, and queries under three characters) checks a truncated entry's preview first, less its last
+character (the cut can split a grapheme), and reads the whole text only when the preview misses, so a
+keystroke whose query the previews answer reads no stored text. 2,048 is the length `textForm` and `colorValue` stop scanning at, so a truncated entry is
 always plain prose and needs no reclassifying. A copy that repeats the newest entry compares previews
 first and reads the stored text back only when they agree. `item(id:)` and `forEachStoredItem` always
 return whole rows.

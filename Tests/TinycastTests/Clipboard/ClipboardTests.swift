@@ -712,6 +712,19 @@ struct ClipboardTests {
         #expect(store.search("", filter: .text).count == 2)
     }
 
+    @Test func aSearchTheLongEntrysPreviewAnswersNeverReadsItsWholeText() throws {
+        let history = try History()
+        let long = "preview-needle " + longText(tail: "tail-needle")
+        history.add(long)
+        try history.pin(long)
+        try rewriteLongTexts(to: "rewritten", in: history.store.dbURL)
+        let store = history.store
+
+        #expect(store.search("preview-needle", filter: .all).map(\.isPinned) == [true])
+        #expect(store.search("tail-needle", filter: .all).isEmpty)
+        #expect(store.search("rewritten", filter: .all).map(\.isPinned) == [true])
+    }
+
     @Test func aRepeatedLongCopyIsSkippedAndOneDifferingPastThePreviewIsKept() throws {
         let history = try History()
         history.add(longText(tail: "one"), longText(tail: "one"))
@@ -786,6 +799,18 @@ struct ClipboardTests {
         let copies = ImageDerivative.all(of: blob).map(\.url)
         for copy in copies { try Data("copy".utf8).write(to: copy) }
         return copies
+    }
+
+    /// Behind the store's back, so a search that reads a long entry's whole text sees `replacement`.
+    private func rewriteLongTexts(to replacement: String, in url: URL) throws {
+        var handle: OpaquePointer?
+        let opened = sqlite3_open(url.path, &handle)
+        let db = try #require(handle)
+        defer { sqlite3_close(db) }
+        try #require(opened == SQLITE_OK)
+        let sql = "UPDATE items SET text = '\(replacement)' WHERE length(CAST(text AS BLOB)) > 2048"
+        try #require(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
+        try #require(sqlite3_changes(db) == 1)
     }
 
     /// Another connection holding the write lock, as a sync merge or an import does.

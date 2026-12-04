@@ -874,6 +874,10 @@ final class ClipboardStore {
     /// A preview's own hit is not trusted either: its cut can split what the whole text joins.
     private func matches(_ item: ClipboardItem, _ q: String) -> Bool {
         guard item.isTruncated else { return item.matches(q) }
+        // All but the preview's last character is the whole text's own; only the cut can mislead.
+        if let preview = item.text, String(preview.dropLast()).localizedCaseInsensitiveContains(q) {
+            return true
+        }
         return fullText(of: item)?.localizedCaseInsensitiveContains(q) ?? false
     }
 
