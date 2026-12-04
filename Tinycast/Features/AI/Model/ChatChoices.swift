@@ -27,10 +27,13 @@ enum ChatChoices {
 
     /// The on-device model's form: a `choices` line, then list items to the end, fenced or not.
     private static func labelled(_ text: String) -> (text: String, choices: [String])? {
-        guard mentionsChoices(text) else { return nil }
         var lines = text.components(separatedBy: "\n")
         while let last = lines.last, isBlank(last) || isBareFence(last) { lines.removeLast() }
-        guard let label = lines.lastIndex(where: isLabel), label < lines.count - 1 else { return nil }
+        // A line led by a letter is no list item, so the label can only sit from the last one on.
+        let tail = lines.lastIndex { $0.first { !$0.isWhitespace }?.isLetter == true } ?? 0
+        guard lines[tail...].contains(where: mentionsChoices),
+            let label = lines.lastIndex(where: isLabel), label < lines.count - 1
+        else { return nil }
         let items = lines[(label + 1)...].filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         guard !items.isEmpty, items.allSatisfy(isListItem) else { return nil }
         let choices = items.map(option).filter { !$0.isEmpty && $0.count <= maxLength }

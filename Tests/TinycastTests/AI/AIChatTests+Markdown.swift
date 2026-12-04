@@ -87,6 +87,35 @@ extension AIChatTests {
         #expect(MarkdownBlock.parse(source) == blocks)
     }
 
+    nonisolated private static let streamedReplies = [
+        "# Plan\n\nIntro *text*.\n\n```swift\nlet a = 1\n\nlet b = 2\n```\n\nAfter the fence.\n\n~~~\nopen",
+        "- one\n- two\n\n  still two\n\n  - nested\n\n    deeper\n\n- three\n\n10. ten\n11. eleven\n\nEnd.",
+        "| A | B |\n|:--|--:|\n| 1 | 2 |\n\n| x |\n\nText\n\n> quote\n> more\n\n> - quoted item\n\nlast",
+        "Sum:\n\n$$\nx^2\n\n$$ y $$\n\n\\[ a + b\n\\]\n\n---\n\n## Done ##\n\n```\n\n\n```\n\n- [x] ok",
+        "line\r\n\r\n- crlf item\r\n\r\n  more\r\n\r\nAfter\r\n\r\n```\r\ncode\r\n\r\n```\r\n\r\ntail"
+    ]
+
+    /// Each prefix is a flush; the settled blocks must be exactly what a full parse finds.
+    @Test(arguments: streamedReplies)
+    func anIncrementalParseOfEveryPrefixMatchesAFullParse(_ reply: String) {
+        var parser = MarkdownBlock.IncrementalParser()
+        var prefix = ""
+        for character in reply {
+            prefix.append(character)
+            #expect(
+                parser.parse(prefix, midStream: true) == MarkdownBlock.parse(prefix, midStream: true),
+                "\(prefix.debugDescription)")
+        }
+        #expect(parser.parse(reply, midStream: false) == MarkdownBlock.parse(reply))
+    }
+
+    @Test(arguments: ["- item\n\n", "- item\n\n  continued", "- item\n\nOther", "Fresh\n\nstart"])
+    func anIncrementalParseOfTextThatDoesNotContinueTheLastStartsOver(_ text: String) {
+        var parser = MarkdownBlock.IncrementalParser()
+        _ = parser.parse("- item\n\nNext", midStream: true)
+        #expect(parser.parse(text, midStream: true) == MarkdownBlock.parse(text, midStream: true))
+    }
+
     // MARK: Math
 
     @Test func inlineMathIsFoundWhilePricesAnEscapedDollarAndCodeStayText() {
