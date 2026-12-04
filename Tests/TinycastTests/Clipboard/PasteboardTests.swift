@@ -361,6 +361,35 @@ struct PasteboardTests {
         #expect(capture.store.items.count(where: { $0.imagePath != nil }) == 1)
     }
 
+    /// The image's read and blob write take a moment; a text copied meanwhile still lands above it.
+    @Test func aTextCopiedWhileAnImageLandsLandsAboveIt() async throws {
+        let capture = try Capture(boards.text("before"), in: scratch)
+        capture.manager.start()
+        let png = try #require(Self.bitmap(width: 2, height: 2).representation(using: .png, properties: [:]))
+        capture.writeImage(png, as: .png)
+        // The drain keeps the bytes, so the copy below can't beat the helper's read to the board.
+        capture.manager.prepareForTinycastPasteboardMutation()
+        capture.write("copied after the image")
+        capture.pollNow()
+        #expect(capture.manager.hasPendingCopies)
+        await capture.manager.landPendingCopies()
+        #expect(capture.store.items.map(\.text) == ["copied after the image", nil])
+        #expect(capture.store.items.last?.imagePath != nil)
+    }
+
+    /// Paste Sequentially waits on the chain after its drain, so the walk starts at the image.
+    @Test func landingAfterADrainRecordsAnImageCopiedJustBefore() async throws {
+        let capture = try Capture(boards.text("before"), in: scratch)
+        capture.manager.start()
+        capture.writeImage(try #require(Self.bitmap(width: 3, height: 3).tiffRepresentation), as: .tiff)
+        capture.manager.prepareForTinycastPasteboardMutation()
+        #expect(capture.manager.hasPendingCopies)
+        capture.write("Ehcast's own paste")
+        await capture.manager.landPendingCopies()
+        #expect(capture.store.items.count == 1)
+        #expect(capture.store.items.first?.imagePath != nil)
+    }
+
     // MARK: Writing entries back
 
     @Test func aFileEntryWritesBackAsTheFileAndItsPath() throws {

@@ -40,13 +40,15 @@ final class ClipboardManager: PasteboardCaptureControlling {
     private struct PendingImage {
         let sourceBundleID: String?
         let capture: UUID
+        /// The bytes a drain took off the board, for when Ehcast's own write beats the helper.
+        var taken: (data: Data, isPNG: Bool)?
     }
 
     /// The newest HTML conversion still to land; copies polled after it wait behind it.
     private var landing: (id: Int, task: Task<Void, Never>)?
     private var landingCount = 0
 
-    /// True while an HTML copy is converting, so history is not yet what was copied.
+    /// True while an image or HTML copy is still landing, so history is not yet what was copied.
     var hasPendingCopies: Bool { landing != nil }
 
     init(
@@ -159,26 +161,19 @@ final class ClipboardManager: PasteboardCaptureControlling {
     // Drain first: the real copy must reach history before we overwrite the pasteboard.
     func prepareForTinycastPasteboardMutation() {
         guard isCapturing else { return }
-        poll(readingImagesInHelper: false)
+        poll()
         takePendingImage()
     }
 
     /// The helper reads by change count and our write moves it, so the bytes are taken off the board
-    /// here. Only a drain pays for the read in-app; the TIFF decode still happens in the helper.
+    /// here as its fallback. Only a drain pays for the read in-app; a TIFF still re-encodes there.
     private func takePendingImage() {
-        guard let pending = pendingImages.removeValue(forKey: pasteboard.changeCount),
+        let changeCount = pasteboard.changeCount
+        guard pendingImages[changeCount] != nil,
             let type = pasteboard.availableType(from: [.png, .tiff]),
             let data = pasteboard.data(forType: type)
         else { return }
-        let store = store
-        guard type == .tiff else {
-            store.addImage(data, sourceBundleID: pending.sourceBundleID, capture: pending.capture)
-            return
-        }
-        Task {
-            guard let png = try? await ClipboardTextWorker.png(fromTIFF: data) else { return }
-            store.addImage(png, sourceBundleID: pending.sourceBundleID, capture: pending.capture)
-        }
+        pendingImages[changeCount]?.taken = (data, type == .png)
     }
 
     /// For a caller that reads history after a drain: lands every copy polled so far, in copy order.
@@ -241,7 +236,7 @@ final class ClipboardManager: PasteboardCaptureControlling {
         return !roots.contains { path.hasPrefix($0) }
     }
 
-    private func poll(readingImagesInHelper: Bool = true) {
+    private func poll() {
         let pb = pasteboard
         guard !isCapturePaused, pb.changeCount != lastChangeCount else { return }
         lastChangeCount = pb.changeCount
@@ -275,7 +270,7 @@ final class ClipboardManager: PasteboardCaptureControlling {
             let changeCount = lastChangeCount
             pendingImages[changeCount] = PendingImage(
                 sourceBundleID: sourceBundleID, capture: store.captureGeneration)
-            if readingImagesInHelper { readPendingImage(changeCount, onPasteboard: pb.name.rawValue) }
+            landPendingImage(changeCount, onPasteboard: pb.name.rawValue)
             return
         }
 
@@ -317,14 +312,23 @@ final class ClipboardManager: PasteboardCaptureControlling {
         landing = (id, task)
     }
 
-    private func readPendingImage(_ changeCount: Int, onPasteboard board: String) {
-        let store = store
-        Task { [weak self] in
-            let png = try? await ClipboardTextWorker.png(onPasteboard: board, changeCount: changeCount)
-            // Gone means a drain took this copy's bytes first and has recorded it already.
-            guard let pending = self?.pendingImages.removeValue(forKey: changeCount), let png
+    /// Read at once, but landed only after whatever was copied before it, like an HTML copy.
+    private func landPendingImage(_ changeCount: Int, onPasteboard board: String) {
+        let ahead = landing?.task
+        enqueueLanding { manager in
+            var png = try? await ClipboardTextWorker.png(onPasteboard: board, changeCount: changeCount)
+            if png == nil, let taken = manager.pendingImages[changeCount]?.taken {
+                if taken.isPNG {
+                    png = taken.data
+                } else {
+                    png = try? await ClipboardTextWorker.png(fromTIFF: taken.data)
+                }
+            }
+            await ahead?.value
+            guard let pending = manager.pendingImages.removeValue(forKey: changeCount), let png
             else { return }
-            store.addImage(png, sourceBundleID: pending.sourceBundleID, capture: pending.capture)
+            await manager.store.landImage(
+                png, sourceBundleID: pending.sourceBundleID, capture: pending.capture)
         }
     }
 

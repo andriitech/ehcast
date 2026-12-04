@@ -79,8 +79,9 @@
   `.tiff` is present, and the helper's `pasteboard-image` mode reads that board, re-encodes a TIFF,
   and answers with the PNG. The one exception is a drain before Ehcast writes the pasteboard: the
   helper refuses a board that has moved on, so the drain takes the copy's raw bytes itself (one
-  copy, freed after the write) and hands a TIFF to the helper's `image-png` mode to re-encode. It
-  also claims any read a helper still has in flight, so that copy is recorded once.
+  copy, freed after the write) as the landing's fallback for when Ehcast's own write beats the
+  helper to the board, and a TIFF still goes to the helper's `image-png` mode to re-encode. Only
+  the landing records the copy, so it lands once whichever read wins.
 
 ## Poll-based capture
 
@@ -100,12 +101,12 @@ well under a millisecond. HTML goes to `ClipboardTextHelper` through
 store close has moved `captureGeneration` meanwhile. Fragments over 256 KB are still skipped, and a
 helper that runs past 15 seconds is terminated and records nothing.
 
-**Copies land in the order they were made.** The conversion takes 0.3 to 1.2 seconds, so a copy the
-poll sees meanwhile (text, files, RTF or another HTML fragment) waits behind it in
-`ClipboardManager`'s landing chain instead of landing first; with nothing converting, a copy lands
-on the poll as before. `hasPendingCopies` and `landPendingCopies()` let a caller that reads history
-right after a drain wait for the chain. Images are not in it: their read and blob write were never
-synchronous, so an image may still land after a copy made just after it.
+**Copies land in the order they were made.** An HTML conversion takes 0.3 to 1.2 seconds and an
+image's helper read and blob write a moment too, so both land through `ClipboardManager`'s landing
+chain, and a copy the poll sees meanwhile (text, files, RTF, HTML or another image) waits behind
+them instead of landing first. Each conversion or read still starts at once; with nothing in
+flight, a text or file copy lands on the poll as before. `hasPendingCopies` and
+`landPendingCopies()` let a caller that reads history right after a drain wait for the chain.
 
 **An image is read by the helper, at the poll's own change count.**
 `ClipboardTextWorker.png(onPasteboard:changeCount:)` hands the helper the board's name and the count
@@ -606,9 +607,9 @@ writes nothing, so the same press moves on to the next entry.
 **A press drains the poller before it writes**, through `prepareForTinycastPasteboardMutation`. A
 copy made inside the 0.5s poll interval would otherwise be overwritten unrecorded, and the walk
 would start one entry too old. An image copy is taken off the board in that drain rather than left
-to the helper, which would find the press's own write there instead. While an HTML copy is still
-converting, the press waits for `landPendingCopies()` before it walks, and a press made during that
-wait is dropped like one made while settling.
+to the helper, which would find the press's own write there instead. While an image or HTML copy is
+still landing, the press waits for `landPendingCopies()` before it walks, and a press made during
+that wait is dropped like one made while settling.
 
 **What keeps a walk going is the pasteboard count its own write left.** Any other count means the
 user copied since, and a pause of `PasteSequence.idleTimeout` (60s) since the last paste does the
