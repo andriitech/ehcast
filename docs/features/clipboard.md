@@ -279,7 +279,8 @@ that run winds down, which is why `applyClipboardTextSearch` can be called again
 Recognition runs in a bundled `ClipboardTextHelper`, one item at a time, and Vision's and PDFKit's
 state leaves with it. The parent accepts at most 32 KB from the helper's output pipe, propagates
 cancellation, and terminates and reaps a helper that runs past 60 seconds. `ClipboardTextWorker`
-does its blocking read and wait on its own `DispatchQueue`, never the cooperative pool. No helper
+does its blocking read and wait on a global `DispatchQueue` at the call's own QoS, never the
+cooperative pool, so a paste never waits behind a background-priority queue. No helper
 exists while text search is off or the queue is empty; a Copy Text trigger is the exception: the
 helper is bundled either way, so an explicit extraction spawns one with the search switch off.
 

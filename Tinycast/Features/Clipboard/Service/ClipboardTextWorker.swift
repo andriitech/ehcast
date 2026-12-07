@@ -7,9 +7,6 @@ nonisolated enum ClipboardTextWorker {
     /// Mirrors `ClipboardTextExtractor.maximumTextBytes`: the helper is not in the app's module.
     private static let maximumOutputBytes = 32_000
     private static let readSize = 64 * 1024
-    /// The read loop and the exit wait block, so they stay off the cooperative pool.
-    private static let queue = DispatchQueue(
-        label: "com.tinycast.clipboard-text", qos: .background, attributes: .concurrent)
     static let executable = Bundle.main.bundleURL.appendingPathComponent(
         "Contents/Helpers/ClipboardTextHelper")
 
@@ -79,6 +76,7 @@ nonisolated enum ClipboardTextWorker {
         priority: QualityOfService
     ) async throws -> Data {
         try Task.checkCancellation()
+        let queue = Self.queue(for: priority)
         let process = Process()
         let output = Pipe()
         let inputPipe = input.map { _ in Pipe() }
@@ -142,6 +140,17 @@ nonisolated enum ClipboardTextWorker {
         exit.wait()
         guard process.terminationStatus == 0 else { return .failure(.recognition) }
         return .success(data)
+    }
+
+    /// The read loop and exit wait block, so they leave the cooperative pool, at the call's own QoS.
+    private static func queue(for priority: QualityOfService) -> DispatchQueue {
+        switch priority {
+        case .userInteractive: .global(qos: .userInteractive)
+        case .userInitiated: .global(qos: .userInitiated)
+        case .utility: .global(qos: .utility)
+        case .background: .global(qos: .background)
+        default: .global()
+        }
     }
 
     /// `terminate()` traps on a process that never launched, so the state has to be asked first.
