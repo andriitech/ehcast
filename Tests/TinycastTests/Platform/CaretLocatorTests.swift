@@ -64,8 +64,11 @@ struct CaretLocatorTests {
         #expect(CaretLocator.probe(forSelection: selection) == expected)
     }
 
-    @Test(arguments: [CFRange(location: -1, length: 0), CFRange(location: 2, length: -1)])
-    func aNegativeSelectionHasNoProbe(_ selection: CFRange) {
+    @Test(arguments: [
+        CFRange(location: -1, length: 0), CFRange(location: 2, length: -1),
+        CFRange(location: .max, length: 1), CFRange(location: 1, length: .max)
+    ])
+    func aNegativeOrOverflowingSelectionHasNoProbe(_ selection: CFRange) {
         #expect(CaretLocator.probe(forSelection: selection) == nil)
     }
 
