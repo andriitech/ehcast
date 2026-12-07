@@ -56,8 +56,13 @@ final class SnippetSuggestionKeyTap {
         session = nil
     }
 
-    func arm(generation: UInt64) {
-        session?.arm(generation: generation)
+    /// False when the system will not enable the tap; the session is dropped for a fresh one.
+    func arm(generation: UInt64) -> Bool {
+        guard let session, session.arm(generation: generation) else {
+            stop()
+            return false
+        }
+        return true
     }
 
     func disarm() {
@@ -88,7 +93,7 @@ final class SnippetSuggestionKeyTap {
                 let wanted = isRunning && keys.needsEvents
                 guard wanted != isEnabled, let port = installation?.port else { return }
                 CGEvent.tapEnable(tap: port, enable: wanted)
-                isEnabled = wanted
+                isEnabled = CGEvent.tapIsEnabled(tap: port)
             }
         }
 
@@ -121,11 +126,16 @@ final class SnippetSuggestionKeyTap {
             thread.start()
         }
 
-        func arm(generation: UInt64) {
+        func arm(generation: UInt64) -> Bool {
             state.withLock { state in
-                guard state.isRunning else { return }
+                guard state.isRunning else { return false }
                 state.keys.arm(generation: generation)
                 state.syncEnabled()
+                guard state.isEnabled else {
+                    state.keys.disarm()
+                    return false
+                }
+                return true
             }
         }
 

@@ -9,7 +9,7 @@ final class SnippetSuggestionManager {
         var isStarted: Bool { get }
         func start() -> Bool
         func stop()
-        func arm(generation: UInt64)
+        func arm(generation: UInt64) -> Bool
         func disarm()
     }
 
@@ -51,8 +51,8 @@ final class SnippetSuggestionManager {
     private var armedGeneration: UInt64?
     private var lookup: Task<Void, Never>?
     private var lookupOffset: Int?
-    /// A trigger whose caret could not be found is not asked about again on every keystroke.
-    private var unlocatedOffset: Int?
+    /// A trigger that could not show a list is not tried again on every keystroke.
+    private var abandonedOffset: Int?
     private var lastBufferChange: Date?
 
     init(
@@ -135,7 +135,7 @@ final class SnippetSuggestionManager {
         guard let suggestions = policy.suggestions else {
             hide()
             cancelLookup()
-            unlocatedOffset = nil
+            abandonedOffset = nil
             return
         }
         if let anchor, anchor.triggerOffset == suggestions.triggerOffset {
@@ -147,7 +147,7 @@ final class SnippetSuggestionManager {
     }
 
     private func locateCaret(for triggerOffset: Int) {
-        guard lookupOffset != triggerOffset, unlocatedOffset != triggerOffset else { return }
+        guard lookupOffset != triggerOffset, abandonedOffset != triggerOffset else { return }
         cancelLookup()
         guard let target = currentTarget(), canDeliver(target), keyTap.isStarted || keyTap.start()
         else { return }
@@ -162,7 +162,7 @@ final class SnippetSuggestionManager {
             guard let suggestions = self.policy.suggestions, suggestions.triggerOffset == triggerOffset
             else { return }
             guard let caret else {
-                self.unlocatedOffset = triggerOffset
+                self.abandonedOffset = triggerOffset
                 return
             }
             let anchor = Anchor(triggerOffset: triggerOffset, caret: caret, target: target)
@@ -174,7 +174,15 @@ final class SnippetSuggestionManager {
     private func present(
         _ suggestions: SnippetSuggestionPolicy.Suggestions, at anchor: Anchor, arming: Bool
     ) {
-        if arming { armedGeneration = suggestions.generation }
+        if arming {
+            // Armed before it shows: a list whose keys the tap cannot take is never on screen.
+            guard keyTap.arm(generation: suggestions.generation) else {
+                hide()
+                abandonedOffset = suggestions.triggerOffset
+                return
+            }
+            armedGeneration = suggestions.generation
+        }
         guard let generation = armedGeneration else { return }
         presenter.show(
             rows: suggestions.rows.map {
@@ -182,7 +190,6 @@ final class SnippetSuggestionManager {
             },
             highlight: suggestions.highlight, caret: anchor.caret, metrics: metrics(),
             onPick: { [weak self] index in self?.pick(index, generation: generation) })
-        if arming { keyTap.arm(generation: generation) }
     }
 
     /// Disarms first, so no key is taken for a list already on its way out.
