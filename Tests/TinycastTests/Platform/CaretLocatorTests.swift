@@ -111,25 +111,4 @@ struct CaretLocatorTests {
         #expect(caret.height > 0)
         #expect(window.frame.insetBy(dx: -1, dy: -1).contains(caret))
     }
-
-    @Test func anAppThatShowsACaretIsNeverAskedToBuildARendererTree() {
-        var enabled = 0
-        let caret = CaretLocator.measured({ CGRect(x: 1, y: 2, width: 0, height: 3) }) {
-            enabled += 1
-        }
-        #expect(caret == CGRect(x: 1, y: 2, width: 0, height: 3))
-        #expect(enabled == 0)
-    }
-
-    @Test func anAppThatShowsNoCaretIsAskedForItsTreeOnceThenMeasuredAgain() {
-        var enabled = 0
-        var measures = 0
-        let caret = CaretLocator.measured({ () -> CGRect? in
-            measures += 1
-            return enabled > 0 ? CGRect(x: 1, y: 2, width: 0, height: 3) : nil
-        }, enablingRendererTree: { enabled += 1 })
-        #expect(caret == CGRect(x: 1, y: 2, width: 0, height: 3))
-        #expect(enabled == 1)
-        #expect(measures == 2)
-    }
 }

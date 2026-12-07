@@ -265,11 +265,11 @@ check runs, drops the accept.
 
 `CaretLocator` asks the focused element for the caret once per trigger, off the main actor, with a
 0.1-second Accessibility timeout. Our own editors answer in process. A renderer (a Chromium or
-Electron app) is measured through its text markers. Only an app that shows no caret is asked to
-build its accessibility tree, as keyword delivery already does, and then measured once more; Chromium
-keeps that tree, and the work of maintaining it, for the rest of the app's run, so it answers from
-then on and is never asked again. A native app that shows its caret is never asked. An element that answers nothing, a zero rect or
-the origin gets no list at that trigger, since a guess would be worse than no list. The list sits
+Electron app) is measured through its text markers. The lookup only reads: Chromium keeps an
+accessibility tree, and the work of maintaining it, for the rest of the app's run once anyone asks
+for one, so a keystroke never asks. A renderer whose tree is off answers no caret and gets no list
+until something else turns it on, such as a keyword expanded there or a selection read by a command.
+An element that answers nothing, a zero rect or the origin gets no list at that trigger, since a guess would be worse than no list. The list sits
 below the caret line, above it when there is no room below, and inside the visible frame of the
 caret's screen.
 
@@ -522,8 +522,8 @@ checks which delivery tier a given app takes.
   the list appears under the caret; ↑/↓ move, Tab and Return accept, Esc closes, and the document
   receives none of those keys.
 - Type past a fragment with no match, press a ⌘ shortcut, or switch apps: the list hides.
-- Type a fragment with the caret near the bottom of the screen, as in a **Mattermost** message box:
-  the list opens above the caret, whole.
+- In a freshly launched **Mattermost**, type a fragment: no list. Expand a keyword there, then type a
+  fragment near the bottom of the screen, in its message box: the list opens above the caret, whole.
 - Type a complete keyword: it expands at once, with no list in between.
 - Click a row while the app keeps focus: the snippet lands at the caret.
 - Type a fragment into the palette's search field or a password field: no list appears.
