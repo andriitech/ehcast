@@ -43,7 +43,6 @@ If a prompt feels like one too many, that's on purpose. Sorry, eh.
 
 Ehcast stands on the shoulders of [Tinycast](https://tinycast.dev) by
 [Abue Ammar](https://github.com/abue-ammar) and its contributors. All the good parts are theirs; the
-extra locks are ours. If Ehcast earns a spot on your Mac, please
-[support the original project](https://tinycast.dev/support).
+extra locks are ours.
 
 Licensed under the [AGPL-3.0](LICENSE), same as upstream.
