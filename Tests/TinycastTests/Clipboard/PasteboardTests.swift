@@ -596,6 +596,31 @@ struct PasteboardTests {
         #expect(capture.store.items.isEmpty)
     }
 
+    /// The unlock notification is undocumented; one that never comes must not stop capture for good.
+    @Test func anAppSwitchAfterAMissedUnlockResumesThePoll() throws {
+        var locked = true
+        let capture = try Capture(boards.text("before"), in: scratch, isScreenLocked: { locked })
+        capture.manager.start()
+        capture.post(.screenIsLocked)
+        capture.post(NSWorkspace.didActivateApplicationNotification)
+        #expect(!capture.manager.isPolling)
+
+        locked = false
+        capture.write("copied after the unlock")
+        capture.post(NSWorkspace.didActivateApplicationNotification)
+
+        #expect(capture.manager.isPolling)
+        #expect(capture.store.items.map(\.text) == ["copied after the unlock"])
+    }
+
+    @Test func anAppSwitchLeavesASleepPauseToTheWake() throws {
+        let capture = try Capture(boards.text("before"), in: scratch)
+        capture.manager.start()
+        capture.post(NSWorkspace.screensDidSleepNotification)
+        capture.post(NSWorkspace.didActivateApplicationNotification)
+        #expect(!capture.manager.isPolling)
+    }
+
     @Test func stoppedCaptureStaysStoppedThroughAnUnlock() throws {
         let capture = try Capture(boards.text("before"), in: scratch)
         capture.manager.start()
@@ -727,7 +752,8 @@ private final class Capture {
 
     /// Long enough by default that a slow machine's conversion is never overtaken.
     init(
-        _ board: NSPasteboard, in scratch: ScratchDirectory, overtakeAfter: Duration = .seconds(30)
+        _ board: NSPasteboard, in scratch: ScratchDirectory, overtakeAfter: Duration = .seconds(30),
+        isScreenLocked: @escaping () -> Bool = { false }
     ) throws {
         self.board = board
         preferences = try ScratchDefaults("pasteboard-capture")
@@ -735,7 +761,7 @@ private final class Capture {
         manager = ClipboardManager(
             store: store, settings: AppSettings(defaults: preferences.defaults, domain: preferences.name),
             pasteboard: board, workspaceCenter: workspace, distributedCenter: distributed,
-            overtakeAfter: overtakeAfter)
+            overtakeAfter: overtakeAfter, isScreenLocked: isScreenLocked)
     }
 
     func write(_ text: String) {

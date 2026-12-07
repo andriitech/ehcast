@@ -49,6 +49,7 @@ final class ClipboardManager: PasteboardCaptureControlling {
     private var landingCount = 0
     /// How long a copy waits behind a conversion before it lands without it, out of order.
     private let overtakeAfter: Duration
+    private let isScreenLocked: () -> Bool
 
     /// True while an image or HTML copy is still landing, so history is not yet what was copied.
     var hasPendingCopies: Bool { landing != nil }
@@ -57,7 +58,8 @@ final class ClipboardManager: PasteboardCaptureControlling {
         store: ClipboardStore, settings: AppSettings, pasteboard: NSPasteboard = .general,
         workspaceCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
         distributedCenter: NotificationCenter = DistributedNotificationCenter.default(),
-        overtakeAfter: Duration = .seconds(2)
+        overtakeAfter: Duration = .seconds(2),
+        isScreenLocked: @escaping () -> Bool = ClipboardManager.screenIsLocked
     ) {
         self.store = store
         self.settings = settings
@@ -65,6 +67,7 @@ final class ClipboardManager: PasteboardCaptureControlling {
         self.workspaceCenter = workspaceCenter
         self.distributedCenter = distributedCenter
         self.overtakeAfter = overtakeAfter
+        self.isScreenLocked = isScreenLocked
     }
 
     // Isolated so teardown can touch the main-actor timer; the poll block is already weak.
@@ -111,8 +114,23 @@ final class ClipboardManager: PasteboardCaptureControlling {
             },
             observe(distributedCenter, Notification.Name("com.apple.screenIsUnlocked")) {
                 $0.resume(.screenLocked)
+            },
+            // Only an undocumented notification ends the lock pause, so a missed one heals here.
+            observe(workspaceCenter, NSWorkspace.didActivateApplicationNotification) {
+                $0.recheckLock()
             }
         ]
+    }
+
+    private func recheckLock() {
+        guard pauseReasons.contains(.screenLocked), !isScreenLocked() else { return }
+        resume(.screenLocked)
+    }
+
+    /// Undocumented, like the lock notifications; a session without the key reads as unlocked.
+    nonisolated static func screenIsLocked() -> Bool {
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        return session?["CGSSessionScreenIsLocked"] as? Bool ?? false
     }
 
     private func observe(
