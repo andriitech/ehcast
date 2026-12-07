@@ -127,11 +127,10 @@ final class SnippetKeywordListener: HealthCheckable {
     @ObservationIgnored var onBufferChange: ((String) -> Void)?
     /// The keystroke buffer: the tap callback mutates it per event, so it stays untracked.
     @ObservationIgnored private var policy = SnippetKeywordPolicy() {
-        didSet {
-            guard policy.buffer != oldValue.buffer else { return }
-            onBufferChange?(policy.buffer)
-        }
+        // Never `oldValue`: reading it would copy the buffer before every keystroke's mutation.
+        didSet { reportBufferChange() }
     }
+    @ObservationIgnored private var reportedBufferRevision: UInt64 = 0
     @ObservationIgnored private var onUserActivity: (() -> Void)?
     @ObservationIgnored
     private var onMatch: ((StoredSnippet.ID, String, Int, InjectionTarget?) -> Void)?
@@ -199,6 +198,12 @@ final class SnippetKeywordListener: HealthCheckable {
 
     func clearBuffer() {
         policy.reset()
+    }
+
+    private func reportBufferChange() {
+        guard policy.bufferRevision != reportedBufferRevision else { return }
+        reportedBufferRevision = policy.bufferRevision
+        onBufferChange?(policy.buffer)
     }
 
     /// A keystroke Ehcast did not synthesize means the caret is the reader's again, not ours.

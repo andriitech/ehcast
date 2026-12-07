@@ -85,6 +85,8 @@ struct SnippetKeywordPolicy: Sendable {
 
     private(set) var keywords: [Keyword] = []
     private(set) var buffer = ""
+    /// Bumped by every change to `buffer`, so a reader can tell one happened without a copy.
+    private(set) var bufferRevision: UInt64 = 0
     private var lastInputAt: Date?
 
     init(keywords: [Keyword] = []) {
@@ -116,11 +118,15 @@ struct SnippetKeywordPolicy: Sendable {
             return nil
         case .deleteBackward:
             lastInputAt = now
-            if !buffer.isEmpty { buffer.removeLast() }
+            if !buffer.isEmpty {
+                buffer.removeLast()
+                bufferRevision &+= 1
+            }
             return nil
         case .text(let text):
             lastInputAt = now
             buffer.append(text)
+            bufferRevision &+= 1
             if buffer.count > Self.maximumBufferLength {
                 buffer.removeFirst(buffer.count - Self.maximumBufferLength)
             }
@@ -138,8 +144,10 @@ struct SnippetKeywordPolicy: Sendable {
     }
 
     mutating func reset() {
-        buffer.removeAll(keepingCapacity: true)
         lastInputAt = nil
+        guard !buffer.isEmpty else { return }
+        buffer.removeAll(keepingCapacity: true)
+        bufferRevision &+= 1
     }
 
     static func classifyInput(
