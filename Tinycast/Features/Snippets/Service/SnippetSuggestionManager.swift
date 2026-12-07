@@ -38,7 +38,8 @@ final class SnippetSuggestionManager {
     private let locateCaret: @MainActor (InjectionTarget) async -> CGRect?
     private let currentTarget: @MainActor () -> InjectionTarget?
     private let metrics: @MainActor () -> InterfaceMetrics
-    private let mouseLocation: @MainActor () -> CGPoint
+    /// Where a pressed mouse button is, nil while none is down.
+    private let pressedMouseLocation: @MainActor () -> CGPoint?
     private let now: () -> Date
     private let accept: Accept
 
@@ -60,7 +61,9 @@ final class SnippetSuggestionManager {
             SnippetSuggestionManager.caret(of:),
         currentTarget: @escaping @MainActor () -> InjectionTarget? = InjectionTarget.current,
         metrics: @escaping @MainActor () -> InterfaceMetrics,
-        mouseLocation: @escaping @MainActor () -> CGPoint = { NSEvent.mouseLocation },
+        pressedMouseLocation: @escaping @MainActor () -> CGPoint? = {
+            NSEvent.pressedMouseButtons == 0 ? nil : NSEvent.mouseLocation
+        },
         now: @escaping () -> Date = Date.init,
         accept: @escaping Accept
     ) {
@@ -70,7 +73,7 @@ final class SnippetSuggestionManager {
         self.locateCaret = locateCaret
         self.currentTarget = currentTarget
         self.metrics = metrics
-        self.mouseLocation = mouseLocation
+        self.pressedMouseLocation = pressedMouseLocation
         self.now = now
         self.accept = accept
     }
@@ -119,7 +122,7 @@ final class SnippetSuggestionManager {
         }
         lastBufferChange = changedAt
         // A click on a row resets the listener before the row's button sees its mouse-up.
-        if buffer.isEmpty, presenter.contains(mouseLocation()) { return }
+        if buffer.isEmpty, let click = pressedMouseLocation(), presenter.contains(click) { return }
         policy.update(buffer: buffer)
         render()
     }
