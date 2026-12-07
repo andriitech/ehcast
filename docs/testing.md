@@ -838,6 +838,9 @@ prefs, caches, TCC grants and login item, so this cannot disturb an installed co
 - A `{selection}` snippet inserted from Search Snippets or its shortcut wraps text selected in an app
   Accessibility can't read, and the clipboard is restored afterwards
 - Editing a snippet file externally reloads it
+- With **Suggest snippets as you type** on, three characters after a trigger show the list at the
+  caret; Tab accepts and Esc closes it without either key reaching the app, and a password field
+  shows none. The full case list is in [snippets.md](features/snippets.md#manual-sweep)
 - In the snippet editor's text area (the same field as the quicklink and custom command editors), type
   a word, then insert a placeholder from its menu: ⌘Z removes only the placeholder, and the snippet
   keeps the typed word. Insert one again after clicking the menu away from the field: ⌘Z still
