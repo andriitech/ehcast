@@ -60,7 +60,7 @@ private struct SuggestionRow: View {
         Button(action: onPick) {
             HStack(spacing: metrics.spacing.md) {
                 VStack(alignment: .leading, spacing: metrics.spacing.xxs) {
-                    preview
+                    SuggestionPreview(row: row)
                     if row.hasPreview {
                         Text(verbatim: row.name)
                             .font(metrics.typography.keyCap)
@@ -84,12 +84,23 @@ private struct SuggestionRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovered = $0 }
+        .accessibilityLabel(Text(verbatim: row.name))
+        .accessibilityValue(Text(verbatim: row.keyword))
         .accessibilityAddTraits(isHighlighted ? .isSelected : [])
     }
 
-    /// A blank first line leaves the name to stand in for it.
-    @ViewBuilder
-    private var preview: some View {
+    private var fill: Color {
+        if isHighlighted { return Theme.Colors.selection }
+        return hovered ? Theme.Colors.rowHover : .clear
+    }
+}
+
+/// A blank first line leaves the name to stand in for it.
+private struct SuggestionPreview: View {
+    let row: SnippetSuggestionList.Row
+    @Environment(\.metrics) private var metrics
+
+    var body: some View {
         if !row.hasPreview {
             Text(verbatim: row.name)
                 .font(metrics.typography.menuRow)
@@ -102,10 +113,5 @@ private struct SuggestionRow: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
-    }
-
-    private var fill: Color {
-        if isHighlighted { return Theme.Colors.selection }
-        return hovered ? Theme.Colors.rowHover : .clear
     }
 }
