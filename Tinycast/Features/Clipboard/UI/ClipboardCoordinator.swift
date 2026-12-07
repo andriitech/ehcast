@@ -95,11 +95,14 @@ final class ClipboardCoordinator {
     func paste(_ item: ClipboardItem) {
         let previous = windowController.previousApp
         paletteCoordinator.hidePalette(restoreFocus: false)
-        // A paste promotes the item, so follow it and keep the moved row highlighted.
-        if Paster.paste(item, store: clipboardStore, previousApp: previous) {
-            palette.selectClip(item, in: clipboardStore)
-        } else {
-            reportUnavailable(item)
+        // Immediate, so a text paste stays synchronous; only an image's helper write suspends.
+        Task.immediate {
+            // A paste promotes the item, so follow it and keep the moved row highlighted.
+            if await Paster.paste(item, store: clipboardStore, previousApp: previous) {
+                palette.selectClip(item, in: clipboardStore)
+            } else {
+                reportUnavailable(item)
+            }
         }
     }
 
@@ -113,8 +116,10 @@ final class ClipboardCoordinator {
     }
 
     func pasteKeepingWindowOpen(_ item: ClipboardItem) {
-        if !windowController.pasteKeepingWindowOpen(item, store: clipboardStore) {
-            reportUnavailable(item)
+        Task.immediate {
+            if await !windowController.pasteKeepingWindowOpen(item, store: clipboardStore) {
+                reportUnavailable(item)
+            }
         }
     }
 
@@ -123,27 +128,27 @@ final class ClipboardCoordinator {
         let now = Date()
         // Dropped rather than queued, so a held shortcut cannot paste a burst of entries.
         if let pasteSequence, pasteSequence.isSettling(at: now) { return }
-        guard !isLandingCopies, let target = paletteCoordinator.targetApp else { return }
+        guard !isPasting, let target = paletteCoordinator.targetApp else { return }
         // A copy made just before the press must reach history, or the walk starts one entry late.
         clipboardManager.prepareForTinycastPasteboardMutation()
-        guard clipboardManager.hasPendingCopies else { return pasteNext(into: target, at: now) }
-        // An HTML copy is still converting; a press meanwhile is dropped, like one while settling.
-        isLandingCopies = true
-        Task {
+        // An HTML copy converting or an image being written: a press meanwhile is dropped.
+        isPasting = true
+        Task.immediate {
+            defer { isPasting = false }
+            guard clipboardManager.hasPendingCopies else { return await pasteNext(into: target, at: now) }
             await clipboardManager.landPendingCopies()
-            isLandingCopies = false
-            pasteNext(into: target, at: Date())
+            await pasteNext(into: target, at: Date())
         }
     }
 
-    private var isLandingCopies = false
+    private var isPasting = false
 
-    private func pasteNext(into target: NSRunningApplication, at now: Date) {
+    private func pasteNext(into target: NSRunningApplication, at now: Date) async {
         var sequence = continuingPasteSequence(at: now)
         while let item = sequence.next(in: clipboardStore.items) {
             if paletteCoordinator.isVisible { paletteCoordinator.hidePalette() }
             // An image or file gone from disk writes nothing, so the press moves on to the next.
-            guard Paster.pasteInPlace(item, store: clipboardStore, into: target) else { continue }
+            guard await Paster.pasteInPlace(item, store: clipboardStore, into: target) else { continue }
             sequence.recordPaste(changeCount: NSPasteboard.general.changeCount, at: now)
             pasteSequence = sequence
             return
@@ -195,10 +200,12 @@ final class ClipboardCoordinator {
 
     func copyToClipboard(_ item: ClipboardItem) {
         paletteCoordinator.hidePalette(restoreFocus: false)
-        if Paster.copy(item, store: clipboardStore) {
-            palette.selectClip(item, in: clipboardStore)
-        } else {
-            reportUnavailable(item)
+        Task.immediate {
+            if await Paster.copy(item, store: clipboardStore) {
+                palette.selectClip(item, in: clipboardStore)
+            } else {
+                reportUnavailable(item)
+            }
         }
     }
 

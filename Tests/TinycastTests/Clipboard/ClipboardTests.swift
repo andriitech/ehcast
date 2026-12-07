@@ -678,7 +678,7 @@ struct ClipboardTests {
         #expect(store.resolved(pinned)?.isTruncated == false)
     }
 
-    @Test func pasteDragAndPlainTextHandOverTheWholeOfALongEntry() throws {
+    @Test func pasteDragAndPlainTextHandOverTheWholeOfALongEntry() async throws {
         let history = try History()
         let long = longText(tail: "the very end")
         history.add(long)
@@ -687,7 +687,7 @@ struct ClipboardTests {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
 
-        #expect(Paster.write(item, store: history.store, to: board))
+        #expect(await Paster.write(item, store: history.store, to: board))
 
         #expect(board.string(forType: .string) == long)
         #expect(history.store.resolved(item)?.dragPayload == .text(long))

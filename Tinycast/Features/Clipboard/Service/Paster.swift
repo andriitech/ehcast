@@ -15,8 +15,8 @@ enum Paster {
     @MainActor @discardableResult
     static func paste(
         _ item: ClipboardItem, store: ClipboardStore, previousApp: NSRunningApplication?
-    ) -> Bool {
-        guard write(item, store: store) else { return false }
+    ) async -> Bool {
+        guard await write(item, store: store) else { return false }
         store.promote(item)
         previousApp?.activate()
         DispatchQueue.main.asyncAfter(deadline: .now() + activationDelay) {
@@ -40,8 +40,8 @@ enum Paster {
     @MainActor @discardableResult
     static func copy(
         _ item: ClipboardItem, store: ClipboardStore, to pb: NSPasteboard = .general
-    ) -> Bool {
-        guard write(item, store: store, to: pb) else { return false }
+    ) async -> Bool {
+        guard await write(item, store: store, to: pb) else { return false }
         store.promote(item)
         return true
     }
@@ -101,8 +101,8 @@ enum Paster {
     @MainActor @discardableResult
     static func pasteInPlace(
         _ item: ClipboardItem, store: ClipboardStore, into app: NSRunningApplication?
-    ) -> Bool {
-        guard write(item, store: store) else { return false }
+    ) async -> Bool {
+        guard await write(item, store: store) else { return false }
         if let pid = app?.processIdentifier {
             DispatchQueue.main.asyncAfter(deadline: .now() + directPostDelay) {
                 postCommandV(toPid: pid)
@@ -111,11 +111,11 @@ enum Paster {
         return true
     }
 
-    /// Whether anything was written; a vanished item leaves the pasteboard untouched.
+    /// Whether anything was written. Only an image suspends; a vanished item leaves the board be.
     @MainActor @discardableResult
     static func write(
         _ item: ClipboardItem, store: ClipboardStore, to pb: NSPasteboard = .general
-    ) -> Bool {
+    ) async -> Bool {
         switch item.kind {
         case .text:
             guard let text = store.fullText(of: item) else { return false }
@@ -123,16 +123,11 @@ enum Paster {
             pb.declareTypes([.string, ClipboardManager.internalType], owner: nil)
             pb.setString(text, forType: .string)
         case .image:
-            guard let url = store.imageURL(for: item),
-                let data = try? Data(contentsOf: url, options: .mappedIfSafe)
-            else {
-                return false
-            }
-            pb.clearContents()
-            pb.declareTypes([.png, .fileURL, ClipboardManager.internalType], owner: nil)
-            pb.setData(data, forType: .png)
-            // A text-only receiver ignores image data but pastes a file URL as its path.
-            pb.setData(url.dataRepresentation, forType: .fileURL)
+            guard let url = store.imageURL(for: item), FileManager.default.fileExists(atPath: url.path)
+            else { return false }
+            // The board's copy of the PNG would stay in Ehcast's footprint as freed memory.
+            return (try? await ClipboardTextWorker.publishImage(
+                at: url, to: pb.name.rawValue, marker: ClipboardManager.internalType.rawValue)) != nil
         case .file:
             guard let url = store.fileURL(for: item),
                 FileManager.default.fileExists(atPath: url.path)

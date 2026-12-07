@@ -196,9 +196,14 @@ in-memory history).
 
 Image capture (pasteboard read and TIFF→PNG re-encode in `ClipboardTextHelper`, blob write in a
 detached task) stays off the main actor; row inserts, original-text search, and pruning stay on it.
-Image copy uses Foundation’s `mappedIfSafe` hint before publishing the original PNG, its file URL
-and marker. The file URL is what a terminal pastes, as the path, since it ignores image data; there
-is deliberately no `.string`, which a rich text field would take over the image.
+Image paste and copy hand the blob path to the helper's `paste-image` mode, which publishes the
+original PNG, its file URL and marker, then exits. Writing the PNG in the app left one image of freed
+memory in its footprint (+19 MB for a 5K screenshot, kept until a later large allocation reused it);
+the board keeps the bytes after the helper exits. `Paster.write` therefore suspends for an image
+only, and its callers start it with `Task.immediate`, so a text or file write still lands before
+their next line. A Paste Sequentially press while an image is being written is dropped, like one
+while an HTML copy lands. The file URL is what a terminal pastes, as the path, since it ignores image
+data; there is deliberately no `.string`, which a rich text field would take over the image.
 
 **Tiles and previews decode a copy, not the blob.** A PNG can't decode partially, so a 64px tile of a
 6K screenshot cost its full bitmap. The first draw of an owned image has `ClipboardTextHelper` write
