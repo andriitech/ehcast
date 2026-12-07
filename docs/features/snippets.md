@@ -24,6 +24,14 @@ another app.
   `NSApp.keyWindow` first, and only falls back to the frontmost app when no window of ours holds key.
   A key window of ours that is _not_ an `InjectableTextView` (the palette's own search field, a
   Settings form) resolves to no target at all, so a keyword typed there expands nowhere.
+- **The suggestion key tap is armed only while a list is on screen.** `SnippetSuggestionKeyTap` is
+  a modifying `.cghidEventTap`, and it takes Tab, Return, Enter, Esc, ↑ and ↓ only for the list's
+  current generation. With no list showing it lets every keystroke through untouched, and a keyDown
+  it did take keeps its keyUp and autorepeat too, so the app never sees half a key.
+- **`snippetSuggestionsEnabled` is a capability grant.** It has no `SettingsFileKey`, is excluded
+  from settings backups like `snippetsEnabled`, and takes effect only while the feature itself is on.
+- **The suggestion list never becomes key or main.** Its panel is non-activating, so the caret, the
+  key window and `InjectionTarget.current()` all stay with the app being typed into.
 - The on-disk Markdown format is user-authored and user-editable: an interchange format, not an internal
   one.
 
@@ -220,6 +228,36 @@ Immediately before deleting a matched keyword and before inserting its expansion
 re-checks consent, both permissions, Secure Event Input, the captured target, and cancellation
 generation. A failed gate leaves the typed keyword untouched. Delivery into one of our own editors
 gates on consent and the generation alone: there is nothing to grant, activate or post.
+
+## Suggestions as you type
+
+**Settings → Snippets → Suggest snippets as you type** shows a short list of matching snippets at
+the caret before a keyword is complete. The switch asks first, like the feature switch, and works
+only while Snippets itself is on. `SnippetSuggestionManager`, owned by `AppCore`, ties the listener,
+the key tap, the caret and the panel together.
+
+`SnippetSuggestionPolicy` decides what the list holds. A trigger is the first non-alphanumeric
+character of any enabled keyword (`;` in `;shrug`, `:` in `:wave:`), typed at the start of the
+buffer or after whitespace. The list appears once three characters follow the trigger and shows at
+most six rows: a keyword that starts with the typed fragment, then one that contains it, then a
+snippet whose name has a word starting with it. A keyword must be longer than the fragment, so a
+complete keyword still expands at once through the listener and is never offered as a row.
+
+While the list is up, ↑ and ↓ move the highlight, Tab or Return accepts, and Esc closes it; the app
+sees none of those keys. Any other key goes through and updates or hides the list; a ⌘ or ⌃
+shortcut, an app switch, a click elsewhere, the 15-second idle reset or a fragment with no match
+hide it. Clicking a row accepts it without taking focus from the app.
+
+Accepting reuses automatic delivery: it passes the typed fragment as the expected keyword, so the
+same gates, the same text check before the caret and the same delivery tiers apply, and the fragment
+is replaced by the expansion.
+
+`CaretLocator` asks the focused element for the caret once per trigger, off the main actor, with a
+0.1-second Accessibility timeout. Our own editors answer in process. A renderer (a Chromium or
+Electron app) is measured through its text markers. An element that answers nothing, a zero rect or
+the origin gets no list at that trigger, since a guess would be worse than no list. The list sits
+below the caret line, above it when there is no room below, and inside the visible frame of the
+caret's screen.
 
 ## Search Snippets
 
@@ -466,3 +504,13 @@ checks which delivery tier a given app takes.
 - Type a keyword, then keep typing before the expansion lands: the expansion is abandoned rather than
   landing mid-word.
 - Type a keyword whose text the app changed underneath it: refused, with the keyword left alone.
+- With **Suggest snippets as you type** on, type three characters after a trigger in **TextEdit**:
+  the list appears under the caret; ↑/↓ move, Tab and Return accept, Esc closes, and the document
+  receives none of those keys.
+- Type past a fragment with no match, press a ⌘ shortcut, or switch apps: the list hides.
+- Type a fragment with the caret near the bottom of the screen, as in a **Mattermost** message box:
+  the list opens above the caret, whole.
+- Type a complete keyword: it expands at once, with no list in between.
+- Click a row while the app keeps focus: the snippet lands at the caret.
+- Type a fragment into the palette's search field or a password field: no list appears.
+- Turn the switch off while a list is showing: the list closes and Tab reaches the app again.
