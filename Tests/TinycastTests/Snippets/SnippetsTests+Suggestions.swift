@@ -70,6 +70,14 @@ extension SnippetsTests {
         #expect(Self.keywords(Self.suggestions(after: ";ite", in: library)) == (1...6).map { ";item\($0)" })
     }
 
+    @Test func theBestSixRowsDoNotDependOnTheOrderTheLibraryArrivesIn() {
+        let prefixMatches = (1...12).map { (";ite\($0)", "Item \($0)") }
+        let substringMatches = (1...12).map { (";xite\($0)", "Other \($0)") }
+        let otherTrigger = (1...12).map { (":ite\($0)", "Item \($0)") }
+        let library = substringMatches + otherTrigger + prefixMatches.reversed()
+        #expect(Self.keywords(Self.suggestions(after: ";ite", in: library)) == (1...6).map { ";ite\($0)" })
+    }
+
     @Test(arguments: [";shr ", ";shr x", ";shr\n", ";shru\t"])
     func whitespaceAfterTheFragmentClosesTheList(_ buffer: String) {
         #expect(Self.suggestions(after: ";shr", buffer) == nil)
