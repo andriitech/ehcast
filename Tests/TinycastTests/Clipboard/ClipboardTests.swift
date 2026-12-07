@@ -399,6 +399,22 @@ struct ClipboardTests {
         #expect(texts(in: reopened) == ["queued"])
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func aSearchRunWhileWritesAreQueuedIsRefreshedOnceTheyLand() async throws {
+        let history = try History()
+        let store = history.store
+        history.add("removed needle")
+        let lock = try WriteLock(store.dbURL)
+        store.addText("queued needle", sourceBundleID: nil)
+        store.remove(try history.row("removed needle"))
+        #expect(store.search("needle", filter: .all).map(\.text) == ["removed needle"])
+
+        try lock.release()
+        while store.hasPendingWrites { try await Task.sleep(for: .milliseconds(20)) }
+
+        #expect(store.search("needle", filter: .all).map(\.text) == ["queued needle"])
+    }
+
     @Test func closingLandsWritesStillQueued() throws {
         let history = try History()
         let lock = try WriteLock(history.store.dbURL)

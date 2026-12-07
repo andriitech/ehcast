@@ -943,9 +943,18 @@ final class ClipboardStore {
     /// Lands every queued write in order; false while another connection still holds the lock.
     @discardableResult
     func flushPendingWrites() -> Bool {
+        var landed = false
+        // `items` showed these at once, but a search meanwhile cached FTS without them.
+        defer {
+            if landed {
+                invalidateSearch(preservingMatches: true)
+                searchRevision += 1
+            }
+        }
         while let next = pendingWrites.first {
             guard execute(next) != nil else { return false }
             pendingWrites.removeFirst()
+            landed = true
         }
         return true
     }
