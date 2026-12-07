@@ -255,7 +255,10 @@ Settings window, which delivery never types into, never takes a key for one.
 
 `CaretLocator` asks the focused element for the caret once per trigger, off the main actor, with a
 0.1-second Accessibility timeout. Our own editors answer in process. A renderer (a Chromium or
-Electron app) is measured through its text markers. An element that answers nothing, a zero rect or
+Electron app) is measured through its text markers. Only an app that shows no caret is asked to
+build its accessibility tree, as keyword delivery already does, and then measured once more; Chromium
+keeps that tree, and the work of maintaining it, for the rest of the app's run, so it answers from
+then on and is never asked again. A native app that shows its caret is never asked. An element that answers nothing, a zero rect or
 the origin gets no list at that trigger, since a guess would be worse than no list. The list sits
 below the caret line, above it when there is no room below, and inside the visible frame of the
 caret's screen.
