@@ -136,7 +136,7 @@ final class ClipboardCoordinator {
         Task.immediate {
             defer { isPasting = false }
             guard clipboardManager.hasPendingCopies else { return await pasteNext(into: target, at: now) }
-            await clipboardManager.landPendingCopies()
+            await clipboardManager.landPendingCopies(within: .seconds(2))
             await pasteNext(into: target, at: Date())
         }
     }

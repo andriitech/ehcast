@@ -109,10 +109,12 @@ helper that runs past 15 seconds is terminated and records nothing.
 image's helper read and blob write a moment too, so both land through `ClipboardManager`'s landing
 chain, and a copy the poll sees meanwhile (text, files, RTF, HTML or another image) waits behind
 them instead of landing first. Each conversion or read still starts at once; with nothing in
-flight, a text or file copy lands on the poll as before. `hasPendingCopies` and
-`landPendingCopies()` let a caller that reads history right after a drain wait for the chain.
-Quitting waits for it too, through `landPendingCopies(within:)` capped at 2 seconds, before the
-store lands its write queue: a copy already polled behind a conversion is otherwise lost.
+flight, a text or file copy lands on the poll as before. A copy waits at most 2 seconds
+(`overtakeAfter`) for the one ahead of it, then lands without it, so a helper stuck until its
+timeout (15 s for HTML, 30 s for an image) holds nothing behind it; the stuck copy lands, on top,
+whenever it finishes. `hasPendingCopies` and `landPendingCopies(within:)` let a caller that reads
+history right after a drain wait for the chain. Quitting waits for it too, capped at 2 seconds,
+before the store lands its write queue: a copy already polled behind a conversion is otherwise lost.
 
 **An image is read by the helper, at the poll's own change count.** The poll takes a blob path
 from `ClipboardStore.newImageBlobURL()`, and
@@ -629,8 +631,8 @@ away ends the press instead, so no older entry overwrites that copy.
 copy made inside the 0.5s poll interval would otherwise be overwritten unrecorded, and the walk
 would start one entry too old. An image copy is taken off the board in that drain rather than left
 to the helper, which would find the press's own write there instead. While an image or HTML copy is
-still landing, the press waits for `landPendingCopies()` before it walks, and a press made during
-that wait is dropped like one made while settling.
+still landing, the press waits up to 2 seconds for `landPendingCopies(within:)` before it walks,
+and a press made during that wait is dropped like one made while settling.
 
 **What keeps a walk going is the pasteboard count its own write left.** Any other count means the
 user copied since, and a pause of `PasteSequence.idleTimeout` (60s) since the last paste does the
