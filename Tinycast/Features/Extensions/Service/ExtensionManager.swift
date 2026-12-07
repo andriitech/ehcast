@@ -712,14 +712,18 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
             backgroundFailure = ExtensionLaunchError.notBuilt(command.title).localizedDescription
             return
         }
+        // Aborted while reading: booting now would hand the manual run this extension's directory.
+        guard backgroundSessionID == session else {
+            succeeded = true
+            return
+        }
         do {
             try await runtime.boot(config: .current(supportDirectory: supportPath))
         } catch {
             backgroundFailure = error.localizedDescription
             return
         }
-        // Aborted while reading or booting: the context is the manual run's now, and an abort counts
-        // as a success.
+        // Aborted while booting: the context is the manual run's now; an abort counts as success.
         guard backgroundSessionID == session else {
             succeeded = true
             return
