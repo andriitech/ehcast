@@ -30,7 +30,7 @@ test suites and the purity check in `./Scripts/lint.sh` are what hold them apart
 │ SettingsFile{JSON,Key,Value,Format,Binding,Issue,Identity} ·               │
 │ HotKeySpelling · WindowManagementFileFormat ·                              │
 │ MeetingLink · MeetingEvent · UpcomingWindow · MeetingDay · MenuBarSummary  │
-│ AutoJoinPolicy · EventDraft · SupportReminderSchedule ·                    │
+│ AutoJoinPolicy · EventDraft ·                                              │
 │ MenuSearch{Item,Shortcut,Query,TreeNode,SnapshotPolicy,Target} ·           │
 │ WindowSwitch{Entry,Order,Query}                                            │
 └──────────────────────────────────┬─────────────────────────────────────────┘
@@ -46,7 +46,7 @@ test suites and the purity check in `./Scripts/lint.sh` are what hold them apart
 │ HotKeyCenter · HyperKeyTap · KeyboardRemapper · ModifierTapMonitor ·       │
 │ SecureInputMonitor · RunningAppsMonitor ·                                  │
 │ CalendarStore · MeetingLauncher · MeetingClock · CameraSession ·           │
-│ SupportReminderStore · AXMenuAccess · WindowZOrder · WindowSwitchSweep ·   │
+│ AXMenuAccess · WindowZOrder · WindowSwitchSweep ·                          │
 │ AppleShortcutRunner · SettingsFileRepository · SettingsFileMonitor ·       │
 │ WindowManagementSettingsFile                                               │
 └──────────────────────────────────┬─────────────────────────────────────────┘
@@ -189,10 +189,6 @@ or lifecycle wiring in the core.
   sheet-style `confirmationDialog` or `alert`. Presentation is `async`, so nothing blocks the main
   actor, and the presenter refuses a second dialog while one is up; that, not a flag, is what stops a
   held hotkey stacking dialogs.
-- **Support**: a titled `AppWindowController` window owned by `SupportCoordinator`, sized to the
-  height its content measured. Every route into it (the palette's menu circle, Settings → About, the
-  menu bar, the launcher, and the 30-day reminder) lands on `showSupport()`, which is what moves the
-  reminder's anchor. See [features/support.md](features/support.md).
 - **The camera surfaces**: a borderless, non-activating `CameraPanel` at `.floating`, in two
   shapes over one `CameraSession`: `CameraPreviewController`, owned by `CalendarCoordinator`, gates a
   join and doubles as auto join's confirmation; `CameraCoordinator`, owned by `AppCore`, is the
