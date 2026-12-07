@@ -26,15 +26,23 @@ enum CaretLocator {
     /// Another app's caret; the caller drops the answer if its trigger moved while this ran.
     @concurrent
     static func caretRect(pid: pid_t) async -> CGRect? {
-        guard let element = focusedElement(pid: pid), !isSecure(element) else { return nil }
-        let rect =
-            if let selection = selectedMarkerRange(of: element) {
-                rendererCaret(in: element, selection: selection)
-            } else {
-                nativeCaret(in: element)
-            }
+        let application = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(application, timeout)
+        let rect = measured { axCaret(in: application) } enablingRendererTree: {
+            AXUIElementSetAttributeValue(
+                application, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        }
         guard let rect else { return nil }
         return appKitRect(fromAX: rect, primaryHeight: CGDisplayBounds(CGMainDisplayID()).height)
+    }
+
+    /// Chromium builds its tree only once asked and keeps it, so ask only when no caret comes back.
+    static func measured<Caret>(
+        _ measure: () -> Caret?, enablingRendererTree enable: () -> Void
+    ) -> Caret? {
+        if let caret = measure() { return caret }
+        enable()
+        return measure()
     }
 
     /// Accessibility measures from the primary display's top-left, AppKit from its bottom-left.
@@ -63,18 +71,17 @@ enum CaretLocator {
             x: afterCharacter ? rect.maxX : rect.minX, y: rect.minY, width: 0, height: rect.height)
     }
 
-    private static func focusedElement(pid: pid_t) -> AXUIElement? {
-        let application = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(application, timeout)
-        // Chromium builds its tree only once asked: Chrome and Electron answer nothing until this.
-        AXUIElementSetAttributeValue(
-            application, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+    private static func axCaret(in application: AXUIElement) -> CGRect? {
         guard let focused = copy(kAXFocusedUIElementAttribute, of: application),
             CFGetTypeID(focused) == AXUIElementGetTypeID()
         else { return nil }
         let element = unsafeDowncast(focused, to: AXUIElement.self)
         AXUIElementSetMessagingTimeout(element, timeout)
-        return element
+        guard !isSecure(element) else { return nil }
+        if let selection = selectedMarkerRange(of: element) {
+            return rendererCaret(in: element, selection: selection)
+        }
+        return nativeCaret(in: element)
     }
 
     private static func isSecure(_ element: AXUIElement) -> Bool {
