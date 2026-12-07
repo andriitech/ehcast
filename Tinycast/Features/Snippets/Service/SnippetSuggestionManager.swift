@@ -19,6 +19,7 @@ final class SnippetSuggestionManager {
             rows: [SnippetSuggestionList.Row], highlight: Int, caret: CGRect, metrics: InterfaceMetrics,
             onPick: @escaping (Int) -> Void)
         func hide()
+        func release()
         func contains(_ screenPoint: CGPoint) -> Bool
     }
 
@@ -45,6 +46,8 @@ final class SnippetSuggestionManager {
     private let now: () -> Date
     private let accept: Accept
 
+    /// All that is kept while stopped: the table is built only once suggestions start.
+    private var records: [StoredSnippet] = []
     private var policy = SnippetSuggestionPolicy()
     private var anchor: Anchor?
     /// Rows the tap may act on; a highlight move keeps it, so a fast second ↓ is never stale.
@@ -92,6 +95,7 @@ final class SnippetSuggestionManager {
     func start() {
         guard !isRunning else { return }
         isRunning = true
+        buildTable()
         keyTap.onCommand = { [weak self] in self?.handle($0) }
         listener.onBufferChange = { [weak self] in self?.bufferDidChange($0) }
     }
@@ -105,13 +109,15 @@ final class SnippetSuggestionManager {
         hide()
         cancelLookup()
         keyTap.stop()
-        policy.update(buffer: "")
+        presenter.release()
+        policy = SnippetSuggestionPolicy()
         lastBufferChange = nil
     }
 
     func update(_ records: [StoredSnippet]) {
-        policy.update(candidates: records.compactMap(SnippetSuggestionPolicy.Candidate.init(record:)))
+        self.records = records
         guard isRunning else { return }
+        buildTable()
         render()
     }
 
@@ -129,6 +135,10 @@ final class SnippetSuggestionManager {
         if buffer.isEmpty, let click = pressedMouseLocation(), presenter.contains(click) { return }
         policy.update(buffer: buffer)
         render()
+    }
+
+    private func buildTable() {
+        policy.update(candidates: records.compactMap(SnippetSuggestionPolicy.Candidate.init(record:)))
     }
 
     private func render() {
