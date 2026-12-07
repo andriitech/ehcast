@@ -27,6 +27,19 @@ struct SnippetSuggestionList: View {
     let metrics: InterfaceMetrics
     let onPick: (Int) -> Void
 
+    /// Stated, not measured: a host with empty `sizingOptions` reports a zero `fittingSize`.
+    static func size(rowCount: Int, metrics: InterfaceMetrics) -> CGSize {
+        let rows = CGFloat(rowCount)
+        let spacing = CGFloat(max(rowCount - 1, 0)) * metrics.size.menuRowSpacing
+        let height = rows * rowHeight(metrics) + spacing + metrics.spacing.sm * 2
+        return CGSize(width: metrics.size.menuWidth, height: height)
+    }
+
+    /// Fixed, so a glyph row and a text row share one pitch.
+    static func rowHeight(_ metrics: InterfaceMetrics) -> CGFloat {
+        metrics.size.menuRowHeight + metrics.spacing.md
+    }
+
     var body: some View {
         VStack(spacing: metrics.size.menuRowSpacing) {
             ForEach(rows.indices, id: \.self) { index in
@@ -53,8 +66,7 @@ private struct SuggestionRow: View {
     @State private var hovered = false
     @Environment(\.metrics) private var metrics
 
-    /// Fixed, so a glyph row and a text row share one pitch.
-    private var height: CGFloat { metrics.size.menuRowHeight + metrics.spacing.md }
+    private var height: CGFloat { SnippetSuggestionList.rowHeight(metrics) }
 
     var body: some View {
         Button(action: onPick) {

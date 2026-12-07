@@ -25,8 +25,8 @@ final class SnippetSuggestionPresenter {
         }
         let list = SnippetSuggestionList(
             rows: rows, highlight: highlight, metrics: metrics, onPick: onPick)
-        let (panel, host) = surface(showing: list)
-        let size = host.fittingSize
+        let panel = surface(showing: list)
+        let size = SnippetSuggestionList.size(rowCount: rows.count, metrics: metrics)
         let origin = SnippetSuggestionPlacement.origin(
             caret: caret, panel: size, visibleFrame: visibleFrame, gap: metrics.spacing.xs)
         panel.setFrame(CGRect(origin: origin, size: size), display: true)
@@ -50,12 +50,10 @@ final class SnippetSuggestionPresenter {
         return panel.frame.contains(screenPoint)
     }
 
-    private func surface(
-        showing list: SnippetSuggestionList
-    ) -> (SnippetSuggestionPanel, NSHostingView<SnippetSuggestionList>) {
+    private func surface(showing list: SnippetSuggestionList) -> SnippetSuggestionPanel {
         if let panel, let host {
             host.rootView = list
-            return (panel, host)
+            return panel
         }
         let panel = SnippetSuggestionPanel()
         let host = NSHostingView(rootView: list)
@@ -64,6 +62,6 @@ final class SnippetSuggestionPresenter {
         panel.contentView = host
         self.panel = panel
         self.host = host
-        return (panel, host)
+        return panel
     }
 }

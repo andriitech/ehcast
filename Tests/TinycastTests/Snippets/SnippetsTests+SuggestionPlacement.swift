@@ -1,4 +1,5 @@
-import CoreGraphics
+import AppKit
+import SwiftUI
 import Testing
 
 @testable import Tinycast
@@ -99,5 +100,22 @@ extension SnippetsTests {
     func suggestionRowShowsAShortRunOfMarksAsAGlyph(_ preview: String, _ isGlyph: Bool) {
         let row = SnippetSuggestionList.Row(preview: preview, name: "Name", keyword: ";key")
         #expect(row.isGlyph == isGlyph)
+    }
+
+    @Test(arguments: InterfaceSize.allCases)
+    func suggestionListSizeIsTheSizeItLaysOutAt(_ interfaceSize: InterfaceSize) {
+        let metrics = interfaceSize.metrics
+        let kinds = [
+            SnippetSuggestionList.Row(preview: "(╯°□°)╯︵ ┻━┻", name: "Table Flip", keyword: ";tableflip"),
+            SnippetSuggestionList.Row(preview: "Kind regards,", name: "Sign-off", keyword: ";regards"),
+            SnippetSuggestionList.Row(preview: "", name: "Blank", keyword: ";blank")
+        ]
+        let unbounded = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        for count in 1...SnippetSuggestionPolicy.maximumRows {
+            let rows = (0..<count).map { kinds[$0 % kinds.count] }
+            let list = SnippetSuggestionList(rows: rows, highlight: 0, metrics: metrics) { _ in }
+            let laidOut = NSHostingController(rootView: list).sizeThatFits(in: unbounded)
+            #expect(SnippetSuggestionList.size(rowCount: count, metrics: metrics) == laidOut)
+        }
     }
 }
