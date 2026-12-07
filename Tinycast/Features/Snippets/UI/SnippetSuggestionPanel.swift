@@ -16,6 +16,8 @@ final class SnippetSuggestionPanel: NSPanel {
         animationBehavior = .none
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         isReleasedWhenClosed = false
+        // Snippet names are the user's own words, so screen shares and recordings leave them out.
+        sharingType = .none
     }
 
     override var canBecomeKey: Bool { false }

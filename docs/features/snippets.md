@@ -243,6 +243,10 @@ most six rows: a keyword that starts with the typed fragment, then one that cont
 snippet whose name has a word starting with it. A keyword must be longer than the fragment, so a
 complete keyword still expands at once through the listener and is never offered as a row.
 
+Each row shows the snippet's name and keyword. Only an emoji, symbol or kaomoji snippet also shows
+itself, since that is what tells such rows apart; a text snippet's first line is never put on screen
+unasked. The panel is excluded from screen sharing and recordings (`sharingType = .none`).
+
 While the list is up, ↑ and ↓ move the highlight, Tab or Return accepts, and Esc closes it; the app
 sees none of those keys. Any other key goes through and updates or hides the list; a ⌘ or ⌃
 shortcut, an app switch, a click elsewhere, the 15-second idle reset or a fragment with no match
