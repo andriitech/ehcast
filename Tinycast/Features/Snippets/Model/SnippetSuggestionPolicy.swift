@@ -48,8 +48,7 @@ struct SnippetSuggestionPolicy: Sendable {
     static let maximumRows = 6
 
     private(set) var suggestions: Suggestions?
-    private var entries: [Entry] = []
-    private var triggers: Set<Character> = []
+    private var entriesByTrigger: [Character: [Entry]] = [:]
     private var buffer = ""
     private var bufferOrigin = 0
     private var dismissedTriggerOffset: Int?
@@ -61,8 +60,11 @@ struct SnippetSuggestionPolicy: Sendable {
 
     @discardableResult
     mutating func update(candidates: [Candidate]) -> Suggestions? {
-        entries = candidates.compactMap(Entry.init)
-        triggers = Set(entries.compactMap(\.trigger))
+        entriesByTrigger = [:]
+        for entry in candidates.compactMap(Entry.init) {
+            guard let trigger = entry.trigger else { continue }
+            entriesByTrigger[trigger, default: []].append(entry)
+        }
         return recompute()
     }
 
@@ -93,7 +95,7 @@ struct SnippetSuggestionPolicy: Sendable {
     }
 
     private mutating func recompute() -> Suggestions? {
-        guard let (fragment, position) = Self.fragment(in: buffer, triggers: triggers) else {
+        guard let (fragment, position) = Self.fragment(in: buffer, triggers: entriesByTrigger.keys) else {
             publishNothing()
             return nil
         }
@@ -113,31 +115,21 @@ struct SnippetSuggestionPolicy: Sendable {
         return suggestions
     }
 
+    /// Runs on every keystroke, so only the rows that can show are kept, never a sorted library.
     private func rank(_ fragment: String) -> [Candidate] {
-        guard let trigger = fragment.first else { return [] }
+        guard let trigger = fragment.first, let bucket = entriesByTrigger[trigger] else { return [] }
         let typed = fragment.dropFirst().lowercased()
         let fragmentLength = fragment.count
-        return
-            entries
-            .compactMap { entry -> (tier: Int, entry: Entry)? in
-                guard entry.trigger == trigger, entry.keywordLength > fragmentLength,
-                    let tier = entry.tier(for: typed)
-                else { return nil }
-                return (tier, entry)
-            }
-            .sorted { lhs, rhs in
-                if lhs.tier != rhs.tier { return lhs.tier < rhs.tier }
-                if lhs.entry.keywordLength != rhs.entry.keywordLength {
-                    return lhs.entry.keywordLength < rhs.entry.keywordLength
-                }
-                if lhs.entry.sortName != rhs.entry.sortName { return lhs.entry.sortName < rhs.entry.sortName }
-                if lhs.entry.candidate.keyword != rhs.entry.candidate.keyword {
-                    return lhs.entry.candidate.keyword < rhs.entry.candidate.keyword
-                }
-                return lhs.entry.candidate.id < rhs.entry.candidate.id
-            }
-            .prefix(Self.maximumRows)
-            .map(\.entry.candidate)
+        var best: [Ranked] = []
+        best.reserveCapacity(Self.maximumRows + 1)
+        for entry in bucket where entry.keywordLength > fragmentLength {
+            guard let tier = entry.tier(for: typed) else { continue }
+            let ranked = Ranked(tier: tier, entry: entry)
+            if best.count == Self.maximumRows, let last = best.last, !ranked.precedes(last) { continue }
+            best.insert(ranked, at: best.firstIndex { ranked.precedes($0) } ?? best.endIndex)
+            if best.count > Self.maximumRows { best.removeLast() }
+        }
+        return best.map(\.entry.candidate)
     }
 
     private mutating func publish(fragment: String, triggerOffset: Int, rows: [Candidate], highlight: Int) {
@@ -158,7 +150,9 @@ struct SnippetSuggestionPolicy: Sendable {
         suggestions = nil
     }
 
-    private static func fragment(in buffer: String, triggers: Set<Character>) -> (String, Int)? {
+    private static func fragment(
+        in buffer: String, triggers: Dictionary<Character, [Entry]>.Keys
+    ) -> (String, Int)? {
         guard let last = buffer.last, !last.isWhitespace else { return nil }
         let wordStart = buffer.lastIndex(where: \.isWhitespace).map(buffer.index(after:)) ?? buffer.startIndex
         let word = buffer[wordStart...]
@@ -173,6 +167,23 @@ struct SnippetSuggestionPolicy: Sendable {
         if next.starts(with: previous) || previous.starts(with: next) { return 0 }
         guard next.count >= SnippetKeywordPolicy.maximumBufferLength else { return previous.count }
         return (1...previous.count).first { next.starts(with: previous.dropFirst($0)) } ?? previous.count
+    }
+
+    private struct Ranked {
+        let tier: Int
+        let entry: Entry
+
+        func precedes(_ other: Ranked) -> Bool {
+            if tier != other.tier { return tier < other.tier }
+            if entry.keywordLength != other.entry.keywordLength {
+                return entry.keywordLength < other.entry.keywordLength
+            }
+            if entry.sortName != other.entry.sortName { return entry.sortName < other.entry.sortName }
+            if entry.candidate.keyword != other.entry.candidate.keyword {
+                return entry.candidate.keyword < other.entry.candidate.keyword
+            }
+            return entry.candidate.id < other.entry.candidate.id
+        }
     }
 
     private struct Entry: Sendable {
