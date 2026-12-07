@@ -251,6 +251,19 @@ extension SnippetsTests {
         ])
     }
 
+    @Test func theBufferRevisionMovesOnlyWhenTheBufferChanges() {
+        var policy = SnippetKeywordPolicy(keywords: [.init(snippetID: "/tmp/tm.md", value: ";tm")])
+        let start = Date(timeIntervalSince1970: 1_000)
+        var revisions = [policy.bufferRevision]
+        for input: SnippetKeywordPolicy.Input in [
+            .reset, .deleteBackward, .ignored, .text(";"), .text("x"), .deleteBackward, .reset, .reset
+        ] {
+            _ = policy.process(input, at: start)
+            revisions.append(policy.bufferRevision)
+        }
+        #expect(revisions == [0, 0, 0, 0, 1, 2, 3, 4, 4])
+    }
+
     @Test func theListenerReportsEveryBufferChangeAndAResetAsItsOwnCall() {
         let fixture = ListenerFixture()
         fixture.loadKeyword()
