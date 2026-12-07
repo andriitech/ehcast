@@ -11,7 +11,7 @@ struct SnippetSuggestionKeys: Sendable {
 
     struct Command: Equatable, Sendable {
         let intent: Intent
-        let generation: Int
+        let generation: UInt64
     }
 
     enum Decision: Equatable, Sendable {
@@ -30,7 +30,7 @@ struct SnippetSuggestionKeys: Sendable {
         static let upArrow: Int64 = 0x7E
     }
 
-    private(set) var armedGeneration: Int?
+    private(set) var armedGeneration: UInt64?
     /// Keys whose keyDown was taken, so their keyUp and autorepeat never reach the app either.
     private(set) var heldKeyCodes: Set<Int64> = []
 
@@ -39,7 +39,7 @@ struct SnippetSuggestionKeys: Sendable {
     /// The tap must see events while armed, and afterwards until each taken key is released.
     var needsEvents: Bool { isArmed || !heldKeyCodes.isEmpty }
 
-    mutating func arm(generation: Int) {
+    mutating func arm(generation: UInt64) {
         armedGeneration = generation
     }
 

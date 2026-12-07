@@ -415,6 +415,7 @@
 		551645CA35F0209B6D3AEA96 /* SharedStateMirrorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84AAA9EA6399FF3DB263D2B6 /* SharedStateMirrorTests.swift */; };
 		552B7230E78D2C05793EC013 /* ExtensionNodeShims.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F9A0A3867D1B8E1D3284471 /* ExtensionNodeShims.swift */; };
 		555791AE6CDCF42ECA171B2C /* FavoritesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D43F1080FB443A1D0616790E /* FavoritesStore.swift */; };
+		556092434560D89D1E6663A0 /* SnippetSuggestionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05942FC97A651C9AF7A1FEB6 /* SnippetSuggestionManager.swift */; };
 		55ADD0CD0CFAB9B1CE3F0600 /* CloudSyncCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9867A4A141E4644E795E343 /* CloudSyncCoordinator.swift */; };
 		55B88F4BC4B5E92A2F8C649B /* PipeDrain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04309B105ABAB32FC081056D /* PipeDrain.swift */; };
 		55C603F567C3C627865B6A0E /* MCPOAuthManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 370B1767182D5C53ADBEDA35 /* MCPOAuthManager.swift */; };
@@ -942,6 +943,7 @@
 		C8B6F7C13CCD6C852C63FDC8 /* SettingsSyncSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49655861D4B37B66F9B22A78 /* SettingsSyncSource.swift */; };
 		C8D4DDD0DDA678429552E062 /* MCPOAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 222F9EE432F608B5C907E7C2 /* MCPOAuth.swift */; };
 		C914C588B40F2078F5512ECD /* CommandEscapeTapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 197009797C9B8F22CD336A1D /* CommandEscapeTapTests.swift */; };
+		C99DF4402A0A87ACB779A46C /* SnippetsTests+SuggestionFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBFCA7864C84FE39C0F01755 /* SnippetsTests+SuggestionFlow.swift */; };
 		C9A7290682E9D0881713C009 /* ExtensionGridGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = F85C82C66132C7723272E873 /* ExtensionGridGeometry.swift */; };
 		CA1BE30F0E4843354941A987 /* SettingsFileIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA16A82218236B882496E6DD /* SettingsFileIdentity.swift */; };
 		CA2A3AA29D24FFE29C0EBD35 /* NotesMenuBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3873052B25A123BCA5A6DA9 /* NotesMenuBarController.swift */; };
@@ -1288,6 +1290,7 @@
 		0548C62E98174F92E13437FB /* CameraPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPreviewView.swift; sourceTree = "<group>"; };
 		0551B847C6CF35515B36AB30 /* SnippetSyncSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnippetSyncSource.swift; sourceTree = "<group>"; };
 		058AC587D224ACD7907A218E /* DialogViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DialogViewTests.swift; sourceTree = "<group>"; };
+		05942FC97A651C9AF7A1FEB6 /* SnippetSuggestionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnippetSuggestionManager.swift; sourceTree = "<group>"; };
 		059EE288BB5EF35F9FB60F43 /* WindowShortcutPreset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowShortcutPreset.swift; sourceTree = "<group>"; };
 		05C56337B92162625B86E593 /* AIProviderTests+ReasoningEffort.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AIProviderTests+ReasoningEffort.swift"; sourceTree = "<group>"; };
 		066784959D573010621D0709 /* DictionaryScope.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryScope.swift; sourceTree = "<group>"; };
@@ -2378,6 +2381,7 @@
 		EBD2273796C5CEA4E63E9E5E /* WindowZOrder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowZOrder.swift; sourceTree = "<group>"; };
 		EBD42AFBAB42DB5BF5FE1BCE /* CameraSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraSession.swift; sourceTree = "<group>"; };
 		EBDDDF18171E28F02608E82F /* DictationIdleRelease.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationIdleRelease.swift; sourceTree = "<group>"; };
+		EBFCA7864C84FE39C0F01755 /* SnippetsTests+SuggestionFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SnippetsTests+SuggestionFlow.swift"; sourceTree = "<group>"; };
 		EC24E3FCC1BD3EE136F735B1 /* SettingsBackup+CommandScreening.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsBackup+CommandScreening.swift"; sourceTree = "<group>"; };
 		EC2967B06D3E059BFB9F30DF /* MenuSearchList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuSearchList.swift; sourceTree = "<group>"; };
 		EC2EF66267B0141279A43613 /* SnippetsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnippetsSettingsView.swift; sourceTree = "<group>"; };
@@ -3668,6 +3672,7 @@
 			children = (
 				301BA9123035D6BFB808F763 /* SnippetKeywordListener.swift */,
 				C271D1D015BC770C3D4F687E /* SnippetSuggestionKeyTap.swift */,
+				05942FC97A651C9AF7A1FEB6 /* SnippetSuggestionManager.swift */,
 				0551B847C6CF35515B36AB30 /* SnippetSyncSource.swift */,
 			);
 			path = Service;
@@ -4867,6 +4872,7 @@
 				39F846ECB4039DED7FE7146C /* SnippetsTests+Keywords.swift */,
 				47FED2B570F0F97F89BEBB8B /* SnippetsTests+Markdown.swift */,
 				61E6083416799954478F7A0B /* SnippetsTests+Repository.swift */,
+				EBFCA7864C84FE39C0F01755 /* SnippetsTests+SuggestionFlow.swift */,
 				341EABDE695913109BA044DF /* SnippetsTests+SuggestionKeys.swift */,
 				ECFBD908DD36FB65337B2565 /* SnippetsTests+SuggestionPlacement.swift */,
 				9F2B7E07510FEC2226B26227 /* SnippetsTests+Suggestions.swift */,
@@ -6282,6 +6288,7 @@
 				5A193EB066A1FDF5EEB38937 /* SnippetSuggestionKeyTap.swift in Sources */,
 				454C09FC0A6123EAC0BAF184 /* SnippetSuggestionKeys.swift in Sources */,
 				53FE9AD0289ECD2409EDD884 /* SnippetSuggestionList.swift in Sources */,
+				556092434560D89D1E6663A0 /* SnippetSuggestionManager.swift in Sources */,
 				E87388BF9D014B61AF2CE8D3 /* SnippetSuggestionPanel.swift in Sources */,
 				88762270B1F884A141B3CEA9 /* SnippetSuggestionPlacement.swift in Sources */,
 				4AFB80B7E602C142D941AC3A /* SnippetSuggestionPolicy.swift in Sources */,
@@ -6583,6 +6590,7 @@
 				0E0B89A6DB9D2202BB2DA7C4 /* SnippetsTests+Keywords.swift in Sources */,
 				8F9C497B9EA09FC68585ED6B /* SnippetsTests+Markdown.swift in Sources */,
 				F78C6FD872A61EDE7680362D /* SnippetsTests+Repository.swift in Sources */,
+				C99DF4402A0A87ACB779A46C /* SnippetsTests+SuggestionFlow.swift in Sources */,
 				255D6645D889DB6BE36C67F2 /* SnippetsTests+SuggestionKeys.swift in Sources */,
 				FAD47CFC26FA18A3E9CC33C7 /* SnippetsTests+SuggestionPlacement.swift in Sources */,
 				2C86C3ADA3006CD9FF4099FF /* SnippetsTests+Suggestions.swift in Sources */,

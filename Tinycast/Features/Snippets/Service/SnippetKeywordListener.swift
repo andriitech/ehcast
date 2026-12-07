@@ -123,8 +123,15 @@ final class SnippetKeywordListener: HealthCheckable {
     @ObservationIgnored weak var healthTicker: HealthTicker?
 
     @ObservationIgnored private var observers: [NotificationToken] = []
+    /// Every change to the keystroke buffer, a reset included, reported as its own call.
+    @ObservationIgnored var onBufferChange: ((String) -> Void)?
     /// The keystroke buffer: the tap callback mutates it per event, so it stays untracked.
-    @ObservationIgnored private var policy = SnippetKeywordPolicy()
+    @ObservationIgnored private var policy = SnippetKeywordPolicy() {
+        didSet {
+            guard policy.buffer != oldValue.buffer else { return }
+            onBufferChange?(policy.buffer)
+        }
+    }
     @ObservationIgnored private var onUserActivity: (() -> Void)?
     @ObservationIgnored
     private var onMatch: ((StoredSnippet.ID, String, Int, InjectionTarget?) -> Void)?

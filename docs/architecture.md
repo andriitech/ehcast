@@ -95,7 +95,7 @@ app: the stores (`AppIndex`, `ClipboardStore`, `SnippetsStore`, `QuicklinkStore`
 (`ClipboardManager`, the opt-in `ClipboardTextIndexer`, the opt-in `SettingsFileRepository`, the
 `SettingsBindingSet` it shares with iCloud Sync,
 `HotKeyManager`, `HyperKeyManager`, `RunningAppsMonitor`,
-`SnippetKeywordListener`), the shared state
+`SnippetKeywordListener`, `SnippetSuggestionManager`), the shared state
 (`AppSettings`, `PaletteState`, `FileSearchSession`, `MenuSearchSession`, `UninstallSession`,
 `MeetingClock`), `NotesStore`, the twenty-two feature coordinators (`CloudSyncCoordinator` owns the
 opt-in iCloud Sync session) and the

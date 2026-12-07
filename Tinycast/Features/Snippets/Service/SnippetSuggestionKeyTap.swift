@@ -56,7 +56,7 @@ final class SnippetSuggestionKeyTap {
         session = nil
     }
 
-    func arm(generation: Int) {
+    func arm(generation: UInt64) {
         session?.arm(generation: generation)
     }
 
@@ -121,7 +121,7 @@ final class SnippetSuggestionKeyTap {
             thread.start()
         }
 
-        func arm(generation: Int) {
+        func arm(generation: UInt64) {
             state.withLock { state in
                 guard state.isRunning else { return }
                 state.keys.arm(generation: generation)
