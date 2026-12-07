@@ -460,6 +460,25 @@ struct PasteboardTests {
         #expect(board.types?.contains(ClipboardManager.internalType) == true)
     }
 
+    /// The image's helper write suspends; the text copy must wait for it, not land under it.
+    @Test func aCopyMadeWhileAnImageIsWrittenLandsAfterIt() async throws {
+        let image = try scratch.file("shot.png", contents: "png")
+        let store = ClipboardStore(directory: scratch.url.appending(path: "store"))
+        store.importEntries([ClipboardItem(imagePath: image.path, sourceBundleID: nil)])
+        let imageItem = try #require(store.items.first)
+        store.addText("copied second", sourceBundleID: nil)
+        let textItem = try #require(store.items.first { $0.kind == .text })
+        let board = boards.make()
+
+        let first = Task.immediate { await Paster.copy(imageItem, store: store, to: board) }
+        let second = Task.immediate { await Paster.copy(textItem, store: store, to: board) }
+
+        #expect(await first.value)
+        #expect(await second.value)
+        #expect(board.string(forType: .string) == "copied second")
+        #expect(board.data(forType: .png) == nil)
+    }
+
     @Test func aVanishedImageWritesNothingAndLeavesTheBoardAlone() async throws {
         let store = ClipboardStore(directory: scratch.url.appending(path: "store"))
         store.importEntries([ClipboardItem(imagePath: "/nowhere/\(UUID().uuidString).png", sourceBundleID: nil)])

@@ -201,8 +201,10 @@ original PNG, its file URL and marker, then exits. Writing the PNG in the app le
 memory in its footprint (+19 MB for a 5K screenshot, kept until a later large allocation reused it);
 the board keeps the bytes after the helper exits. `Paster.write` therefore suspends for an image
 only, and its callers start it with `Task.immediate`, so a text or file write still lands before
-their next line. A Paste Sequentially press while an image is being written is dropped, like one
-while an HTML copy lands. The file URL is what a terminal pastes, as the path, since it ignores image
+their next line. Each paste or copy of an entry holds the board from its write to its ⌘V, and one
+arriving meanwhile waits its turn, so a quick text paste cannot land under a slower image and be
+pasted as it. A Paste Sequentially press while an image is being written is dropped, like one while
+an HTML copy lands, and its settle interval starts once the write is done, not at the press. The file URL is what a terminal pastes, as the path, since it ignores image
 data; there is deliberately no `.string`, which a rich text field would take over the image.
 
 **Tiles and previews decode a copy, not the blob.** A PNG can't decode partially, so a 64px tile of a
