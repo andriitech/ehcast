@@ -66,8 +66,7 @@ struct ChatRenderedText {
         return whole
     }
 
-    /// The change that turns `previous`'s string into this one past the pieces both share.
-    /// Nil when nothing leads in common, or a trailing break is not where the edit can trim it.
+    /// The edit from `previous`'s string to this past their shared lead; nil when none can apply.
     func edit(from previous: ChatRenderedText) -> (range: NSRange, replacement: NSAttributedString)? {
         // Each side's last piece is always rewritten: it holds the break `string` leaves off.
         let limit = min(pieces.count, previous.pieces.count) - 1

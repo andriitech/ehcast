@@ -142,8 +142,7 @@ final class ChatSelectableTextView: NSTextView {
         return size
     }
 
-    /// Every reply in the transcript is probed on each pass while one streams; once they stop,
-    /// each keeps only the layout it was last asked for, as a single measurer always did.
+    /// Streaming probes every reply each pass; once idle, each keeps only its last-asked layout.
     private func trimWhenIdle() {
         guard trimming == nil, measurers.count > 1 else { return }
         trimming = Task { [weak self] in

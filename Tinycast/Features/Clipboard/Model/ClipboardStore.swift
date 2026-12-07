@@ -21,8 +21,7 @@ struct ClipboardItem: Identifiable, Hashable, Sendable {
     /// `text` is a preview of a longer stored text; `ClipboardStore.fullText(of:)` reads the rest.
     let isTruncated: Bool
 
-    /// The most UTF-8 a resident text entry holds. At least the 2,048 bytes `textForm` and
-    /// `colorValue` scan, so a longer text is plain prose and its preview classifies the same.
+    /// Covers what `textForm` and `colorValue` scan, so a resident preview classifies as its text.
     nonisolated static let previewBytes = 2048
 
     var isPinned: Bool { pinnedAt != nil }
@@ -204,8 +203,7 @@ enum ClipboardChord: CaseIterable, Sendable {
 final class ClipboardStore {
     enum UpdateError: Error { case tooLong, writeFailed }
 
-    /// Newest-first with pins in place, every pin resident, long texts `previewed`.
-    /// docs/features/clipboard.md
+    /// Newest first, every pin resident and in place, each long text `previewed`.
     private(set) var items: [ClipboardItem] = [] {
         didSet {
             if !textSearchMatches.isEmpty {
@@ -635,8 +633,7 @@ final class ClipboardStore {
         return sqlite3_step(stmt) == SQLITE_ROW ? Self.row(stmt, previewing: false) : nil
     }
 
-    /// The whole text: `items` and search answers hold a long entry's preview, so paste,
-    /// preview, edit and drag read it back by id. Nil once the row is gone.
+    /// The whole text, read back by id, since `items` and search hold only a long entry's preview.
     func fullText(of item: ClipboardItem) -> String? {
         guard item.isTruncated else { return item.text }
         // A capture still queued behind another connection's lock has no row to read back yet.
@@ -930,8 +927,7 @@ final class ClipboardStore {
         prune()
     }
 
-    /// Runs `write` now, or queues it behind the writes already waiting so they land in order.
-    /// Nil when it waits; otherwise whether it changed a row.
+    /// Runs or queues `write` behind those waiting; nil if queued, else whether it changed a row.
     @discardableResult
     private func perform(_ write: PendingWrite) -> Bool? {
         if pendingWrites.isEmpty, let changed = execute(write) { return changed }
@@ -961,8 +957,7 @@ final class ClipboardStore {
         return true
     }
 
-    /// For quitting, which closes nothing: the queue lives only in memory, so this waits out another
-    /// connection's lock as long as a close would. False if the lock outlasted that wait.
+    /// Quitting closes nothing and the queue is only in memory, so this waits as long as a close.
     @discardableResult
     func landPendingWritesBeforeExit() -> Bool {
         guard !pendingWrites.isEmpty else { return true }
@@ -1195,8 +1190,7 @@ final class ClipboardStore {
             }
             sqlite3_reset(deleteStmt)
             sqlite3_clear_bindings(deleteStmt)
-            // A retention cut can strand hundreds of files, so delete them off the main actor.
-            // Only once their rows are gone: a locked delete must not leave rows without blobs.
+            // After the rows go, never before: a locked delete must not leave rows without blobs.
             if deleted, !staleOwnedPaths.isEmpty {
                 Task.detached(priority: .utility) {
                     for path in staleOwnedPaths { Self.removeBlob(atPath: path) }
@@ -1274,8 +1268,7 @@ final class ClipboardStore {
         return stmt
     }
 
-    /// Writes the lock still turns away are kept, not dropped: `items` already showed them, and a
-    /// Delete All or removal that vanished would bring erased rows back. The next open or quit lands them.
+    /// Writes the lock still refuses wait for the next open or quit, so a Delete All stays done.
     private func closeDatabase(landing: Bool = true) {
         writeRetryTask?.cancel()
         writeRetryTask = nil

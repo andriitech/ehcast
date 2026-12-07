@@ -160,7 +160,7 @@ enum DateBucket: Int {
             return .earlier
         }
 
-        /// Up to the next unit's start: `dateInterval`'s own end overshoots a skipped day (Samoa, 2011).
+        /// To the next unit's start: `dateInterval`'s end overshoots a skipped day (Samoa, 2011).
         private static func span(
             of unit: Calendar.Component, for date: Date, in calendar: Calendar
         ) -> Range<Date>? {

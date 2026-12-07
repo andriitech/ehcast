@@ -41,7 +41,7 @@ extension ClipboardTests {
         let calendar = Self.calendar(locale, zone, firstWeekday: firstWeekday)
         let now = try #require(ISO8601DateFormatter().date(from: nowText))
         let boundaries = DateBucket.Boundaries(now: now, calendar: calendar)
-        // Every 47 minutes from 45 days back to 10 ahead, plus each nearby midnight and its last second.
+        // Every 47 minutes, 45 days back to 10 ahead, and each nearby midnight and its last second.
         var dates = stride(from: -45 * 86_400.0, through: 10 * 86_400.0, by: 47 * 60).map {
             now.addingTimeInterval($0)
         }

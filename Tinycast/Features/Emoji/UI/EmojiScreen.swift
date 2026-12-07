@@ -92,7 +92,7 @@ struct EmojiScreen: PaletteScreen {
         vm.emojiGridColumnsOverride = next == defaultColumns ? nil : next
     }
 
-    /// Blind to the filter and query; nil until the catalog loads, so its arrival moves no selection.
+    /// Blind to filter and query; nil until the catalog loads, so its arrival moves no selection.
     var frequentlyUsed: [String]? {
         guard index.isLoaded else { return nil }
         return EmojiGrid.frequentlyUsed(frequent, in: index, columns: columns).map(\.glyph)
