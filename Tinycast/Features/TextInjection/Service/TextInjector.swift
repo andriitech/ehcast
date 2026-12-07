@@ -142,6 +142,11 @@ final class TextInjector {
         return automaticGeneration
     }
 
+    /// The gate `beginAutomaticExpansion` applies, asked without cancelling anything in flight.
+    func acceptsAutomaticExpansion(into target: InjectionTarget) -> Bool {
+        expansionIsAllowed(generation: automaticGeneration, target: target)
+    }
+
     func cancelAutomaticExpansion(target: InjectionTarget? = nil) {
         automaticGeneration &+= 1
         deliveryQueue.cancelAutomatic()

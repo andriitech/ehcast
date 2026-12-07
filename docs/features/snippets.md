@@ -250,7 +250,8 @@ hide it. Clicking a row accepts it without taking focus from the app.
 
 Accepting reuses automatic delivery: it passes the typed fragment as the expected keyword, so the
 same gates, the same text check before the caret and the same delivery tiers apply, and the fragment
-is replaced by the expansion.
+is replaced by the expansion. The list shows only where those gates already pass, so Ehcast's own
+Settings window, which delivery never types into, never takes a key for one.
 
 `CaretLocator` asks the focused element for the caret once per trigger, off the main actor, with a
 0.1-second Accessibility timeout. Our own editors answer in process. A renderer (a Chromium or

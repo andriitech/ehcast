@@ -94,6 +94,7 @@ final class AppCore {
         listener: snippetListener,
         keyTap: SnippetSuggestionKeyTap(syntheticEventTag: Paster.tinycastEventTag),
         presenter: SnippetSuggestionPresenter(),
+        canDeliver: { [unowned self] in self.textInjector.acceptsAutomaticExpansion(into: $0) },
         metrics: { [unowned self] in self.settings.interfaceSize.metrics },
         accept: { [unowned self] id, fragment, target in
             self.snippetCoordinator.acceptSuggestion(id: id, fragment: fragment, target: target)
