@@ -90,8 +90,17 @@ final class AppCore {
     var pendingWindowLayoutEdit: WindowLayoutEditRequest?
     var pendingExtensionStoreInstall: ExtensionDeepLink.StoreInstall?
 
+    @ObservationIgnored private(set) lazy var snippetSuggestions: SnippetSuggestionManager = .init(
+        listener: snippetListener,
+        keyTap: SnippetSuggestionKeyTap(syntheticEventTag: Paster.tinycastEventTag),
+        presenter: SnippetSuggestionPresenter(),
+        metrics: { [unowned self] in self.settings.interfaceSize.metrics },
+        accept: { [unowned self] id, fragment, target in
+            self.snippetCoordinator.acceptSuggestion(id: id, fragment: fragment, target: target)
+        })
     @ObservationIgnored private(set) lazy var snippetCoordinator = SnippetCoordinator(
-        store: snippetsStore, listener: snippetListener, injector: textInjector,
+        store: snippetsStore, listener: snippetListener, suggestions: snippetSuggestions,
+        injector: textInjector,
         clipboardStore: clipboardStore, appIndex: appIndex, settings: settings,
         windowController: windowController, paletteCoordinator: paletteCoordinator,
         palette: palette,
@@ -480,6 +489,7 @@ final class AppCore {
                 guard let self else { return }
                 self.snippetCoordinator.applySnippetsLauncherPresence()
                 self.snippetListener.update(snapshot.records)
+                self.snippetSuggestions.update(snapshot.records)
                 self.hotKeys.removeSnippetBindings(keeping: snapshot.fileIDs)
             }
             // Off out of the box, so an unused feature costs no load, watcher or tap.
@@ -920,6 +930,9 @@ final class AppCore {
                 _ = $0.fileSearchRemovedDefaultPatterns
             }, reproject: { $0.fileSearchCoordinator.applyPolicy() })
         track({ _ = $0.snippetsEnabled }, reproject: { $0.snippetCoordinator.applySnippetsEnabled() })
+        track(
+            { _ = $0.snippetSuggestionsEnabled },
+            reproject: { $0.snippetCoordinator.applySnippetSuggestions() })
         // Not a feature switch, but the same re-projection: a combo has the chord's ⇧ bit baked in.
         track({ _ = $0.hyperKeyIncludesShift }, reproject: { $0.applyHyperChord() })
         track(

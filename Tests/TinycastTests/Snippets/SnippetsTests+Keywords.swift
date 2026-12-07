@@ -251,6 +251,20 @@ extension SnippetsTests {
         ])
     }
 
+    @Test func theListenerReportsEveryBufferChangeAndAResetAsItsOwnCall() {
+        let fixture = ListenerFixture()
+        fixture.loadKeyword()
+        fixture.start()
+        var reported: [String] = []
+        fixture.listener.onBufferChange = { reported.append($0) }
+
+        fixture.type("#te")
+        fixture.listener.clearBuffer()
+        fixture.type("#test")
+
+        #expect(reported == ["#", "#t", "#te", "", "#", "#t", "#te", "#tes", ""])
+    }
+
     @MainActor
     private final class ListenerFixture {
         var trusted: Bool

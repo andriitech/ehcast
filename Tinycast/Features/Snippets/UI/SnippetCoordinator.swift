@@ -6,6 +6,7 @@ final class SnippetCoordinator {
     private(set) var editor: SnippetEditorSession?
     private let store: SnippetsStore
     private let listener: SnippetKeywordListener
+    private let suggestions: SnippetSuggestionManager
     private let injector: TextInjector
     private let clipboardStore: ClipboardStore
     private let appIndex: AppIndex
@@ -21,6 +22,7 @@ final class SnippetCoordinator {
     init(
         store: SnippetsStore,
         listener: SnippetKeywordListener,
+        suggestions: SnippetSuggestionManager,
         injector: TextInjector,
         clipboardStore: ClipboardStore,
         appIndex: AppIndex,
@@ -33,6 +35,7 @@ final class SnippetCoordinator {
     ) {
         self.store = store
         self.listener = listener
+        self.suggestions = suggestions
         self.injector = injector
         self.clipboardStore = clipboardStore
         self.appIndex = appIndex
@@ -139,11 +142,21 @@ final class SnippetCoordinator {
             startSnippetKeywordListener()
             return
         }
+        suggestions.stop()
         listener.stop()
         injector.cancelAutomaticExpansion()
         if palette.mode == .snippetEditor { cancelSnippetEditing() }
         store.stop()
         applySnippetsLauncherPresence()
+    }
+
+    /// Either switch off stops the list and its key tap; it runs only with both on.
+    func applySnippetSuggestions() {
+        guard settings.snippetsEnabled, settings.snippetSuggestionsEnabled else {
+            suggestions.stop()
+            return
+        }
+        suggestions.start()
     }
 
     // MARK: - Browsing and editing
@@ -305,6 +318,20 @@ final class SnippetCoordinator {
                     keywordLength: keywordLength,
                     automaticGeneration: generation)
             })
+        applySnippetSuggestions()
+    }
+
+    /// The typed fragment stands where a keyword would, so delivery verifies it the same way.
+    func acceptSuggestion(id: StoredSnippet.ID, fragment: String, target: InjectionTarget) {
+        guard settings.snippetsEnabled, settings.snippetSuggestionsEnabled,
+            let generation = injector.beginAutomaticExpansion(target: target)
+        else { return }
+        expandSnippet(
+            id: id,
+            target: target,
+            expectedKeyword: fragment,
+            keywordLength: fragment.count,
+            automaticGeneration: generation)
     }
 
     /// Recent copies, newest first; the live pasteboard leads, the poller may lag behind.

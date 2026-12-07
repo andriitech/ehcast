@@ -430,6 +430,9 @@ enum SettingsSearchCatalog {
             .snippetsSnippets, "Enable snippets",
             keywords: ["expansion", "keystrokes", "accessibility"]),
         .init(
+            .snippetsSnippets, "Suggest snippets as you type",
+            keywords: ["autocomplete", "completion", "suggestions", "popup", "tab"]),
+        .init(
             .snippetsSnippets, "Default action",
             keywords: ["enter", "return", "paste", "copy", "primary"]),
         .init(
