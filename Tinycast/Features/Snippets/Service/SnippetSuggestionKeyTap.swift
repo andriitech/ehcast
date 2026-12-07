@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import OSLog
 import Synchronization
 
 private func snippetSuggestionKeyTapCallback(
@@ -13,6 +14,8 @@ private func snippetSuggestionKeyTapCallback(
 
 @MainActor
 final class SnippetSuggestionKeyTap {
+    private static let logger = Logger(subsystem: "com.tinycast", category: "Snippets")
+
     /// Runs on the main actor; a command whose generation no longer matches the rows is stale.
     var onCommand: ((SnippetSuggestionKeys.Command) -> Void)?
 
@@ -39,7 +42,7 @@ final class SnippetSuggestionKeyTap {
         }
         guard session != nil else {
             if !loggedTapFailure {
-                NSLog("Ehcast: Failed to create snippet suggestion key tap")
+                Self.logger.error("Failed to create the snippet suggestion key tap")
                 loggedTapFailure = true
             }
             return false
@@ -68,7 +71,7 @@ final class SnippetSuggestionKeyTap {
 
     /// One installed tap and the thread that serves it, so a busy main thread never stalls typing.
     fileprivate final class Session: Sendable {
-        // Core Foundation allows cross-thread port and run-loop calls; only the worker runs the loop.
+        // Core Foundation allows cross-thread port and run-loop calls; only the worker runs it.
         private struct Installation: @unchecked Sendable {
             let port: CFMachPort
             var runLoop: CFRunLoop?
@@ -80,7 +83,7 @@ final class SnippetSuggestionKeyTap {
             var isRunning = true
             var isEnabled = false
 
-            /// Enabled exactly while the keys need events, so no list means no keystroke passes here.
+            /// Enabled only while the keys need events: no list, no keystroke through here.
             mutating func syncEnabled() {
                 let wanted = isRunning && keys.needsEvents
                 guard wanted != isEnabled, let port = installation?.port else { return }

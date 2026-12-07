@@ -955,6 +955,7 @@
 		CBCE42950D06087AF726AFB2 /* FileSearchScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28D1A69B721AA863AFFE176F /* FileSearchScope.swift */; };
 		CBE647056A15F49DF0711ECD /* SettingsCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CBD6D8BC6951A482BDF6169 /* SettingsCoordinator.swift */; };
 		CC0E3A0A3AE4322320A51D75 /* RoomMinimumSizeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4568F4465F3556178B98DB6 /* RoomMinimumSizeStore.swift */; };
+		CC26BDB7A686C0BD0845FA59 /* SnippetSuggestionPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A923DB9CE6F5DF588C745AC /* SnippetSuggestionPresenter.swift */; };
 		CC984C9647779469629461E7 /* LauncherItemsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 121A2ACAEC4D2D25D3112634 /* LauncherItemsSection.swift */; };
 		CC9A286B77E32C22B21A22BE /* HotKeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0311153A4A3557C6FFEAAAB /* HotKeyManager.swift */; };
 		CD04C9CA00C002C0EC82756A /* AccessibilityText.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABEA89E08994378FB044B4BB /* AccessibilityText.swift */; };
@@ -1314,6 +1315,7 @@
 		0976916B1B5C155DE00F5E24 /* WindowFileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowFileTests.swift; sourceTree = "<group>"; };
 		09C6ACD1DABA261311932977 /* OnboardingFeatureCarousel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFeatureCarousel.swift; sourceTree = "<group>"; };
 		09ECAF0B1CBF8EC95AB23462 /* ChatPresetEditorPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatPresetEditorPanel.swift; sourceTree = "<group>"; };
+		0A923DB9CE6F5DF588C745AC /* SnippetSuggestionPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnippetSuggestionPresenter.swift; sourceTree = "<group>"; };
 		0AB691265C48648210F1F6D7 /* WindowLayoutPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowLayoutPreview.swift; sourceTree = "<group>"; };
 		0ADFFB5180991764FB13FE0B /* ExtensionPackageManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionPackageManager.swift; sourceTree = "<group>"; };
 		0B2FAC737503B853DE6B5ED4 /* MeetingCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingCardView.swift; sourceTree = "<group>"; };
@@ -2493,6 +2495,7 @@
 				6E06AA30E7BA44BC211B667F /* SnippetsScreen.swift */,
 				DDBAF1E833EE250B04009403 /* SnippetSuggestionList.swift */,
 				E3170A13F952FE73A04E73B6 /* SnippetSuggestionPanel.swift */,
+				0A923DB9CE6F5DF588C745AC /* SnippetSuggestionPresenter.swift */,
 			);
 			path = UI;
 			sourceTree = "<group>";
@@ -6282,6 +6285,7 @@
 				E87388BF9D014B61AF2CE8D3 /* SnippetSuggestionPanel.swift in Sources */,
 				88762270B1F884A141B3CEA9 /* SnippetSuggestionPlacement.swift in Sources */,
 				4AFB80B7E602C142D941AC3A /* SnippetSuggestionPolicy.swift in Sources */,
+				CC26BDB7A686C0BD0845FA59 /* SnippetSuggestionPresenter.swift in Sources */,
 				859F66335C0DFE5C065258F6 /* SnippetSyncSource.swift in Sources */,
 				3B02D6CE68E0E488955A19B5 /* SnippetTemplateEngine.swift in Sources */,
 				57784875AA132F7756399363 /* SnippetsListView.swift in Sources */,
