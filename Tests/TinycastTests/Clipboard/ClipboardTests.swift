@@ -464,6 +464,51 @@ struct ClipboardTests {
         #expect(texts(in: reopened).isEmpty)
     }
 
+    /// An import reloads the store with the feature off, too.
+    @Test(.timeLimit(.minutes(1)))
+    func aReloadWhileClosedKeepsTheWritesTheCloseCouldNotLand() throws {
+        let history = try History()
+        history.add("erase me")
+        let lock = try WriteLock(history.store.dbURL)
+        history.store.clearAll()
+        history.store.close()
+
+        history.store.load()
+
+        #expect(history.store.hasPendingWrites)
+        try lock.release()
+        history.store.open()
+        let reopened = history.reopen()
+        reopened.load()
+        #expect(texts(in: reopened).isEmpty)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aRetryThatFindsTheStoreClosedLeavesTheNextQueuedWriteFreeToRetry() async throws {
+        let history = try History()
+        history.add("erase me")
+        let sync = try WriteLock(history.store.dbURL)
+        history.store.clearAll()
+        history.store.close()
+        history.add("landed late")
+        try await Task.sleep(for: .milliseconds(600))
+        try sync.release()
+        history.store.open()
+
+        let next = try WriteLock(history.store.dbURL)
+        history.add("copied behind the next sync")
+        try next.release()
+        let deadline = ContinuousClock.now + .seconds(3)
+        while history.store.hasPendingWrites, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        #expect(!history.store.hasPendingWrites)
+        let reopened = history.reopen()
+        reopened.load()
+        #expect(texts(in: reopened) == ["copied behind the next sync", "landed late"])
+    }
+
     /// Quitting closes nothing, so the termination path lands the queue itself, waiting the lock out.
     @Test func quittingWaitsOutALockAndLandsWritesStillQueued() async throws {
         let history = try History()

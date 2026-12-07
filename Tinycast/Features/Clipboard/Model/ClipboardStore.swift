@@ -943,6 +943,8 @@ final class ClipboardStore {
     /// Lands every queued write in order; false while another connection still holds the lock.
     @discardableResult
     func flushPendingWrites() -> Bool {
+        // A closed store's nil statements read as landed; kept writes wait for the next open.
+        guard db != nil else { return pendingWrites.isEmpty }
         var landed = false
         // `items` showed these at once, but a search meanwhile cached FTS without them.
         defer {
@@ -993,9 +995,12 @@ final class ClipboardStore {
         }
     }
 
-    /// True once the queue is empty, or the store has closed and dropped it.
+    /// True once the queue is empty, or the store has closed and its next open retries it.
     private func retryPendingWrites() -> Bool {
-        guard let db else { return true }
+        guard let db else {
+            writeRetryTask = nil
+            return true
+        }
         // Only tries the lock: waiting here would hold main on every tick of a long import.
         sqlite3_busy_timeout(db, 0)
         let landed = flushPendingWrites()
