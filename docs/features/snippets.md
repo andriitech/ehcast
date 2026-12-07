@@ -247,7 +247,7 @@ complete keyword still expands at once through the listener and is never offered
 
 Each row shows the snippet's name and keyword. Only an emoji, symbol or kaomoji snippet also shows
 itself, since that is what tells such rows apart; a text snippet's first line is never put on screen
-unasked. The panel is excluded from screen sharing and recordings (`sharingType = .none`).
+unasked.
 
 While the list is up, ↑ and ↓ move the highlight, Tab or Return accepts, and Esc closes it; the app
 sees none of those keys. Any other key goes through and updates or hides the list; a ⌘ or ⌃
