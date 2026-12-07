@@ -79,7 +79,9 @@ enum CaretLocator {
     /// An empty range often answers a zero rect, so the character before the caret is measured.
     static func probe(forSelection selection: CFRange) -> Probe? {
         guard selection.location >= 0, selection.length >= 0 else { return nil }
-        let insertion = selection.location + selection.length
+        // An app's own answer, so a range past Int.max is refused rather than trapping on it.
+        let (insertion, overflowed) = selection.location.addingReportingOverflow(selection.length)
+        guard !overflowed else { return nil }
         guard insertion > 0 else {
             return Probe(range: NSRange(location: 0, length: 0), afterCharacter: false)
         }
