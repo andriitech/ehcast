@@ -181,6 +181,14 @@ final class ClipboardManager: PasteboardCaptureControlling {
         while let task = landing?.task { await task.value }
     }
 
+    /// For quitting: as `landPendingCopies`, but bounded so a stuck helper can't hold the exit.
+    func landPendingCopies(within limit: Duration) async {
+        let deadline = ContinuousClock.now + limit
+        while hasPendingCopies, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
     /// For a ⌘C Ehcast sends itself, whose copy is read and restored but never recorded.
     func pauseCapture() {
         prepareForTinycastPasteboardMutation()

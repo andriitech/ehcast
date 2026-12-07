@@ -677,6 +677,11 @@ final class AppCore {
         }
     }
 
+    /// A copy polled behind a converting HTML or image copy has not reached the store's queue yet.
+    func landClipboardCopiesForTermination() async {
+        await clipboardManager.landPendingCopies(within: .seconds(2))
+    }
+
     func flushNotesForTermination() async {
         await notesCoordinator.prepareForTermination()
     }
