@@ -10,6 +10,7 @@ extension SnippetsTests {
         private(set) var isStarted = false
         private(set) var armedGeneration: UInt64?
         private(set) var stops = 0
+        var armSucceeds = true
 
         func start() -> Bool {
             isStarted = true
@@ -22,7 +23,14 @@ extension SnippetsTests {
             stops += 1
         }
 
-        func arm(generation: UInt64) { armedGeneration = generation }
+        func arm(generation: UInt64) -> Bool {
+            guard armSucceeds else {
+                stop()
+                return false
+            }
+            armedGeneration = generation
+            return true
+        }
 
         func disarm() { armedGeneration = nil }
 
@@ -215,6 +223,22 @@ extension SnippetsTests {
         #expect(!harness.presenter.isShowing)
         #expect(harness.recorder.caretLookups == 0)
         #expect(!harness.keyTap.isStarted)
+    }
+
+    @Test func aTapThatCannotBeEnabledShowsNoListAndIsRebuiltForTheNextTrigger() async {
+        let harness = SuggestionHarness(Self.suggestionLibrary)
+        harness.keyTap.armSucceeds = false
+
+        await harness.type(";dea")
+        await harness.type(";deal")
+        #expect(!harness.presenter.isShowing)
+        #expect(!harness.keyTap.isStarted)
+        #expect(harness.recorder.caretLookups == 1)
+
+        harness.keyTap.armSucceeds = true
+        await harness.type(";deal ;dea")
+        #expect(harness.presenter.isShowing)
+        #expect(harness.keyTap.isStarted)
     }
 
     @Test func aCaretThatCannotBeFoundShowsNothingAndIsAskedOnce() async {
