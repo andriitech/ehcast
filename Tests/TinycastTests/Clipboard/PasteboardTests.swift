@@ -494,6 +494,23 @@ struct PasteboardTests {
         #expect(board.data(forType: .png) == nil)
     }
 
+    /// The helper takes ~65–220 ms to launch; a copy made in that time is newer than the paste.
+    @Test func anImagePasteLeavesACopyMadeWhileItsHelperLaunched() async throws {
+        let image = try scratch.file("shot.png", contents: "png")
+        let store = ClipboardStore(directory: scratch.url.appending(path: "store"))
+        store.importEntries([ClipboardItem(imagePath: image.path, sourceBundleID: nil)])
+        let item = try #require(store.items.first)
+        let board = boards.make()
+
+        let paste = Task.immediate { await Paster.write(item, store: store, to: board) }
+        board.clearContents()
+        board.setString("copied meanwhile", forType: .string)
+
+        #expect(await !paste.value)
+        #expect(board.string(forType: .string) == "copied meanwhile")
+        #expect(board.data(forType: .png) == nil)
+    }
+
     @Test func aVanishedImageWritesNothingAndLeavesTheBoardAlone() async throws {
         let store = ClipboardStore(directory: scratch.url.appending(path: "store"))
         store.importEntries([ClipboardItem(imagePath: "/nowhere/\(UUID().uuidString).png", sourceBundleID: nil)])

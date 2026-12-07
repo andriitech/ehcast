@@ -199,7 +199,8 @@ in-memory history).
 Image capture (pasteboard read and TIFF→PNG re-encode in `ClipboardTextHelper`, blob write in a
 detached task) stays off the main actor; row inserts, original-text search, and pruning stay on it.
 Image paste and copy hand the blob path to the helper's `paste-image` mode, which publishes the
-original PNG, its file URL and marker, then exits. Writing the PNG in the app left one image of freed
+original PNG, its file URL and marker, then exits. It writes nothing if the board's change count moved
+while it launched (65–220 ms), since a copy made then is newer than the paste. Writing the PNG in the app left one image of freed
 memory in its footprint (+19 MB for a 5K screenshot, kept until a later large allocation reused it);
 the board keeps the bytes after the helper exits. `Paster.write` therefore suspends for an image
 only, and its callers start it with `Task.immediate`, so a text or file write still lands before
@@ -621,7 +622,8 @@ session begins.
 A command, so it is bound in Settings ▸ Clipboard like any other. Each press pastes the next older
 entry (text, image or file) into `PaletteCoordinator.targetApp` through `Paster.pasteInPlace`:
 ⌘V goes to that app's pid, and nothing is activated or promoted. An image or file gone from disk
-writes nothing, so the same press moves on to the next entry.
+writes nothing, so the same press moves on to the next entry; an image write a newer copy turned
+away ends the press instead, so no older entry overwrites that copy.
 
 **A press drains the poller before it writes**, through `prepareForTinycastPasteboardMutation`. A
 copy made inside the 0.5s poll interval would otherwise be overwritten unrecorded, and the walk

@@ -17,7 +17,7 @@ nonisolated enum ClipboardTextHelper {
         if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "image-png" {
             exit(writePNGFromInput() ? 0 : 1)
         }
-        if CommandLine.arguments.count == 5, CommandLine.arguments[1] == "paste-image" {
+        if CommandLine.arguments.count == 6, CommandLine.arguments[1] == "paste-image" {
             exit(publishImage() ? 0 : 1)
         }
         guard CommandLine.arguments.count == 3,
@@ -64,12 +64,16 @@ nonisolated enum ClipboardTextHelper {
         return write(png, to: CommandLine.arguments[2])
     }
 
-    /// `paste-image <board> <png> <marker>`: the board keeps the bytes after this process exits.
+    /// `paste-image <board> <count> <png> <marker>`: the board keeps the bytes after this exits.
     private static func publishImage() -> Bool {
         let board = NSPasteboard(name: NSPasteboard.Name(CommandLine.arguments[2]))
-        let png = URL(fileURLWithPath: CommandLine.arguments[3])
-        let marker = NSPasteboard.PasteboardType(CommandLine.arguments[4])
-        guard let data = try? Data(contentsOf: png, options: .mappedIfSafe) else { return false }
+        let png = URL(fileURLWithPath: CommandLine.arguments[4])
+        let marker = NSPasteboard.PasteboardType(CommandLine.arguments[5])
+        guard let changeCount = Int(CommandLine.arguments[3]),
+            let data = try? Data(contentsOf: png, options: .mappedIfSafe),
+            // A copy made while this launched is newer than the paste, so it keeps the board.
+            board.changeCount == changeCount
+        else { return false }
         board.clearContents()
         board.declareTypes([.png, .fileURL, marker], owner: nil)
         return board.setData(data, forType: .png)
