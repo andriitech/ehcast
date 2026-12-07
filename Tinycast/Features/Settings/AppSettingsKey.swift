@@ -48,6 +48,7 @@ enum AppSettingsKey: String, CaseIterable {
     case customCommandsEnabled = "customCommandsEnabled"
     case customCommandsShowInLauncher = "customCommandsShowInLauncher"
     case snippetsEnabled = "snippetsEnabled"
+    case snippetSuggestionsEnabled = "snippetSuggestionsEnabled"
     case snippetsShowInLauncher = "snippetsShowInLauncher"
     case snippetsFolder = "snippetsFolder"
     case snippetDefaultAction = "snippetDefaultAction"

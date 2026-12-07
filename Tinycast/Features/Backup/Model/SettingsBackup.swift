@@ -59,7 +59,7 @@ struct SettingsBackup: Codable {
         var notesRendersMarkdown: Bool?
         var notesShowsFormattingBar: Bool?
         var notesShowsInMenuBar: Bool?
-        // `snippetsEnabled` is absent: an import must not enable keystroke listening.
+        // `snippetsEnabled`, `snippetSuggestionsEnabled` are absent: no import grants keystrokes.
         var customCommandsEnabled: Bool?
         var customCommandsShowInLauncher: Bool?
         var snippetsShowInLauncher: Bool?

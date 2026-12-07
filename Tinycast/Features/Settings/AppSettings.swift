@@ -445,6 +445,11 @@ final class AppSettings {
         didSet { defaults.set(snippetsEnabled, forKey: Key.snippetsEnabled.rawValue) }
     }
 
+    /// Also consent to take ↑ ↓ Tab Return Esc while the list shows, so it confirms first.
+    var snippetSuggestionsEnabled: Bool {
+        didSet { defaults.set(snippetSuggestionsEnabled, forKey: Key.snippetSuggestionsEnabled.rawValue) }
+    }
+
     /// Off out of the box: on means Ehcast may read a selection anywhere and type over it.
     var quickActionsEnabled: Bool {
         didSet { defaults.set(quickActionsEnabled, forKey: Key.quickActionsEnabled.rawValue) }
@@ -770,6 +775,7 @@ final class AppSettings {
         case .customCommandsEnabled: adopt(\.customCommandsEnabled, from: stored)
         case .customCommandsShowInLauncher: adopt(\.customCommandsShowInLauncher, from: stored)
         case .snippetsEnabled: adopt(\.snippetsEnabled, from: stored)
+        case .snippetSuggestionsEnabled: adopt(\.snippetSuggestionsEnabled, from: stored)
         case .snippetsShowInLauncher: adopt(\.snippetsShowInLauncher, from: stored)
         case .snippetsFolder: adopt(\.snippetsFolder, from: stored)
         case .snippetDefaultAction: adopt(\.snippetDefaultAction, from: stored)
@@ -1000,6 +1006,7 @@ final class AppSettings {
             defaults.object(forKey: Key.customCommandsShowInLauncher.rawValue) == nil
             || defaults.bool(forKey: Key.customCommandsShowInLauncher.rawValue)
         snippetsEnabled = defaults.bool(forKey: Key.snippetsEnabled.rawValue)
+        snippetSuggestionsEnabled = defaults.bool(forKey: Key.snippetSuggestionsEnabled.rawValue)
         quickActionsEnabled = defaults.bool(forKey: Key.quickActionsEnabled.rawValue)
         snippetsShowInLauncher =
             defaults.object(forKey: Key.snippetsShowInLauncher.rawValue) == nil

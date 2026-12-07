@@ -32,12 +32,22 @@ struct SettingsBackupTests {
     }
 
     @Test(arguments: [
-        AppSettingsKey.snippetsEnabled, .extensionsEnabled, .calendarEnabled, .autoJoinMeetings,
-        .cameraPreview, .quickActionsEnabled, .allowedDeepLinks
+        AppSettingsKey.snippetsEnabled, .snippetSuggestionsEnabled, .extensionsEnabled, .calendarEnabled,
+        .autoJoinMeetings, .cameraPreview, .quickActionsEnabled, .allowedDeepLinks
     ])
     func capabilityGrantsStayOutOfBackups(_ key: AppSettingsKey) {
         #expect(SettingsBackupCoverage.deliberatelyExcluded[key.rawValue] != nil)
         #expect(!SettingsBackupCoverage.mirrored.values.contains(key))
+        let fields = Mirror(reflecting: SettingsBackup.SettingsData()).children.compactMap(\.label)
+        #expect(!fields.contains(key.rawValue))
+    }
+
+    @Test func anImportedSuggestionsFlagIsDropped() throws {
+        let json = Data(#"{"snippetSuggestionsEnabled": true, "snippetsShowInLauncher": false}"#.utf8)
+        let decoded = try JSONDecoder().decode(SettingsBackup.SettingsData.self, from: json)
+        let reencoded = try #require(String(bytes: JSONEncoder().encode(decoded), encoding: .utf8))
+        #expect(decoded.snippetsShowInLauncher == false)
+        #expect(!reencoded.contains("snippetSuggestionsEnabled"))
     }
 
     @Test(arguments: SettingsBackupCoverage.deliberatelyExcluded.sorted { $0.key < $1.key })

@@ -92,6 +92,33 @@ final class SnippetCoordinator {
         }
     }
 
+    /// Also consent to take keys from the app being typed in, so enabling confirms first.
+    func setSnippetSuggestionsEnabled(_ enabled: Bool) {
+        guard enabled != settings.snippetSuggestionsEnabled else { return }
+        if !enabled {
+            settings.snippetSuggestionsEnabled = false
+            return
+        }
+        guard settings.snippetsEnabled else { return }
+
+        NSApp.activate()
+        Task {
+            guard
+                await core.confirm(
+                    title: String(localized: "Suggest snippets as you type?"),
+                    message: String(
+                        localized: """
+                            While the suggestion list is on screen, Ehcast takes ↑, ↓, Tab, Return and \
+                            Esc to move through it, insert a snippet or close it. No other key is taken.
+                            """),
+                    symbol: "curlybraces", confirmTitle: String(localized: "Continue"), tone: .neutral,
+                    confirmRole: .standard)
+            else { return }
+
+            settings.snippetSuggestionsEnabled = true
+        }
+    }
+
     // MARK: - Feature presence
 
     /// Either switch off means the feature reaches the launcher not at all — rows and commands.
