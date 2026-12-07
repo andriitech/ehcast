@@ -34,10 +34,17 @@ struct SettingsFileTests {
     @Test(arguments: [
         "snippets.enabled", "extensions.enabled", "calendar.enabled", "calendar.autoJoinMeetings",
         "calendar.cameraPreview", "quickActions.enabled", "ai.mcpEnabled", "mcp.enabled",
-        "clipboard.textSearchEnabled", "dictation.enabled"
+        "clipboard.textSearchEnabled", "dictation.enabled", "snippets.suggestionsEnabled",
+        "snippets.snippetSuggestionsEnabled", "snippets.suggestAsYouType"
     ])
     func capabilityGrantsHaveNoFileKey(_ path: String) {
         #expect(SettingsFileKey(rawValue: path) == nil)
+    }
+
+    @Test func snippetSuggestionsHaveNoFileKeyUnderAnyName() {
+        let snippets = SettingsFileKey.allCases.filter { $0.section == "snippets" }
+        #expect(!snippets.isEmpty)
+        #expect(!snippets.contains { $0.name.localizedCaseInsensitiveContains("suggest") })
     }
 
     @Test(arguments: [(SettingsFileJSON.bool(false), false), (1, nil), ("true", nil)])

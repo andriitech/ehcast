@@ -22,6 +22,8 @@ struct SnippetsSettingsView: View {
                 showsIcon: true,
                 showsHeader: false)
 
+            suggestions
+
             if settings.snippetsEnabled, mainApp.status.snippetsNeedAccessibility {
                 Section {
                     LabeledContent {
@@ -61,6 +63,24 @@ struct SnippetsSettingsView: View {
         }
         .formStyle(.grouped)
         .settingsScrollTarget(.snippets)
+    }
+
+    /// Dimmed rather than cleared while snippets are off, so turning them back on restores it.
+    private var suggestions: some View {
+        Section {
+            Toggle(
+                isOn: Binding(
+                    get: { settings.snippetSuggestionsEnabled },
+                    set: { coordinator.setSnippetSuggestionsEnabled($0) })
+            ) {
+                SettingsRowTitle(.snippetsSnippets, "Suggest snippets as you type")
+            }
+        } footer: {
+            Text("While the list shows, Ehcast takes ↑, ↓, Tab, Return and Esc, and no other keys.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .settingsEnabled(settings.snippetsEnabled)
     }
 
     private var library: some View {
