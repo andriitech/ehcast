@@ -138,14 +138,34 @@ extension SnippetsTests {
         #expect(keys.decide(keyCode) == .swallow(nil), "rearmed, the held key does not accept again")
     }
 
-    @Test func aNewKeyAfterDisarmingReleasesAKeyUpThatNeverCame() {
+    @Test func aKeyTypedWhileATakenAcceptIsHeldLeavesItsKeyUpTaken() {
         var keys = SnippetSuggestionKeys()
         keys.arm(generation: 1)
         _ = keys.decide(kVK_Tab)
-        #expect(keys.needsEvents)
         #expect(keys.decide(kVK_ANSI_A) == .pass)
+        #expect(keys.decide(kVK_ANSI_A, isKeyDown: false) == .pass)
+        #expect(keys.decide(kVK_Tab, isKeyDown: false) == .swallow(nil))
         #expect(!keys.needsEvents)
-        #expect(keys.decide(kVK_Tab, isKeyDown: false) == .pass)
+    }
+
+    @Test func aKeyTypedWhileAMoveIsHeldDisarmsButLeavesTheMoveHeld() {
+        var keys = SnippetSuggestionKeys()
+        keys.arm(generation: 1)
+        _ = keys.decide(kVK_DownArrow)
+        #expect(keys.decide(kVK_ANSI_A) == .disarmAndPass)
+        #expect(keys.decide(kVK_DownArrow) == .swallow(nil), "its autorepeat stays ours")
+        #expect(keys.decide(kVK_DownArrow, isKeyDown: false) == .swallow(nil))
+    }
+
+    @Test(arguments: heldModifiers)
+    func aHeldKeysRepeatUnderANewModifierIsStillTaken(_ flags: CGEventFlags) {
+        var keys = SnippetSuggestionKeys()
+        keys.arm(generation: 1)
+        _ = keys.decide(kVK_Tab)
+        #expect(keys.decide(kVK_Tab, flags: flags) == .swallow(nil))
+        keys.arm(generation: 2)
+        #expect(keys.decide(kVK_Tab, flags: flags) == .swallow(nil))
+        #expect(keys.isArmed)
     }
 
     @Test func forgettingHeldKeysAfterATimeoutLeavesOnlyTheArming() {

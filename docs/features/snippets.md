@@ -27,7 +27,8 @@ another app.
 - **The suggestion key tap is armed only while a list is on screen.** `SnippetSuggestionKeyTap` is
   a modifying `.cghidEventTap`, and it takes Tab, Return, Enter, Esc, ↑ and ↓ only for the list's
   current generation. With no list showing it lets every keystroke through untouched, and a keyDown
-  it did take keeps its keyUp and autorepeat too, so the app never sees half a key.
+  it did take keeps its keyUp and autorepeat too, whatever else is typed meanwhile, so the app never
+  sees half a key.
 - **`snippetSuggestionsEnabled` is a capability grant.** It has no `SettingsFileKey`, is excluded
   from settings backups like `snippetsEnabled`, and takes effect only while the feature itself is on.
 - **An accept erases only a fragment it has just read.** Another app's field must still be the one

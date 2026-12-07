@@ -74,15 +74,12 @@ struct SnippetSuggestionKeys: Sendable {
         }
         let intent = Self.intent(keyCode: keyCode, flags: flags)
         let isRepeat = heldKeyCodes.contains(keyCode)
-        guard let generation = armedGeneration else {
-            if intent != nil, isRepeat { return .swallow(nil) }
-            heldKeyCodes.removeAll()
-            return .pass
-        }
+        // A held key's repeats stay ours whatever else is pressed; only its own keyUp releases it.
+        guard let generation = armedGeneration else { return isRepeat ? .swallow(nil) : .pass }
         guard let intent else {
+            if isRepeat { return .swallow(nil) }
             // The keystroke changes the buffer, so a Tab right behind it must not accept old rows.
             armedGeneration = nil
-            heldKeyCodes.removeAll()
             return .disarmAndPass
         }
         heldKeyCodes.insert(keyCode)
