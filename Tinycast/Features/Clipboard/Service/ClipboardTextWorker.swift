@@ -26,7 +26,7 @@ nonisolated enum ClipboardTextWorker {
                 outputLimit: maximumOutputBytes, timeout: timeout, priority: .background))
     }
 
-    /// The HTML importer loads WebKit for the life of its process, so it only ever runs in a helper.
+    /// The HTML importer loads WebKit for the life of its process, so it only runs in a helper.
     static func plainText(
         fromHTML html: Data, executable: URL = executable, timeout: Duration = .seconds(15)
     ) async throws -> String {
@@ -142,7 +142,7 @@ nonisolated enum ClipboardTextWorker {
         return .success(data)
     }
 
-    /// The read loop and exit wait block, so they leave the cooperative pool, at the call's own QoS.
+    /// The read loop and exit wait block: off the cooperative pool, at the call's own QoS.
     private static func queue(for priority: QualityOfService) -> DispatchQueue {
         switch priority {
         case .userInteractive: .global(qos: .userInteractive)

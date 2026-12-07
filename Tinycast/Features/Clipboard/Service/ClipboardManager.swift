@@ -187,8 +187,7 @@ final class ClipboardManager: PasteboardCaptureControlling {
         takePendingImage()
     }
 
-    /// The helper reads by change count and our write moves it, so the bytes are taken off the board
-    /// here as its fallback. Only a drain pays for the read in-app; a TIFF still re-encodes there.
+    /// Our write moves the count the helper reads by, so a drain takes the bytes as its fallback.
     private func takePendingImage() {
         let changeCount = pasteboard.changeCount
         guard pendingImages[changeCount] != nil,
@@ -398,7 +397,7 @@ final class ClipboardManager: PasteboardCaptureControlling {
 
     private static let maxImportedHTMLBytes = 256 * 1024
 
-    /// RTF converts here: its reader is AppKit's own, and a copy imports in well under a millisecond.
+    /// RTF converts here: AppKit's own reader imports a copy in well under a millisecond.
     static func richText(on pasteboard: NSPasteboard) -> RichText? {
         if let rtf = pasteboard.data(forType: .rtf) {
             return NSAttributedString(rtf: rtf, documentAttributes: nil).map { .text($0.string) }

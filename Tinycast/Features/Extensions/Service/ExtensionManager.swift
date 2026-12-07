@@ -429,8 +429,7 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
         let supportPath = ExtensionCatalog.supportPath(for: owner.manifest.name)
         try? FileManager.default.createDirectory(at: supportPath, withIntermediateDirectories: true)
 
-        // Reading a few hundred KB of bundle is IO; keep it off the main actor. Read before the boot:
-        // with no session to stop, a context booted for an empty bundle would serve the next run.
+        // Read before the boot: a context booted for an empty bundle would serve the next run.
         let code = await Task.detached(priority: .userInitiated) {
             (try? String(contentsOf: bundle, encoding: .utf8)) ?? ""
         }.value

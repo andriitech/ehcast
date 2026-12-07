@@ -68,8 +68,7 @@ final class MCPServerManager {
         armIdleTimer()
     }
 
-    /// The start runs later. A `stop()` or reconcile in between drops the connection, and a stopped
-    /// one reads as idle, so only a connection still held here may start.
+    /// Runs later, so only a connection still held here starts: a stopped one reads as idle.
     private func start(_ connection: MCPServerConnection) {
         Task { [weak self] in
             guard let self, connections[connection.server.id] === connection else { return }

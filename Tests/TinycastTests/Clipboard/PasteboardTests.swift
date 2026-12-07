@@ -214,7 +214,7 @@ struct PasteboardTests {
         #expect(text == "brew update\nls && pwd\n")
     }
 
-    /// The importer pins WebKit for the life of whichever process runs it, so it must be the helper.
+    /// The importer pins WebKit for the life of whatever process runs it, so only the helper may.
     @Test func importingHTMLLoadsNoWebKitHere() async throws {
         let before = Self.loadedWebKitImages()
         _ = try await ClipboardTextWorker.plainText(fromHTML: Data("<p>hello</p>".utf8))
@@ -413,7 +413,7 @@ struct PasteboardTests {
         #expect(Self.blobs(in: capture.store).isEmpty)
     }
 
-    /// The poll's helper is still reading when the drain takes the bytes, so only one may record it.
+    /// The poll's helper still reads when the drain takes the bytes, so only one may record it.
     @Test func aDrainOvertakingTheHelpersReadRecordsTheImageOnce() async throws {
         let capture = try Capture(boards.text("before"), in: scratch)
         capture.manager.start()
@@ -596,7 +596,7 @@ struct PasteboardTests {
         #expect(capture.store.items.isEmpty)
     }
 
-    /// The unlock notification is undocumented; one that never comes must not stop capture for good.
+    /// The unlock notification is undocumented; a missed one must not stop capture for good.
     @Test func anAppSwitchAfterAMissedUnlockResumesThePoll() throws {
         var locked = true
         let capture = try Capture(boards.text("before"), in: scratch, isScreenLocked: { locked })

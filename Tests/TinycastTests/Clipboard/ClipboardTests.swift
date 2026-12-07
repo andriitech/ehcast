@@ -428,7 +428,7 @@ struct ClipboardTests {
         #expect(texts(in: reopened) == ["copied while syncing"])
     }
 
-    /// Delete All with the feature off is open, clear, close: a clear the lock outlasts must survive.
+    /// Delete All with the feature off is open, clear, close; a clear the lock outlasts survives.
     @Test(.timeLimit(.minutes(1)))
     func aDeleteAllALockOutlastsSurvivesTheCloseAndLandsOnTheNextOpen() throws {
         let history = try History()
@@ -509,7 +509,7 @@ struct ClipboardTests {
         #expect(texts(in: reopened) == ["copied behind the next sync", "landed late"])
     }
 
-    /// Quitting closes nothing, so the termination path lands the queue itself, waiting the lock out.
+    /// Quitting closes nothing, so termination lands the queue itself, waiting out the lock.
     @Test func quittingWaitsOutALockAndLandsWritesStillQueued() async throws {
         let history = try History()
         let lock = try WriteLock(history.store.dbURL)
@@ -862,7 +862,7 @@ struct ClipboardTests {
         return copies
     }
 
-    /// Behind the store's back, so a search that reads a long entry's whole text sees `replacement`.
+    /// Behind the store's back, so a search reading a long entry's whole text sees `replacement`.
     private func rewriteLongTexts(to replacement: String, in url: URL) throws {
         var handle: OpaquePointer?
         let opened = sqlite3_open(url.path, &handle)
@@ -874,8 +874,7 @@ struct ClipboardTests {
         try #require(sqlite3_changes(db) == 1)
     }
 
-    /// Another connection holding the write lock, as a sync merge or an import does.
-    /// Unchecked: SQLite serializes a connection's calls, so a suite may release it from another task.
+    /// A sync merge's write lock; `@unchecked`, since SQLite serializes the connection's calls.
     private final class WriteLock: @unchecked Sendable {
         private let db: OpaquePointer
 

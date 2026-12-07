@@ -3,8 +3,7 @@ import AppKit
 // `@preconcurrency` downgrades AX diagnostics: `kAX…` are mutable C globals, but constant.
 @preconcurrency import ApplicationServices
 
-/// Reads every window a room can hold, once: minimized ones and hidden apps' windows included.
-/// The walk is nonisolated: entering a room sweeps off main; quitting sweeps on main to finish.
+/// Every window a room holds, minimized and hidden too; nonisolated, so entering sweeps off main.
 enum RoomWindowSweep {
     /// A sweep walks every app, so one hung process must not cost the full messaging timeout.
     private static let sweepTimeout: Float = 0.2

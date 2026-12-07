@@ -88,8 +88,7 @@ final class MCPServerConnection {
         status = .stopped
     }
 
-    /// A `stop()` during an await outranks this start. Its close may have come before the launch,
-    /// so the start closes its own transport again, or the server would run with nobody holding it.
+    /// A `stop()` mid-await wins; its close may predate the launch, so this closes the transport.
     private func isCurrent(_ generation: UUID, _ transport: (any MCPTransport)?) -> Bool {
         guard self.generation != generation else { return true }
         transport?.close()

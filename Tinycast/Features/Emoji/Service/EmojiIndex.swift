@@ -45,7 +45,7 @@ final class EmojiIndex {
 
     var isLoaded: Bool { !entries.isEmpty }
 
-    /// The picker calls this as it shows, so a session that never opens it never parses the catalog.
+    /// The picker calls this as it shows, so a session that never opens it skips the parse.
     func prepare() async {
         guard !isLoaded else { return }
         let pending = loading ?? Task { await load(languages: SystemLanguages.preferred) }

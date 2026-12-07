@@ -522,8 +522,7 @@ private struct ChatDocumentChip: View {
     }
 }
 
-/// Decoded once per image, off the main thread and at tile size; a streaming transcript re-renders
-/// every flush, and `NSImage(data:)` would decode the full bitmap on main at its first draw.
+/// Decoded once, off main and at tile size: `NSImage(data:)` decodes the full bitmap on main.
 struct ChatImageThumbnail: View {
     @Environment(\.metrics) private var metrics
     @Environment(\.displayScale) private var displayScale
