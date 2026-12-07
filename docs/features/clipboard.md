@@ -157,10 +157,13 @@ between, and the restore's baseline keeps the copy from being recorded once it r
 
 The timer stops while nobody can copy: another session is active (fast user switching), the screen
 is locked, or the displays sleep. Each is its own pause reason, so waking the display behind a lock
-keeps it stopped. Resuming from a lock or a sleep polls once straight away, which records a copy
-made just before it; resuming from another session re-baselines instead, since that copy was
-another user's. Every input is injected (board, workspace and distributed notification centers), so
-`PasteboardTests` drives the pauses without a real lock.
+keeps it stopped. Only the undocumented `com.apple.screenIsUnlocked` notification ends a lock, so an
+app switch while the lock pause is still set asks `CGSessionCopyCurrentDictionary` whether the
+screen is still locked, and a missed unlock heals there. Resuming from a lock or a sleep polls once
+straight away, which records a copy made just before it; resuming from another session re-baselines
+instead, since that copy was another user's. Every input is injected (board, workspace and
+distributed notification centers, the lock check), so `PasteboardTests` drives the pauses without a
+real lock.
 
 `stop()` is the off switch: it drops the timer and the pause observers, and clears the
 `isCapturing` flag that `prepareForTinycastPasteboardMutation` reads, so a paste Ehcast performs
