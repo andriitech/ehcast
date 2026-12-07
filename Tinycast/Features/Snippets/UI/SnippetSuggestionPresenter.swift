@@ -44,6 +44,13 @@ final class SnippetSuggestionPresenter {
         panel.fadeOut(duration: Theme.Duration.exit)
     }
 
+    /// Drops the panel and its view at once, for a feature switched off rather than a list closed.
+    func release() {
+        panel?.orderOut(nil)
+        panel = nil
+        host = nil
+    }
+
     /// The listener resets its buffer on any mouse-down, a click on a row included.
     func contains(_ screenPoint: CGPoint) -> Bool {
         guard let panel, panel.isVisible else { return false }

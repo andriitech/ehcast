@@ -46,6 +46,7 @@ extension SnippetsTests {
         private(set) var highlight = 0
         private(set) var isShowing = false
         private(set) var onPick: ((Int) -> Void)?
+        private(set) var releases = 0
         var pointerIsInside = false
 
         func show(
@@ -59,6 +60,11 @@ extension SnippetsTests {
         }
 
         func hide() { isShowing = false }
+
+        func release() {
+            isShowing = false
+            releases += 1
+        }
 
         func contains(_ screenPoint: CGPoint) -> Bool { isShowing && pointerIsInside }
     }
@@ -253,6 +259,18 @@ extension SnippetsTests {
         #expect(harness.recorder.caretLookups == 1)
     }
 
+    @Test func recordsArrivingWhileStoppedAreOfferedOnceSuggestionsStart() async {
+        let harness = SuggestionHarness(Self.suggestionLibrary)
+        harness.manager.stop()
+        let added = Self.record("/tmp/wave.md", "👋", name: "Wave", keyword: ";wave")
+        harness.manager.update(Self.suggestionLibrary + [added])
+
+        harness.manager.start()
+        await harness.type(";wav")
+
+        #expect(harness.presenter.rows.map(\.keyword) == [";wave"])
+    }
+
     @Test func stoppingTearsDownTheListTheTapAndTheListenerHook() async {
         let harness = SuggestionHarness(Self.suggestionLibrary)
         await harness.type(";dea")
@@ -261,6 +279,7 @@ extension SnippetsTests {
 
         #expect(!harness.presenter.isShowing)
         #expect(harness.keyTap.stops == 1)
+        #expect(harness.presenter.releases == 1)
         #expect(harness.listener.onBufferChange == nil)
         await harness.type(";dea")
         #expect(!harness.presenter.isShowing)
