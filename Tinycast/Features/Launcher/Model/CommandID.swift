@@ -48,7 +48,6 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
     case checkForUpdates = "command:check-for-updates"
     case settings = "command:settings"
     case about = "command:about"
-    case support = "command:support"
     case quit = "command:quit"
 
     static let defaultCompactBarCommands: [CommandID] = [
@@ -125,7 +124,6 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
         case .checkForUpdates: return "Check for Updates"
         case .settings: return "Ehcast Settings"
         case .about: return "About Ehcast"
-        case .support: return "Support Tinycast"
         case .quit: return "Quit Ehcast"
         }
     }
@@ -175,7 +173,6 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
         case .checkForUpdates: return "arrow.down.circle.fill"
         case .settings: return "gearshape.fill"
         case .about: return "info.circle.fill"
-        case .support: return "heart.fill"
         case .quit: return "power"
         }
     }
@@ -202,7 +199,6 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
             .switchToPreviousRoom, .tidyCurrentRoom:
             return .mint
         case .exportSettings, .importSettings, .importFromRaycast: return .cyan
-        case .support: return .pink
         }
     }
 
