@@ -47,6 +47,8 @@ final class ClipboardManager: PasteboardCaptureControlling {
     /// The newest HTML conversion still to land; copies polled after it wait behind it.
     private var landing: (id: Int, task: Task<Void, Never>)?
     private var landingCount = 0
+    /// How long a copy waits behind a conversion before it lands without it, out of order.
+    private let overtakeAfter: Duration
 
     /// True while an image or HTML copy is still landing, so history is not yet what was copied.
     var hasPendingCopies: Bool { landing != nil }
@@ -54,13 +56,15 @@ final class ClipboardManager: PasteboardCaptureControlling {
     init(
         store: ClipboardStore, settings: AppSettings, pasteboard: NSPasteboard = .general,
         workspaceCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
-        distributedCenter: NotificationCenter = DistributedNotificationCenter.default()
+        distributedCenter: NotificationCenter = DistributedNotificationCenter.default(),
+        overtakeAfter: Duration = .seconds(2)
     ) {
         self.store = store
         self.settings = settings
         self.pasteboard = pasteboard
         self.workspaceCenter = workspaceCenter
         self.distributedCenter = distributedCenter
+        self.overtakeAfter = overtakeAfter
     }
 
     // Isolated so teardown can touch the main-actor timer; the poll block is already weak.
@@ -176,12 +180,7 @@ final class ClipboardManager: PasteboardCaptureControlling {
         pendingImages[changeCount]?.taken = (data, type == .png)
     }
 
-    /// For a caller that reads history after a drain: lands every copy polled so far, in copy order.
-    func landPendingCopies() async {
-        while let task = landing?.task { await task.value }
-    }
-
-    /// For quitting: as `landPendingCopies`, but bounded so a stuck helper can't hold the exit.
+    /// Lands every copy polled so far, or stops at `limit` so a stuck helper can't hold the caller.
     func landPendingCopies(within limit: Duration) async {
         let deadline = ContinuousClock.now + limit
         while hasPendingCopies, ContinuousClock.now < deadline {
@@ -290,7 +289,7 @@ final class ClipboardManager: PasteboardCaptureControlling {
             let capture = store.captureGeneration
             enqueueLanding { manager in
                 let text = try? await ClipboardTextWorker.plainText(fromHTML: html)
-                await ahead?.value
+                await Self.wait(for: ahead, atMost: manager.overtakeAfter)
                 guard let text, manager.store.captureGeneration == capture else { return }
                 manager.addRichText(text, sourceBundleID: sourceBundleID)
             }
@@ -303,7 +302,7 @@ final class ClipboardManager: PasteboardCaptureControlling {
         guard let ahead = landing?.task else { return add(self) }
         let capture = store.captureGeneration
         enqueueLanding { manager in
-            await ahead.value
+            await Self.wait(for: ahead, atMost: manager.overtakeAfter)
             // A Clear History since the copy was polled would have taken it too.
             guard manager.store.captureGeneration == capture else { return }
             add(manager)
@@ -320,6 +319,22 @@ final class ClipboardManager: PasteboardCaptureControlling {
         landing = (id, task)
     }
 
+    /// `ahead.value` ignores cancellation, so only a race with a deadline can stop waiting on it.
+    private static func wait(for ahead: Task<Void, Never>?, atMost limit: Duration) async {
+        guard let ahead else { return }
+        let (settled, settle) = AsyncStream<Void>.makeStream()
+        Task {
+            await ahead.value
+            settle.finish()
+        }
+        let deadline = Task {
+            try? await Task.sleep(for: limit)
+            settle.finish()
+        }
+        for await _ in settled {}
+        deadline.cancel()
+    }
+
     /// Read at once, but landed only after whatever was copied before it, like an HTML copy.
     private func landPendingImage(_ changeCount: Int, onPasteboard board: String) {
         let ahead = landing?.task
@@ -331,7 +346,7 @@ final class ClipboardManager: PasteboardCaptureControlling {
             if !written, let taken = manager.pendingImages[changeCount]?.taken {
                 written = await Self.write(taken, to: blob)
             }
-            await ahead?.value
+            await Self.wait(for: ahead, atMost: manager.overtakeAfter)
             guard let pending = manager.pendingImages.removeValue(forKey: changeCount), written else {
                 try? FileManager.default.removeItem(at: blob)
                 return

@@ -248,7 +248,7 @@ struct PasteboardTests {
         capture.pollNow()
         #expect(capture.manager.hasPendingCopies)
         #expect(capture.store.items.isEmpty)
-        await capture.manager.landPendingCopies()
+        await capture.manager.landPendingCopies(within: .seconds(30))
         #expect(!capture.manager.hasPendingCopies)
         #expect(capture.store.items.map(\.text) == ["copied second", "copied first\n"])
     }
@@ -268,6 +268,24 @@ struct PasteboardTests {
         #expect(capture.store.items.map(\.text) == ["copied second", "copied first\n"])
     }
 
+    /// One conversion stuck in its helper would otherwise hold every copy made after it.
+    @Test func aCopyBehindAConversionPastTheOvertakeLimitLandsWithoutIt() async throws {
+        let capture = try Capture(boards.text("before"), in: scratch, overtakeAfter: .zero)
+        capture.manager.start()
+        capture.writeHTML("<p>copied first</p>")
+        capture.pollNow()
+        capture.write("copied second")
+        capture.pollNow()
+
+        await capture.manager.landPendingCopies(within: .seconds(30))
+        #expect(capture.store.items.map(\.text) == ["copied second"])
+        let deadline = ContinuousClock.now + .seconds(30)
+        while capture.store.items.count < 2, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(capture.store.items.map(\.text) == ["copied first\n", "copied second"])
+    }
+
     /// Paste Sequentially waits on this before it reads history, so the walk starts at the copy.
     @Test func landingAfterADrainRecordsAnHTMLCopyMadeJustBefore() async throws {
         let capture = try Capture(boards.text("before"), in: scratch)
@@ -275,7 +293,7 @@ struct PasteboardTests {
         capture.writeHTML("<p>copied just before the press</p>")
         capture.manager.prepareForTinycastPasteboardMutation()
         capture.write("Ehcast's own paste")
-        await capture.manager.landPendingCopies()
+        await capture.manager.landPendingCopies(within: .seconds(30))
         #expect(capture.store.items.map(\.text) == ["copied just before the press\n"])
     }
 
@@ -377,7 +395,7 @@ struct PasteboardTests {
         capture.writeImage(try #require(Self.bitmap(width: 4, height: 4).tiffRepresentation), as: .tiff)
         capture.pollNow()
         capture.store.clearAll()
-        await capture.manager.landPendingCopies()
+        await capture.manager.landPendingCopies(within: .seconds(30))
         #expect(capture.store.items.isEmpty)
         #expect(Self.blobs(in: capture.store).isEmpty)
     }
@@ -390,7 +408,7 @@ struct PasteboardTests {
         capture.pollNow()
         capture.write("copied next")
         capture.pollNow()
-        await capture.manager.landPendingCopies()
+        await capture.manager.landPendingCopies(within: .seconds(30))
         #expect(capture.store.items.map(\.text) == ["copied next"])
         #expect(Self.blobs(in: capture.store).isEmpty)
     }
@@ -421,7 +439,7 @@ struct PasteboardTests {
         capture.write("copied after the image")
         capture.pollNow()
         #expect(capture.manager.hasPendingCopies)
-        await capture.manager.landPendingCopies()
+        await capture.manager.landPendingCopies(within: .seconds(30))
         #expect(capture.store.items.map(\.text) == ["copied after the image", nil])
         #expect(capture.store.items.last?.imagePath != nil)
     }
@@ -434,7 +452,7 @@ struct PasteboardTests {
         capture.manager.prepareForTinycastPasteboardMutation()
         #expect(capture.manager.hasPendingCopies)
         capture.write("Ehcast's own paste")
-        await capture.manager.landPendingCopies()
+        await capture.manager.landPendingCopies(within: .seconds(30))
         #expect(capture.store.items.count == 1)
         #expect(capture.store.items.first?.imagePath != nil)
     }
@@ -707,13 +725,17 @@ private final class Capture {
     private let workspace = NotificationCenter()
     private let distributed = NotificationCenter()
 
-    init(_ board: NSPasteboard, in scratch: ScratchDirectory) throws {
+    /// Long enough by default that a slow machine's conversion is never overtaken.
+    init(
+        _ board: NSPasteboard, in scratch: ScratchDirectory, overtakeAfter: Duration = .seconds(30)
+    ) throws {
         self.board = board
         preferences = try ScratchDefaults("pasteboard-capture")
         store = ClipboardStore(directory: scratch.url.appending(path: "capture-\(UUID().uuidString)"))
         manager = ClipboardManager(
             store: store, settings: AppSettings(defaults: preferences.defaults, domain: preferences.name),
-            pasteboard: board, workspaceCenter: workspace, distributedCenter: distributed)
+            pasteboard: board, workspaceCenter: workspace, distributedCenter: distributed,
+            overtakeAfter: overtakeAfter)
     }
 
     func write(_ text: String) {
