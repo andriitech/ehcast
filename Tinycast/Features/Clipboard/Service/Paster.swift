@@ -146,7 +146,7 @@ enum Paster {
         return true
     }
 
-    /// Whether anything was written. Only an image suspends; a vanished item leaves the board be.
+    /// Whether it wrote: not for a vanished item, nor for an image whose board moved while it ran.
     @MainActor @discardableResult
     static func write(
         _ item: ClipboardItem, store: ClipboardStore, to pb: NSPasteboard = .general
@@ -162,7 +162,8 @@ enum Paster {
             else { return false }
             // The board's copy of the PNG would stay in Ehcast's footprint as freed memory.
             return (try? await ClipboardTextWorker.publishImage(
-                at: url, to: pb.name.rawValue, marker: ClipboardManager.internalType.rawValue)) != nil
+                at: url, to: pb.name.rawValue, changeCount: pb.changeCount,
+                marker: ClipboardManager.internalType.rawValue)) != nil
         case .file:
             guard let url = store.fileURL(for: item),
                 FileManager.default.fileExists(atPath: url.path)

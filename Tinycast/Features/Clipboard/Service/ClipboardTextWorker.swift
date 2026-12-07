@@ -59,14 +59,14 @@ nonisolated enum ClipboardTextWorker {
             timeout: timeout, priority: .utility)
     }
 
-    /// The board's own copy of the PNG is freed in the helper, so it never sits in Ehcast's heap.
+    /// Throws, writing nothing, if the board moved past `changeCount` before the helper got to it.
     static func publishImage(
-        at png: URL, to board: String, marker: String, executable: URL = executable,
-        timeout: Duration = .seconds(30)
+        at png: URL, to board: String, changeCount: Int, marker: String,
+        executable: URL = executable, timeout: Duration = .seconds(30)
     ) async throws {
         _ = try await run(
-            executable, arguments: ["paste-image", board, png.path, marker], input: nil, outputLimit: 0,
-            timeout: timeout, priority: .userInitiated)
+            executable, arguments: ["paste-image", board, String(changeCount), png.path, marker],
+            input: nil, outputLimit: 0, timeout: timeout, priority: .userInitiated)
     }
 
     private static func text(_ data: Data) throws(Failure) -> String {
