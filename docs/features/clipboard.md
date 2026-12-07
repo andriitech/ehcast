@@ -111,6 +111,8 @@ chain, and a copy the poll sees meanwhile (text, files, RTF, HTML or another ima
 them instead of landing first. Each conversion or read still starts at once; with nothing in
 flight, a text or file copy lands on the poll as before. `hasPendingCopies` and
 `landPendingCopies()` let a caller that reads history right after a drain wait for the chain.
+Quitting waits for it too, through `landPendingCopies(within:)` capped at 2 seconds, before the
+store lands its write queue: a copy already polled behind a conversion is otherwise lost.
 
 **An image is read by the helper, at the poll's own change count.** The poll takes a blob path
 from `ClipboardStore.newImageBlobURL()`, and

@@ -253,6 +253,21 @@ struct PasteboardTests {
         #expect(capture.store.items.map(\.text) == ["copied second", "copied first\n"])
     }
 
+    /// Quitting waits on this, so a copy polled behind an HTML conversion is not lost.
+    @Test func aBoundedLandingRecordsACopyWaitingBehindHTMLAndStopsAtItsLimit() async throws {
+        let capture = try Capture(boards.text("before"), in: scratch)
+        capture.manager.start()
+        capture.writeHTML("<p>copied first</p>")
+        capture.pollNow()
+        capture.write("copied second")
+        capture.pollNow()
+        await capture.manager.landPendingCopies(within: .zero)
+        #expect(capture.manager.hasPendingCopies)
+        await capture.manager.landPendingCopies(within: .seconds(30))
+        #expect(!capture.manager.hasPendingCopies)
+        #expect(capture.store.items.map(\.text) == ["copied second", "copied first\n"])
+    }
+
     /// Paste Sequentially waits on this before it reads history, so the walk starts at the copy.
     @Test func landingAfterADrainRecordsAnHTMLCopyMadeJustBefore() async throws {
         let capture = try Capture(boards.text("before"), in: scratch)
