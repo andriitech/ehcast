@@ -25,9 +25,15 @@ final class SnippetSuggestionManager {
 
     typealias Accept = @MainActor (StoredSnippet.ID, _ fragment: String, InjectionTarget) -> Void
 
+    /// Where the list sits, and whether the field it was found in still ends in a fragment.
+    struct Caret {
+        let rect: CGRect
+        let endsWith: @MainActor (_ fragment: String) async -> Bool
+    }
+
     private struct Anchor {
         let triggerOffset: Int
-        let caret: CGRect
+        let caret: Caret
         let target: InjectionTarget
     }
 
@@ -36,7 +42,7 @@ final class SnippetSuggestionManager {
     private let listener: SnippetKeywordListener
     private let keyTap: any KeyTap
     private let presenter: any Presenter
-    private let locateCaret: @MainActor (InjectionTarget) async -> CGRect?
+    private let locateCaret: @MainActor (InjectionTarget) async -> Caret?
     private let currentTarget: @MainActor () -> InjectionTarget?
     /// Delivery's own gate, so no list takes a key for a target an accept could not reach.
     private let canDeliver: @MainActor (InjectionTarget) -> Bool
@@ -60,12 +66,13 @@ final class SnippetSuggestionManager {
     private var lastBufferChange: Date?
     /// The listener's idle reset waits for the next key, so a list left alone needs its own.
     private var idleHide: Task<Void, Never>?
+    private var acceptance: Task<Void, Never>?
 
     init(
         listener: SnippetKeywordListener,
         keyTap: any KeyTap,
         presenter: any Presenter,
-        locateCaret: @escaping @MainActor (InjectionTarget) async -> CGRect? =
+        locateCaret: @escaping @MainActor (InjectionTarget) async -> Caret? =
             SnippetSuggestionManager.caret(of:),
         currentTarget: @escaping @MainActor () -> InjectionTarget? = InjectionTarget.current,
         canDeliver: @escaping @MainActor (InjectionTarget) -> Bool,
@@ -90,10 +97,17 @@ final class SnippetSuggestionManager {
         self.accept = accept
     }
 
-    static func caret(of target: InjectionTarget) async -> CGRect? {
+    static func caret(of target: InjectionTarget) async -> Caret? {
         switch target {
-        case .external(let app): await CaretLocator.caretRect(pid: app.processIdentifier)
-        case .ownEditor(let editor): CaretLocator.caretRect(in: editor)
+        case .external(let app):
+            let pid = app.processIdentifier
+            guard let location = await CaretLocator.caretLocation(pid: pid) else { return nil }
+            return Caret(rect: location.rect) { fragment in
+                await CaretLocator.field(location.field, isFocusedIn: pid, endingWith: fragment)
+            }
+        case .ownEditor(let editor):
+            // In-process delivery reads the editor's own storage before it replaces anything.
+            return CaretLocator.caretRect(in: editor).map { Caret(rect: $0) { _ in true } }
         }
     }
 
@@ -113,6 +127,7 @@ final class SnippetSuggestionManager {
         keyTap.onCommand = nil
         hide()
         cancelLookup()
+        cancelAcceptance()
         keyTap.stop()
         presenter.release()
         policy = SnippetSuggestionPolicy()
@@ -128,6 +143,8 @@ final class SnippetSuggestionManager {
 
     func bufferDidChange(_ buffer: String) {
         guard isRunning else { return }
+        // A key typed while an accept checks its field moves the caret that check read.
+        cancelAcceptance()
         let changedAt = now()
         // The listener's idle reset lands inside the next keystroke, so it is replayed on its own.
         if let lastBufferChange,
@@ -203,7 +220,7 @@ final class SnippetSuggestionManager {
             rows: suggestions.rows.map {
                 SnippetSuggestionList.Row(preview: $0.preview, name: $0.name, keyword: $0.keyword)
             },
-            highlight: suggestions.highlight, caret: anchor.caret, metrics: metrics(),
+            highlight: suggestions.highlight, caret: anchor.caret.rect, metrics: metrics(),
             onPick: { [weak self] index in self?.pick(index, generation: generation) })
         scheduleIdleHide()
     }
@@ -232,6 +249,11 @@ final class SnippetSuggestionManager {
         lookup?.cancel()
         lookup = nil
         lookupOffset = nil
+    }
+
+    private func cancelAcceptance() {
+        acceptance?.cancel()
+        acceptance = nil
     }
 
     private func handle(_ command: SnippetSuggestionKeys.Command) {
@@ -270,7 +292,13 @@ final class SnippetSuggestionManager {
         policy.update(buffer: "")
         // The taken key never reached the listener, so its buffer still ends in the fragment.
         listener.clearBuffer()
-        accept(row.id, suggestions.fragment, anchor.target)
+        let (id, fragment, target) = (row.id, suggestions.fragment, anchor.target)
+        acceptance = Task { [weak self, accept] in
+            guard await anchor.caret.endsWith(fragment), !Task.isCancelled, let self, self.isRunning
+            else { return }
+            self.acceptance = nil
+            accept(id, fragment, target)
+        }
     }
 }
 

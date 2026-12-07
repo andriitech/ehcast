@@ -13,6 +13,16 @@ enum CaretLocator {
         let afterCharacter: Bool
     }
 
+    /// A focused text element; AX references are plain CF handles any thread may message.
+    struct Field: @unchecked Sendable {
+        fileprivate let element: AXUIElement
+    }
+
+    struct Location: Sendable {
+        let rect: CGRect
+        let field: Field
+    }
+
     /// Our own editors answer in process: their storage is authoritative and needs no grant.
     @MainActor
     static func caretRect(in editor: NSTextView) -> CGRect? {
@@ -25,15 +35,44 @@ enum CaretLocator {
 
     /// Another app's caret; the caller drops the answer if its trigger moved while this ran.
     @concurrent
-    static func caretRect(pid: pid_t) async -> CGRect? {
+    static func caretLocation(pid: pid_t) async -> Location? {
         let application = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(application, timeout)
-        let rect = measured { axCaret(in: application) } enablingRendererTree: {
+        let location = measured { axCaret(in: application) } enablingRendererTree: {
             AXUIElementSetAttributeValue(
                 application, "AXManualAccessibility" as CFString, kCFBooleanTrue)
         }
-        guard let rect else { return nil }
-        return appKitRect(fromAX: rect, primaryHeight: CGDisplayBounds(CGMainDisplayID()).height)
+        guard let location else { return nil }
+        let primaryHeight = CGDisplayBounds(CGMainDisplayID()).height
+        return Location(
+            rect: appKitRect(fromAX: location.rect, primaryHeight: primaryHeight),
+            field: location.field)
+    }
+
+    /// Event delivery erases blind, so it runs only while the field still ends in what it erases.
+    @concurrent
+    static func field(_ field: Field, isFocusedIn pid: pid_t, endingWith fragment: String) async -> Bool {
+        let application = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(application, timeout)
+        guard let focused = focusedElement(in: application), CFEqual(focused, field.element) else {
+            return false
+        }
+        if let selection = selectedMarkerRange(of: focused) {
+            let typed = rendererText(in: focused, before: selection, count: fragment.count)
+            return text(typed, endsWith: fragment)
+        }
+        return text(nativeText(in: focused, before: fragment.utf16.count), endsWith: fragment)
+    }
+
+    static func text(_ text: String?, endsWith fragment: String) -> Bool {
+        guard let text, !fragment.isEmpty else { return false }
+        return text.range(of: fragment, options: [.caseInsensitive, .anchored, .backwards]) != nil
+    }
+
+    /// Only a collapsed selection is a caret: typing over a selection would erase other text.
+    static func range(before selection: CFRange, length: Int) -> CFRange? {
+        guard selection.length == 0, length > 0, selection.location >= length else { return nil }
+        return CFRange(location: selection.location - length, length: length)
     }
 
     /// Chromium builds its tree only once asked and keeps it, so ask only when no caret comes back.
@@ -71,17 +110,56 @@ enum CaretLocator {
             x: afterCharacter ? rect.maxX : rect.minX, y: rect.minY, width: 0, height: rect.height)
     }
 
-    private static func axCaret(in application: AXUIElement) -> CGRect? {
+    private static func axCaret(in application: AXUIElement) -> Location? {
+        guard let element = focusedElement(in: application), !isSecure(element) else { return nil }
+        let rect =
+            if let selection = selectedMarkerRange(of: element) {
+                rendererCaret(in: element, selection: selection)
+            } else {
+                nativeCaret(in: element)
+            }
+        return rect.map { Location(rect: $0, field: Field(element: element)) }
+    }
+
+    private static func focusedElement(in application: AXUIElement) -> AXUIElement? {
         guard let focused = copy(kAXFocusedUIElementAttribute, of: application),
             CFGetTypeID(focused) == AXUIElementGetTypeID()
         else { return nil }
         let element = unsafeDowncast(focused, to: AXUIElement.self)
         AXUIElementSetMessagingTimeout(element, timeout)
-        guard !isSecure(element) else { return nil }
-        if let selection = selectedMarkerRange(of: element) {
-            return rendererCaret(in: element, selection: selection)
+        return element
+    }
+
+    private static func nativeText(in element: AXUIElement, before length: Int) -> String? {
+        guard let value = copy(kAXSelectedTextRangeAttribute, of: element),
+            CFGetTypeID(value) == AXValueGetTypeID()
+        else { return nil }
+        var selection = CFRange()
+        guard AXValueGetValue(unsafeDowncast(value, to: AXValue.self), .cfRange, &selection),
+            var range = range(before: selection, length: length),
+            let parameter = AXValueCreate(.cfRange, &range)
+        else { return nil }
+        return parameterized(kAXStringForRangeParameterizedAttribute, of: element, for: parameter)
+            as? String
+    }
+
+    /// A renderer may answer nothing for a collapsed range, so only selected text refuses.
+    private static func rendererText(
+        in element: AXUIElement, before selection: AXTextMarkerRange, count: Int
+    ) -> String? {
+        guard count > 0, markerString(selection, in: element)?.isEmpty != false else { return nil }
+        let end = AXTextMarkerRangeCopyEndMarker(selection)
+        var start = end
+        for _ in 0..<count {
+            guard let previous = marker(before: start, in: element) else { return nil }
+            start = previous
         }
-        return nativeCaret(in: element)
+        return markerString(AXTextMarkerRangeCreate(nil, start, end), in: element)
+    }
+
+    private static func markerString(_ range: AXTextMarkerRange, in element: AXUIElement) -> String? {
+        parameterized(kAXStringForTextMarkerRangeParameterizedAttribute, of: element, for: range)
+            as? String
     }
 
     private static func isSecure(_ element: AXUIElement) -> Bool {

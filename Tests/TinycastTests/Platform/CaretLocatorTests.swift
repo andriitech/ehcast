@@ -69,6 +69,30 @@ struct CaretLocatorTests {
         #expect(CaretLocator.probe(forSelection: selection) == nil)
     }
 
+    @Test(arguments: [
+        ("note ;fli", true), ("note ;FLI", true), (";fli", true), ("note ;flip", false),
+        ("li", false)
+    ])
+    func aFieldMustEndInTheFragmentItWillLose(_ text: String, _ ends: Bool) {
+        #expect(CaretLocator.text(text, endsWith: ";fli") == ends)
+    }
+
+    @Test func noTextOrNoFragmentIsNeverAMatch() {
+        #expect(!CaretLocator.text(nil, endsWith: ";fli"))
+        #expect(!CaretLocator.text("note", endsWith: ""))
+    }
+
+    @Test func theFragmentIsReadFromJustBeforeACollapsedCaret() throws {
+        let range = try #require(CaretLocator.range(before: CFRange(location: 9, length: 0), length: 4))
+        #expect(range.location == 5)
+        #expect(range.length == 4)
+    }
+
+    @Test(arguments: [CFRange(location: 9, length: 2), CFRange(location: 3, length: 0)])
+    func aSelectionOrTooShortATextHasNoFragment(_ selection: CFRange) {
+        #expect(CaretLocator.range(before: selection, length: 4) == nil)
+    }
+
     @MainActor
     @Test func anEditorOutsideAWindowHasNoCaret() {
         #expect(CaretLocator.caretRect(in: NSTextView()) == nil)
