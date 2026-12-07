@@ -81,8 +81,18 @@ extension SnippetsTests {
         var pressedMouse: CGPoint?
         var deliverable = true
         var caretLookups = 0
+        var fieldEndsInFragment = true
+        var fieldChecks: [String] = []
+        var heldFieldCheck: CheckedContinuation<Void, Never>?
+        var holdsFieldCheck = false
         var accepted: [Accepted] = []
         var idleWaits: [CheckedContinuation<Void, Never>] = []
+
+        func checkField(_ fragment: String) async -> Bool {
+            fieldChecks.append(fragment)
+            if holdsFieldCheck { await withCheckedContinuation { heldFieldCheck = $0 } }
+            return fieldEndsInFragment
+        }
 
         func elapseIdle() {
             let waits = idleWaits
@@ -114,7 +124,9 @@ extension SnippetsTests {
                 presenter: presenter,
                 locateCaret: { _ in
                     recorder.caretLookups += 1
-                    return recorder.caret
+                    return recorder.caret.map {
+                        SnippetSuggestionManager.Caret(rect: $0, endsWith: recorder.checkField)
+                    }
                 },
                 currentTarget: { .external(NSRunningApplication.current) },
                 canDeliver: { _ in recorder.deliverable },
@@ -132,6 +144,10 @@ extension SnippetsTests {
         /// The caret lookup is a task of its own, so a few turns let it land.
         func type(_ buffer: String) async {
             manager.bufferDidChange(buffer)
+            await settle()
+        }
+
+        func settle() async {
             for _ in 0..<20 { await Task.yield() }
         }
     }
@@ -169,6 +185,7 @@ extension SnippetsTests {
 
         let expected = harness.presenter.rows[1].keyword
         harness.keyTap.press(.accept)
+        await harness.settle()
         let record = try #require(Self.suggestionLibrary.first { $0.snippet.keyword == expected })
         #expect(harness.recorder.accepted == [.init(id: record.id, fragment: ";fli")])
         #expect(!harness.presenter.isShowing)
@@ -185,6 +202,35 @@ extension SnippetsTests {
 
         #expect(harness.recorder.accepted.isEmpty)
         #expect(harness.presenter.isShowing)
+    }
+
+    @Test func anAcceptIntoAFieldThatNoLongerEndsInTheFragmentIsDropped() async {
+        let harness = SuggestionHarness(Self.suggestionLibrary)
+        await harness.type(";fli")
+        harness.recorder.fieldEndsInFragment = false
+
+        harness.keyTap.press(.accept)
+        await harness.settle()
+
+        #expect(harness.recorder.fieldChecks == [";fli"])
+        #expect(harness.recorder.accepted.isEmpty)
+        #expect(!harness.presenter.isShowing)
+        #expect(harness.keyTap.armedGeneration == nil)
+    }
+
+    @Test func aKeyTypedWhileTheFieldIsCheckedDropsTheAccept() async {
+        let harness = SuggestionHarness(Self.suggestionLibrary)
+        await harness.type(";fli")
+        harness.recorder.holdsFieldCheck = true
+        harness.keyTap.press(.accept)
+        await harness.settle()
+
+        await harness.type("x")
+        harness.recorder.heldFieldCheck?.resume()
+        await harness.settle()
+
+        #expect(harness.recorder.fieldChecks == [";fli"])
+        #expect(harness.recorder.accepted.isEmpty)
     }
 
     @Test func escClosesTheListUntilANewTrigger() async {
@@ -237,6 +283,7 @@ extension SnippetsTests {
         #expect(harness.presenter.isShowing)
 
         harness.presenter.onPick?(0)
+        await harness.settle()
         #expect(harness.recorder.accepted.map(\.fragment) == [";dea"])
     }
 

@@ -30,6 +30,8 @@ another app.
   it did take keeps its keyUp and autorepeat too, so the app never sees half a key.
 - **`snippetSuggestionsEnabled` is a capability grant.** It has no `SettingsFileKey`, is excluded
   from settings backups like `snippetsEnabled`, and takes effect only while the feature itself is on.
+- **An accept erases only a fragment it has just read.** Another app's field must still be the one
+  the caret was found in and still end in the fragment, since event delivery deletes without looking.
 - **The suggestion list never becomes key or main.** Its panel is non-activating, so the caret, the
   key window and `InjectionTarget.current()` all stay with the app being typed into.
 - The on-disk Markdown format is user-authored and user-editable: an interchange format, not an internal
@@ -255,7 +257,11 @@ hide it. Clicking a row accepts it without taking focus from the app.
 Accepting reuses automatic delivery: it passes the typed fragment as the expected keyword, so the
 same gates, the same text check before the caret and the same delivery tiers apply, and the fragment
 is replaced by the expansion. The list shows only where those gates already pass, so Ehcast's own
-Settings window, which delivery never types into, never takes a key for one.
+Settings window, which delivery never types into, never takes a key for one. A renderer gets the
+fragment erased by blind backspaces, so before any accept another app's field is read once more,
+off the main actor: it must be the element the caret was found in, still focused, its selection
+collapsed and the text before it ending in the fragment. Anything else, or a key typed while that
+check runs, drops the accept.
 
 `CaretLocator` asks the focused element for the caret once per trigger, off the main actor, with a
 0.1-second Accessibility timeout. Our own editors answer in process. A renderer (a Chromium or
