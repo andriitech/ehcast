@@ -11,16 +11,42 @@ enum Paster {
     /// Shorter: no activation to wait on, only the pasteboard write reaching the target's process.
     private static let directPostDelay: TimeInterval = 0.05
 
+    /// From a write until its ⌘V the board is one paste's; an image's write suspends meanwhile.
+    @MainActor private static var boardHeld = false
+    @MainActor private static var waitingForBoard: [CheckedContinuation<Void, Never>] = []
+
+    /// Returns at once when free, so a lone text paste stays synchronous; else waits in order.
+    @MainActor private static func takeBoard() async {
+        guard boardHeld else {
+            boardHeld = true
+            return
+        }
+        await withCheckedContinuation { waitingForBoard.append($0) }
+    }
+
+    @MainActor private static func releaseBoard() {
+        guard !waitingForBoard.isEmpty else {
+            boardHeld = false
+            return
+        }
+        waitingForBoard.removeFirst().resume()
+    }
+
     /// Write the item and paste it into `previousApp`, activating it so ⌘V lands there.
     @MainActor @discardableResult
     static func paste(
         _ item: ClipboardItem, store: ClipboardStore, previousApp: NSRunningApplication?
     ) async -> Bool {
-        guard await write(item, store: store) else { return false }
+        await takeBoard()
+        guard await write(item, store: store) else {
+            releaseBoard()
+            return false
+        }
         store.promote(item)
         previousApp?.activate()
         DispatchQueue.main.asyncAfter(deadline: .now() + activationDelay) {
             postCommandV()
+            releaseBoard()
         }
         return true
     }
@@ -41,6 +67,8 @@ enum Paster {
     static func copy(
         _ item: ClipboardItem, store: ClipboardStore, to pb: NSPasteboard = .general
     ) async -> Bool {
+        await takeBoard()
+        defer { releaseBoard() }
         guard await write(item, store: store, to: pb) else { return false }
         store.promote(item)
         return true
@@ -102,11 +130,18 @@ enum Paster {
     static func pasteInPlace(
         _ item: ClipboardItem, store: ClipboardStore, into app: NSRunningApplication?
     ) async -> Bool {
-        guard await write(item, store: store) else { return false }
-        if let pid = app?.processIdentifier {
-            DispatchQueue.main.asyncAfter(deadline: .now() + directPostDelay) {
-                postCommandV(toPid: pid)
-            }
+        await takeBoard()
+        guard await write(item, store: store) else {
+            releaseBoard()
+            return false
+        }
+        guard let pid = app?.processIdentifier else {
+            releaseBoard()
+            return true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + directPostDelay) {
+            postCommandV(toPid: pid)
+            releaseBoard()
         }
         return true
     }

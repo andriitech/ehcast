@@ -149,7 +149,8 @@ final class ClipboardCoordinator {
             if paletteCoordinator.isVisible { paletteCoordinator.hidePalette() }
             // An image or file gone from disk writes nothing, so the press moves on to the next.
             guard await Paster.pasteInPlace(item, store: clipboardStore, into: target) else { continue }
-            sequence.recordPaste(changeCount: NSPasteboard.general.changeCount, at: now)
+            // Settles from the write, not the press: an image's helper write takes up to ~220 ms.
+            sequence.recordPaste(changeCount: NSPasteboard.general.changeCount, at: Date())
             pasteSequence = sequence
             return
         }
