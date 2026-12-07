@@ -64,6 +64,7 @@ extension SnippetsTests {
 
         var caret: CGRect? = CGRect(x: 100, y: 400, width: 0, height: 16)
         var clock = Date(timeIntervalSinceReferenceDate: 0)
+        var pressedMouse: CGPoint?
         var caretLookups = 0
         var accepted: [Accepted] = []
     }
@@ -95,7 +96,7 @@ extension SnippetsTests {
                 },
                 currentTarget: { .external(NSRunningApplication.current) },
                 metrics: { .standard },
-                mouseLocation: { .zero },
+                pressedMouseLocation: { recorder.pressedMouse },
                 now: { recorder.clock },
                 accept: { id, fragment, _ in
                     recorder.accepted.append(.init(id: id, fragment: fragment))
@@ -186,21 +187,21 @@ extension SnippetsTests {
         #expect(harness.presenter.isShowing)
     }
 
-    @Test func aResetHidesTheListUnlessTheClickIsOnIt() async {
+    @Test func aResetHidesTheListUnlessItIsAClickOnTheList() async {
         let harness = SuggestionHarness(Self.suggestionLibrary)
         await harness.type(";dea")
         harness.presenter.pointerIsInside = true
 
         await harness.type("")
+        #expect(!harness.presenter.isShowing)
+
+        await harness.type(";dea")
+        harness.recorder.pressedMouse = .zero
+        await harness.type("")
         #expect(harness.presenter.isShowing)
 
         harness.presenter.onPick?(0)
         #expect(harness.recorder.accepted.map(\.fragment) == [";dea"])
-
-        await harness.type(";dea")
-        harness.presenter.pointerIsInside = false
-        await harness.type("")
-        #expect(!harness.presenter.isShowing)
     }
 
     @Test func aCaretThatCannotBeFoundShowsNothingAndIsAskedOnce() async {
