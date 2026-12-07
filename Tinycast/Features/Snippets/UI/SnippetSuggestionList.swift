@@ -18,8 +18,6 @@ struct SnippetSuggestionList: View {
             let letters = text.count(where: { $0.isLetter || $0.isNumber })
             return letters * 2 < text.count
         }
-
-        var hasPreview: Bool { !preview.trimmingCharacters(in: .whitespaces).isEmpty }
     }
 
     let rows: [Row]
@@ -73,7 +71,7 @@ private struct SuggestionRow: View {
             HStack(spacing: metrics.spacing.md) {
                 VStack(alignment: .leading, spacing: metrics.spacing.xxs) {
                     SuggestionPreview(row: row)
-                    if row.hasPreview {
+                    if row.isGlyph {
                         Text(verbatim: row.name)
                             .font(metrics.typography.keyCap)
                             .foregroundStyle(Theme.Colors.textSecondary)
@@ -107,23 +105,23 @@ private struct SuggestionRow: View {
     }
 }
 
-/// A blank first line leaves the name to stand in for it.
+/// Only a glyph is shown as itself: a text snippet's first line could be anything the user keeps.
 private struct SuggestionPreview: View {
     let row: SnippetSuggestionList.Row
     @Environment(\.metrics) private var metrics
 
     var body: some View {
-        if !row.hasPreview {
+        if row.isGlyph {
+            Text(verbatim: row.preview)
+                .font(.system(size: metrics.size.menuIcon))
+                .foregroundStyle(Theme.Colors.textPrimary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        } else {
             Text(verbatim: row.name)
                 .font(metrics.typography.menuRow)
                 .foregroundStyle(Theme.Colors.textPrimary)
                 .lineLimit(1)
-        } else {
-            Text(verbatim: row.preview)
-                .font(row.isGlyph ? .system(size: metrics.size.menuIcon) : metrics.typography.menuRow)
-                .foregroundStyle(Theme.Colors.textPrimary)
-                .lineLimit(1)
-                .truncationMode(.tail)
         }
     }
 }
