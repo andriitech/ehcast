@@ -134,7 +134,10 @@ that reads the clipboard: handed a board's name, the change count the poll saw a
 store's `images` folder, it writes that copy's image there as PNG and answers with nothing, so neither
 a screenshot's TIFF bytes, which the pasteboard copies three times and caches, nor its PNG enter the
 app on a poll. Its `image-png` mode writes TIFF bytes from stdin to a blob path as PNG, for the one
-copy a drain had to take off the board before Ehcast overwrote it.
+copy a drain had to take off the board before Ehcast overwrote it. Its `paste-image` mode is the way
+out: handed a board's name, an image entry's blob path and Ehcast's marker type, it writes the PNG,
+its file URL and the marker to that board and exits. The board keeps the data, while the full copy
+`setData` makes is freed in the helper, so a pasted or copied image never leaves its size in the app.
 
 Dictation similarly runs its model adapters in a bundled helper, with bounded in-memory audio and
 text over pipes. The coordinator keeps microphone capture, UI and insertion in Ehcast; the model

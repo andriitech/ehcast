@@ -249,8 +249,8 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
     }
 
     @discardableResult
-    func pasteKeepingWindowOpen(_ item: ClipboardItem, store: ClipboardStore) -> Bool {
-        Paster.pasteInPlace(item, store: store, into: previousApp)
+    func pasteKeepingWindowOpen(_ item: ClipboardItem, store: ClipboardStore) async -> Bool {
+        await Paster.pasteInPlace(item, store: store, into: previousApp)
     }
 
     func pasteStringKeepingWindowOpen(_ text: String) {

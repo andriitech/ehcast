@@ -17,6 +17,9 @@ nonisolated enum ClipboardTextHelper {
         if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "image-png" {
             exit(writePNGFromInput() ? 0 : 1)
         }
+        if CommandLine.arguments.count == 5, CommandLine.arguments[1] == "paste-image" {
+            exit(publishImage() ? 0 : 1)
+        }
         guard CommandLine.arguments.count == 3,
             ["image", "pdf"].contains(CommandLine.arguments[1])
         else { exit(2) }
@@ -59,6 +62,19 @@ nonisolated enum ClipboardTextHelper {
             let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
         else { return false }
         return write(png, to: CommandLine.arguments[2])
+    }
+
+    /// `paste-image <board> <png> <marker>`: the board keeps the bytes after this process exits.
+    private static func publishImage() -> Bool {
+        let board = NSPasteboard(name: NSPasteboard.Name(CommandLine.arguments[2]))
+        let png = URL(fileURLWithPath: CommandLine.arguments[3])
+        let marker = NSPasteboard.PasteboardType(CommandLine.arguments[4])
+        guard let data = try? Data(contentsOf: png, options: .mappedIfSafe) else { return false }
+        board.clearContents()
+        board.declareTypes([.png, .fileURL, marker], owner: nil)
+        return board.setData(data, forType: .png)
+            && board.setData(png.dataRepresentation, forType: .fileURL)
+            && board.setData(Data(), forType: marker)
     }
 
     /// Not atomic: the app removes `path` after any failure, but can't find a killed helper's temp.

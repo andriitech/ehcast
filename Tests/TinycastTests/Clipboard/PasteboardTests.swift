@@ -426,38 +426,46 @@ struct PasteboardTests {
 
     // MARK: Writing entries back
 
-    @Test func aFileEntryWritesBackAsTheFileAndItsPath() throws {
+    @Test func aFileEntryWritesBackAsTheFileAndItsPath() async throws {
         let file = try scratch.file("report.pdf")
         let store = ClipboardStore(directory: scratch.url.appending(path: "store"))
         store.addFiles([file.path], sourceBundleID: nil)
         let board = boards.make()
-        #expect(Paster.write(try #require(store.items.first), store: store, to: board))
+        #expect(await Paster.write(try #require(store.items.first), store: store, to: board))
         let read = board.readObjects(forClasses: [NSURL.self]) as? [URL]
         #expect(read?.first?.path == file.path)
         #expect(board.string(forType: .string) == file.path)
         #expect(board.types?.contains(ClipboardManager.internalType) == true)
     }
 
-    @Test func aVanishedFileWritesNothingAndLeavesTheBoardAlone() throws {
+    @Test func aVanishedFileWritesNothingAndLeavesTheBoardAlone() async throws {
         let store = ClipboardStore(directory: scratch.url.appending(path: "store"))
         store.addFiles(["/nowhere/\(UUID().uuidString).txt"], sourceBundleID: nil)
         let board = boards.text("untouched")
-        #expect(!Paster.write(try #require(store.items.first), store: store, to: board))
+        #expect(await !Paster.write(try #require(store.items.first), store: store, to: board))
         #expect(board.string(forType: .string) == "untouched")
     }
 
     /// A text-only receiver ignores image data, so the stored file goes out beside it.
-    @Test func anImageEntryWritesBackAsItsDataAndItsFileButNoText() throws {
+    @Test func anImageEntryWritesBackAsItsDataAndItsFileButNoText() async throws {
         let image = try scratch.file("shot.png", contents: "png")
         let store = ClipboardStore(directory: scratch.url.appending(path: "store"))
         store.importEntries([ClipboardItem(imagePath: image.path, sourceBundleID: nil)])
         let board = boards.make()
-        #expect(Paster.write(try #require(store.items.first), store: store, to: board))
+        #expect(await Paster.write(try #require(store.items.first), store: store, to: board))
         #expect(board.data(forType: .png) == Data("png".utf8))
         let read = board.readObjects(forClasses: [NSURL.self]) as? [URL]
         #expect(read?.first?.path == image.path)
         #expect(board.string(forType: .string) == nil)
         #expect(board.types?.contains(ClipboardManager.internalType) == true)
+    }
+
+    @Test func aVanishedImageWritesNothingAndLeavesTheBoardAlone() async throws {
+        let store = ClipboardStore(directory: scratch.url.appending(path: "store"))
+        store.importEntries([ClipboardItem(imagePath: "/nowhere/\(UUID().uuidString).png", sourceBundleID: nil)])
+        let board = boards.text("untouched")
+        #expect(await !Paster.write(try #require(store.items.first), store: store, to: board))
+        #expect(board.string(forType: .string) == "untouched")
     }
 
     // MARK: Pausing while nobody can copy

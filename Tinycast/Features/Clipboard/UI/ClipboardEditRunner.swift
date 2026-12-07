@@ -33,7 +33,7 @@ final class ClipboardEditRunner {
                 Paster.copyPlainText(text, to: pasteboard)
                 return
             }
-            Paster.copy(edited, store: store, to: pasteboard)
+            await Paster.copy(edited, store: store, to: pasteboard)
             guard palette.mode == .clipboard else { return }
             if !palette.clipboardFilter.matches(edited) { palette.clipboardFilter = .all }
             if store.rowIndex(of: edited, in: palette.query, filter: palette.clipboardFilter) == nil {
