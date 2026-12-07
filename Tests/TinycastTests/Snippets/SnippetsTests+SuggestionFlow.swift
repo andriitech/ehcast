@@ -82,6 +82,13 @@ extension SnippetsTests {
         var deliverable = true
         var caretLookups = 0
         var accepted: [Accepted] = []
+        var idleWaits: [CheckedContinuation<Void, Never>] = []
+
+        func elapseIdle() {
+            let waits = idleWaits
+            idleWaits = []
+            for wait in waits { wait.resume() }
+        }
     }
 
     @MainActor
@@ -114,6 +121,7 @@ extension SnippetsTests {
                 metrics: { .standard },
                 pressedMouseLocation: { recorder.pressedMouse },
                 now: { recorder.clock },
+                sleep: { _ in await withCheckedContinuation { recorder.idleWaits.append($0) } },
                 accept: { id, fragment, _ in
                     recorder.accepted.append(.init(id: id, fragment: fragment))
                 })
@@ -201,6 +209,18 @@ extension SnippetsTests {
         await harness.type(";fli")
 
         #expect(harness.presenter.isShowing)
+    }
+
+    @Test func aListLeftAloneHidesAndDisarmsAfterTheIdleTimeout() async {
+        let harness = SuggestionHarness(Self.suggestionLibrary)
+        await harness.type(";dea")
+        #expect(harness.presenter.isShowing)
+
+        harness.recorder.elapseIdle()
+        for _ in 0..<20 { await Task.yield() }
+
+        #expect(!harness.presenter.isShowing)
+        #expect(harness.keyTap.armedGeneration == nil)
     }
 
     @Test func aResetHidesTheListUnlessItIsAClickOnTheList() async {

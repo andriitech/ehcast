@@ -44,6 +44,7 @@ final class SnippetSuggestionManager {
     /// Where a pressed mouse button is, nil while none is down.
     private let pressedMouseLocation: @MainActor () -> CGPoint?
     private let now: () -> Date
+    private let sleep: @MainActor (Duration) async -> Void
     private let accept: Accept
 
     /// All that is kept while stopped: the table is built only once suggestions start.
@@ -57,6 +58,8 @@ final class SnippetSuggestionManager {
     /// A trigger that could not show a list is not tried again on every keystroke.
     private var abandonedOffset: Int?
     private var lastBufferChange: Date?
+    /// The listener's idle reset waits for the next key, so a list left alone needs its own.
+    private var idleHide: Task<Void, Never>?
 
     init(
         listener: SnippetKeywordListener,
@@ -71,6 +74,7 @@ final class SnippetSuggestionManager {
             NSEvent.pressedMouseButtons == 0 ? nil : NSEvent.mouseLocation
         },
         now: @escaping () -> Date = Date.init,
+        sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) },
         accept: @escaping Accept
     ) {
         self.listener = listener
@@ -82,6 +86,7 @@ final class SnippetSuggestionManager {
         self.metrics = metrics
         self.pressedMouseLocation = pressedMouseLocation
         self.now = now
+        self.sleep = sleep
         self.accept = accept
     }
 
@@ -200,10 +205,23 @@ final class SnippetSuggestionManager {
             },
             highlight: suggestions.highlight, caret: anchor.caret, metrics: metrics(),
             onPick: { [weak self] index in self?.pick(index, generation: generation) })
+        scheduleIdleHide()
+    }
+
+    private func scheduleIdleHide() {
+        idleHide?.cancel()
+        idleHide = Task { [weak self, sleep] in
+            await sleep(.seconds(SnippetKeywordPolicy.timeout))
+            guard !Task.isCancelled, let self else { return }
+            self.policy.update(buffer: "")
+            self.hide()
+        }
     }
 
     /// Disarms first, so no key is taken for a list already on its way out.
     private func hide() {
+        idleHide?.cancel()
+        idleHide = nil
         keyTap.disarm()
         armedGeneration = nil
         anchor = nil

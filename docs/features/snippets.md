@@ -249,7 +249,7 @@ unasked. The panel is excluded from screen sharing and recordings (`sharingType 
 
 While the list is up, ↑ and ↓ move the highlight, Tab or Return accepts, and Esc closes it; the app
 sees none of those keys. Any other key goes through and updates or hides the list; a ⌘ or ⌃
-shortcut, an app switch, a click elsewhere, the 15-second idle reset or a fragment with no match
+shortcut, an app switch, a click elsewhere, 15 seconds without a key or a fragment with no match
 hide it. Clicking a row accepts it without taking focus from the app.
 
 Accepting reuses automatic delivery: it passes the typed fragment as the expected keyword, so the
