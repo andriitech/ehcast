@@ -33,16 +33,12 @@ enum CaretLocator {
         return caret(from: rect, afterCharacter: false)
     }
 
-    /// Another app's caret; the caller drops the answer if its trigger moved while this ran.
+    /// Read-only: a keystroke must never make Chromium build, and keep, a tree it was not using.
     @concurrent
     static func caretLocation(pid: pid_t) async -> Location? {
         let application = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(application, timeout)
-        let location = measured { axCaret(in: application) } enablingRendererTree: {
-            AXUIElementSetAttributeValue(
-                application, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-        }
-        guard let location else { return nil }
+        guard let location = axCaret(in: application) else { return nil }
         let primaryHeight = CGDisplayBounds(CGMainDisplayID()).height
         return Location(
             rect: appKitRect(fromAX: location.rect, primaryHeight: primaryHeight),
@@ -73,15 +69,6 @@ enum CaretLocator {
     static func range(before selection: CFRange, length: Int) -> CFRange? {
         guard selection.length == 0, length > 0, selection.location >= length else { return nil }
         return CFRange(location: selection.location - length, length: length)
-    }
-
-    /// Chromium builds its tree only once asked and keeps it, so ask only when no caret comes back.
-    static func measured<Caret>(
-        _ measure: () -> Caret?, enablingRendererTree enable: () -> Void
-    ) -> Caret? {
-        if let caret = measure() { return caret }
-        enable()
-        return measure()
     }
 
     /// Accessibility measures from the primary display's top-left, AppKit from its bottom-left.
