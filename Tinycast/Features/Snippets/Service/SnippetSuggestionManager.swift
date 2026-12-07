@@ -37,6 +37,8 @@ final class SnippetSuggestionManager {
     private let presenter: any Presenter
     private let locateCaret: @MainActor (InjectionTarget) async -> CGRect?
     private let currentTarget: @MainActor () -> InjectionTarget?
+    /// Delivery's own gate, so no list takes a key for a target an accept could not reach.
+    private let canDeliver: @MainActor (InjectionTarget) -> Bool
     private let metrics: @MainActor () -> InterfaceMetrics
     /// Where a pressed mouse button is, nil while none is down.
     private let pressedMouseLocation: @MainActor () -> CGPoint?
@@ -60,6 +62,7 @@ final class SnippetSuggestionManager {
         locateCaret: @escaping @MainActor (InjectionTarget) async -> CGRect? =
             SnippetSuggestionManager.caret(of:),
         currentTarget: @escaping @MainActor () -> InjectionTarget? = InjectionTarget.current,
+        canDeliver: @escaping @MainActor (InjectionTarget) -> Bool,
         metrics: @escaping @MainActor () -> InterfaceMetrics,
         pressedMouseLocation: @escaping @MainActor () -> CGPoint? = {
             NSEvent.pressedMouseButtons == 0 ? nil : NSEvent.mouseLocation
@@ -72,6 +75,7 @@ final class SnippetSuggestionManager {
         self.presenter = presenter
         self.locateCaret = locateCaret
         self.currentTarget = currentTarget
+        self.canDeliver = canDeliver
         self.metrics = metrics
         self.pressedMouseLocation = pressedMouseLocation
         self.now = now
@@ -145,7 +149,8 @@ final class SnippetSuggestionManager {
     private func locateCaret(for triggerOffset: Int) {
         guard lookupOffset != triggerOffset, unlocatedOffset != triggerOffset else { return }
         cancelLookup()
-        guard keyTap.isStarted || keyTap.start(), let target = currentTarget() else { return }
+        guard let target = currentTarget(), canDeliver(target), keyTap.isStarted || keyTap.start()
+        else { return }
         lookupOffset = triggerOffset
         lookup = Task { [weak self, locateCaret] in
             let caret = await locateCaret(target)

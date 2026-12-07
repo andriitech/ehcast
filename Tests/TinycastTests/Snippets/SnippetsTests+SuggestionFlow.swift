@@ -65,6 +65,7 @@ extension SnippetsTests {
         var caret: CGRect? = CGRect(x: 100, y: 400, width: 0, height: 16)
         var clock = Date(timeIntervalSinceReferenceDate: 0)
         var pressedMouse: CGPoint?
+        var deliverable = true
         var caretLookups = 0
         var accepted: [Accepted] = []
     }
@@ -95,6 +96,7 @@ extension SnippetsTests {
                     return recorder.caret
                 },
                 currentTarget: { .external(NSRunningApplication.current) },
+                canDeliver: { _ in recorder.deliverable },
                 metrics: { .standard },
                 pressedMouseLocation: { recorder.pressedMouse },
                 now: { recorder.clock },
@@ -202,6 +204,17 @@ extension SnippetsTests {
 
         harness.presenter.onPick?(0)
         #expect(harness.recorder.accepted.map(\.fragment) == [";dea"])
+    }
+
+    @Test func aTargetDeliveryWouldRefuseGetsNoListAndNoTap() async {
+        let harness = SuggestionHarness(Self.suggestionLibrary)
+        harness.recorder.deliverable = false
+
+        await harness.type(";dea")
+
+        #expect(!harness.presenter.isShowing)
+        #expect(harness.recorder.caretLookups == 0)
+        #expect(!harness.keyTap.isStarted)
     }
 
     @Test func aCaretThatCannotBeFoundShowsNothingAndIsAskedOnce() async {
